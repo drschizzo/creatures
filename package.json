@@ -1,0 +1,23 @@
+{
+  "name": "creatures",
+  "private": true,
+  "type": "module",
+  "description": "Procedural macro-specimen creatures in three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0",
+    "three-gpu-pathtracer": "^0.0.30",
+    "three-mesh-bvh": "^0.10.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildStudio } from './studio';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import GUI from 'lil-gui';
+import { ARCHETYPES, DEFAULT_PARAMS, generateCreature, type Creature, type CreatureParams } from './creature';
+import { PALETTE_NAMES } from './palettes';
+import { randomSeed } from './rng';
+import { SHADOW_RANGE, sss, waves } from './flesh';
+import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, SubsurfacePass } from './post';
+import { physicsSettings } from './physics';
+import { SHOTS, type Shot } from './shots';
+import type { PathTraceView } from './pathtrace';
+
+// ----- renderer, scene, camera -------------------------------------------------------
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = buildStudio(renderer, { softbox: 5.0, strip: 2.0, walls: new THREE.Color(0.85, 0.86, 0.88) });
+scene.environmentIntensity = 0.55;
+
+// Long lens, close: the reference is shot like macro photography, the subject filling the frame.
+const camera = new THREE.PerspectiveCamera(20, window.innerWidth / window.innerHeight, 0.1, 80);
+camera.position.set(1.2, 1.4, 11.5);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 3;
+controls.maxDistance = 30;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.35;
+
+// Studio lighting: a soft key that casts shadows, and a strong back light that drives the translucency.
+// The key is a near soft box above the subject: its light falls off from top to bottom, as in
+// the film where the tops of the creatures are bright and their lower parts sink into shadow.
+// The soft box is an area light: it is sampled by four spot lights spread over its surface, each
+// with its own shadow map (after the area-light idea of three-advanced-techniques: a few points
+// on the rectangle instead of one). Their shadows overlap into penumbrae that widen with the
+// distance to the occluder, which a single blurred shadow map cannot do.
+const KEY_SAMPLES = 4;
+const keys: THREE.SpotLight[] = [];
+for (let i = 0; i < KEY_SAMPLES; i++) {
+  const l = new THREE.SpotLight(0xfff4ea, 1, 0, 0.75, 1, 2);
+  l.castShadow = true;
+  l.shadow.mapSize.set(2048, 2048);
+  l.shadow.radius = 3;
+  l.shadow.bias = -0.0005;
+  l.shadow.normalBias = 0.03;
+  l.shadow.camera.near = SHADOW_RANGE.near;
+  l.shadow.camera.far = SHADOW_RANGE.far;
+  scene.add(l, l.target);
+  keys.push(l);
+}
+const key = keys[0];
+const keyCentre = new THREE.Vector3(), keyU = new THREE.Vector3(), keyV = new THREE.Vector3();
+
+const back = new THREE.DirectionalLight(0xffffff, 2.6);
+back.position.set(2.5, 3, -6);
+scene.add(back);
+
+// Soft fill from the camera side so shadowed areas stay readable, as with a reflector in a macro studio.
+const fill = new THREE.DirectionalLight(0xf2f5ff, 0.0);
+fill.position.set(3, 1, 8);
+scene.add(fill);
+
+const under = new THREE.DirectionalLight(0xdfe8ff, 0.0);
+under.position.set(0, -6, 3);
+scene.add(under);
+
+// ----- backdrop ----------------------------------------------------------------------
+
+const bgCanvas = document.createElement('canvas');
+bgCanvas.width = bgCanvas.height = 512;
+const bgTexture = new THREE.CanvasTexture(bgCanvas);
+bgTexture.colorSpace = THREE.SRGBColorSpace;
+scene.background = bgTexture;
+
+function paintBackdrop(centre: THREE.Color, edge: THREE.Color) {
+  const ctx = bgCanvas.getContext('2d')!;
+  // Lit from above: the backdrop is brightest at the top centre, as under the studio's soft box.
+  const g = ctx.createRadialGradient(256, 30, 10, 256, 120, 560);
+  g.addColorStop(0, `#${centre.getHexString(THREE.SRGBColorSpace)}`);
+  g.addColorStop(1, `#${edge.getHexString(THREE.SRGBColorSpace)}`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  bgTexture.needsUpdate = true;
+  document.body.style.background = `#${centre.getHexString(THREE.SRGBColorSpace)}`;
+}
+
+// ----- post-processing ---------------------------------------------------------------
+
+const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, composerTarget);
+const gbuffer = new GBufferPass(scene, camera);
+composer.addPass(gbuffer);
+composer.addPass(new RenderPass(scene, camera));
+// Ambient occlusion and one bounce of indirect light from everything on screen.
+const gi = new BitmaskGIPass(camera, gbuffer.target.depthTexture!, gbuffer.target.texture);
+composer.addPass(gi);
+const subsurface = new SubsurfacePass(camera, gbuffer.target.depthTexture!);
+composer.addPass(subsurface);
+const dof = new DofPass(camera, gbuffer.target.depthTexture!, 96);
+composer.addPass(dof);
+composer.addPass(new OutputPass());
+// The depth-aware passes above work from one depth sample per pixel, so they leave stair-steps and
+// stray bright pixels on silhouettes that the multisampled colour had smoothed, and these crawl
+// when things move. A morphological pass on the final image puts the edges back together.
+const smaa = new SMAAPass();
+composer.addPass(smaa);
+const finish = new ShaderPass(FinishShader);
+composer.addPass(finish);
+
+// ----- settings ------------------------------------------------------------------------
+
+const params: CreatureParams = { ...DEFAULT_PARAMS, seed: randomSeed() };
+const render = {
+  // Exposure stays at 1 so the backdrop comes out exactly as painted; the lights carry the level.
+  exposure: 1.0,
+  environment: 0.5,
+  keyLight: 6.6,
+  // Key soft box: direction from the subject and distance (closer = stronger top-to-bottom falloff).
+  keyX: -4.5,
+  keyY: 6.2,
+  keyZ: 3.2,
+  keyDistance: 8,
+  // Cone half-angle and aim height: a narrow cone aimed high lets the lower parts fall into shadow.
+  keyAngle: 0.75,
+  keyTargetY: 0,
+  // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
+  keySize: 1.3,
+  shadow: 0.92,
+  // How much the baked visibility (folds, crevices) also dims the direct light.
+  directOcc: 0.63,
+  backLight: 1.2,
+  ao: 0.7,
+  // Screen-space indirect light: strength, reach (world units), assumed thickness of surfaces.
+  gi: 1.78,
+  giRadius: 0.89,
+  giThickness: 0.255,
+  // Translucency against the backdrop (parts sticking out in front of it glow with its light).
+  backlit: 1.18,
+  // Screen-space subsurface scattering: radius in world units and amount.
+  sssRadius: 0.03,
+  sssAmount: 0.75,
+  aperture: 3.0,
+  maxBlur: 16,
+  grain: 0.041,
+  vignette: 0.14,
+  aberration: 0.002,
+  autoRotate: true,
+  animate: true,
+};
+
+// Restore a creature from the URL hash (#seed=123&type=frill&palette=violet).
+{
+  const h = new URLSearchParams(location.hash.slice(1));
+  const seed = Number(h.get('seed'));
+  if (Number.isFinite(seed) && h.has('seed')) params.seed = seed;
+  const type = h.get('type');
+  if (type && (ARCHETYPES as readonly string[]).includes(type)) params.archetype = type as CreatureParams['archetype'];
+  const palette = h.get('palette');
+  if (palette && PALETTE_NAMES.includes(palette)) params.palette = palette;
+}
+
+// Comparison with a frame of the film (#ref=straws): fixed creature and camera, 16:9 viewport,
+// the reference revealed by a vertical wipe (C toggles reference / render / wipe).
+const shot: Shot | null = SHOTS[new URLSearchParams(location.hash.slice(1)).get('ref') ?? ''] ?? null;
+const compare = { split: 0.5 };
+const refImage = document.createElement('img');
+if (shot) {
+  Object.assign(params, shot.params);
+  if (shot.render) Object.assign(render, shot.render);
+  render.autoRotate = false;
+  refImage.src = shot.image;
+  refImage.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;object-fit:fill';
+  document.body.appendChild(refImage);
+  camera.fov = shot.camera.fov;
+  camera.position.set(...shot.camera.position);
+  controls.target.set(...shot.camera.target);
+  camera.updateProjectionMatrix();
+}
+function layoutCompare(w: number, h: number) {
+  refImage.style.width = `${w}px`;
+  refImage.style.height = `${h}px`;
+  refImage.style.clipPath = `inset(0 ${(1 - compare.split) * 100}% 0 0)`;
+}
+
+// ----- creature --------------------------------------------------------------------------
+
+let creature: Creature | null = null;
+const raycaster = new THREE.Raycaster();
+const focusPoint = new THREE.Vector3();
+let manualFocus = false;
+let focusFrame = 0;
+
+const probe = new DepthProbe(gbuffer.target.depthTexture!);
+const camForward = new THREE.Vector3();
+
+/** World point of the visible surface under a screen point (uv 0..1), read from the G-buffer depth. */
+function surfaceAt(uv: THREE.Vector2, out: THREE.Vector3): boolean {
+  const z = probe.read(renderer, camera, uv, camera.aspect);
+  if (z === null) return false;
+  raycaster.setFromCamera(new THREE.Vector2(uv.x * 2 - 1, uv.y * 2 - 1), camera);
+  camera.getWorldDirection(camForward);
+  out.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, z / raycaster.ray.direction.dot(camForward));
+  return true;
+}
+
+/** Autofocus on whatever is drawn at the centre of the frame, like a camera's AF point. */
+function autoFocus() {
+  if (!creature || manualFocus) return;
+  if (!surfaceAt(new THREE.Vector2(0.5, 0.5), focusPoint)) focusPoint.set(0, 0, 0);
+}
+let focusDistance = camera.position.length();
+const hud = document.getElementById('hud')!;
+
+function regenerate() {
+  if (creature) {
+    scene.remove(creature.group);
+    creature.dispose();
+  }
+  const t0 = performance.now();
+  creature = generateCreature(params);
+  scene.add(creature.group);
+  waves.uAnchor.value.copy(creature.anchor);
+  waves.uReach.value = creature.reach;
+  waves.uSize.value = creature.size;
+  paintBackdrop(creature.palette.bg, creature.palette.bgEdge);
+  focusPoint.set(0, 0, 0);
+  manualFocus = false;
+
+  const ms = Math.round(performance.now() - t0);
+  let instances = 0;
+  creature.group.traverse((o) => {
+    if ((o as THREE.InstancedMesh).isInstancedMesh) instances += (o as THREE.InstancedMesh).count;
+  });
+  hud.textContent = `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms   —   espace : nouvelle créature · clic : mise au point · h : masquer l’interface`;
+  const hash = new URLSearchParams({ seed: String(params.seed) });
+  if (params.archetype !== 'auto') hash.set('type', params.archetype);
+  if (params.palette !== 'auto') hash.set('palette', params.palette);
+  // In comparison mode the URL keeps naming the shot, so a reload brings the same comparison back.
+  if (!shot) history.replaceState(null, '', `#${hash}`);
+}
+
+function newCreature() {
+  params.seed = randomSeed();
+  regenerate();
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+}
+
+// ----- GUI ---------------------------------------------------------------------------------
+
+const gui = new GUI({ title: 'Creature Machine' });
+if (shot) gui.add(compare, 'split', 0, 1, 0.01).name('référence ◀▶ rendu').onChange(() => resize());
+const fC = gui.addFolder('Créature');
+fC.add({ nouvelle: newCreature }, 'nouvelle').name('Nouvelle créature (espace)');
+fC.add(params, 'seed', 0, 1e9, 1).onFinishChange(regenerate);
+fC.add(params, 'archetype', ['auto', ...ARCHETYPES]).name('type').onChange(regenerate);
+fC.add(params, 'palette', ['auto', ...PALETTE_NAMES]).name('palette').onChange(regenerate);
+fC.add(params, 'density', 0.5, 1.8, 0.05).name('densité').onFinishChange(regenerate);
+fC.add(params, 'elementSize', 0.5, 1.8, 0.05).name('longueur éléments').onFinishChange(regenerate);
+fC.add(params, 'lumpiness', 0, 2.5, 0.05).name('relief').onFinishChange(regenerate);
+
+const fW = gui.addFolder('Vagues');
+fW.add(render, 'animate').name('animer');
+fW.add(waves.uWaveAmp, 'value', 0, 3, 0.01).name('amplitude');
+fW.add(waves.uWaveSpeed, 'value', 0, 3, 0.01).name('vitesse');
+fW.add(physicsSettings, 'current', 0, 1.5, 0.01).name('courant');
+fW.add(physicsSettings, 'stiffness', 0.3, 3, 0.01).name('raideur (Hz)');
+fW.add(physicsSettings, 'damping', 0.8, 0.995, 0.001).name('amortissement');
+
+const fR = gui.addFolder('Rendu');
+fR.add(render, 'exposure', 0.3, 2, 0.01).name('exposition');
+fR.add(render, 'environment', 0, 2, 0.01).name('environnement');
+fR.add(render, 'keyLight', 0, 6, 0.01).name('lumière principale');
+fR.add(render, 'backLight', 0, 8, 0.01).name('contre-jour');
+fR.add(sss.uSssScale, 'value', 0, 5, 0.01).name('translucidité');
+fR.add(sss.uSssAmbient, 'value', 0, 1.5, 0.01).name('diffusion ambiante');
+fR.add(sss.uSssThrough, 'value', 0, 4, 0.01).name('lumière traversante');
+fR.add(sss.uSssRadius, 'value', 0, 0.3, 0.005).name('distance de diffusion');
+fR.add(sss.uSssDeep, 'value', 0, 3, 0.05).name('ombres saturées');
+fR.add(sss.uSssDensity, 'value', 1, 60, 0.5).name('densité de la matière');
+fR.add(render, 'ao', 0, 1, 0.01).name('occlusion');
+fR.add(render, 'keySize', 0, 4, 0.01).name('taille boîte à lumière');
+fR.add(render, 'shadow', 0, 1, 0.01).name('ombres');
+fR.add(render, 'directOcc', 0, 1, 0.01).name('ombres des replis');
+fR.add(sss.uBounce, 'value', 0, 3, 0.01).name('rebond précalculé');
+fR.add(render, 'gi', 0, 3, 0.01).name('GI écran');
+fR.add(render, 'giRadius', 0.05, 1.5, 0.01).name('GI portée');
+fR.add(render, 'giThickness', 0.005, 0.4, 0.005).name('GI épaisseur');
+fR.add(render, 'backlit', 0, 2, 0.01).name('transparence sur fond');
+fR.add(render, 'sssRadius', 0, 0.15, 0.001).name('SSS rayon');
+fR.add(render, 'sssAmount', 0, 1, 0.01).name('SSS quantité');
+fR.add(render, 'autoRotate').name('rotation auto');
+const fL = gui.addFolder('Optique');
+fL.add(render, 'aperture', 0, 4, 0.01).name('ouverture (flou)');
+fL.add(render, 'maxBlur', 2, 32, 1).name('flou max (px)');
+fL.add(render, 'grain', 0, 0.12, 0.001);
+fL.add(render, 'vignette', 0, 1, 0.01);
+fL.add(render, 'aberration', 0, 0.006, 0.0001).name('aberration');
+gui.add({ png: () => exportPNG(2) }, 'png').name('Exporter PNG (x2)');
+const fP = gui.addFolder('Path tracing (hors temps réel)');
+const pt = { sss: false, bounces: 8, toggle: () => void togglePathTrace() };
+fP.add(pt, 'toggle').name('Lancer / arrêter (P)');
+fP.add(pt, 'sss').name('diffusion volumique (expérimental)');
+fP.add(pt, 'bounces', 2, 16, 1).name('rebonds');
+fR.close();
+fL.close();
+
+// ----- interaction -------------------------------------------------------------------------
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyH' && !(e.target instanceof HTMLInputElement)) {
+    gui.show(gui._hidden);
+    hud.style.display = gui._hidden ? 'none' : '';
+  }
+  if (e.code === 'KeyC' && shot && !(e.target instanceof HTMLInputElement)) {
+    compare.split = compare.split > 0.99 ? 0 : compare.split < 0.01 ? 0.5 : 1;
+    resize();
+  }
+  if (e.code === 'KeyP' && !(e.target instanceof HTMLInputElement)) void togglePathTrace();
+  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
+    e.preventDefault();
+    newCreature();
+  }
+});
+
+// Click (without dragging) to focus on the point under the cursor.
+let downAt: [number, number] | null = null;
+renderer.domElement.addEventListener('pointerdown', (e) => (downAt = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || !creature) return;
+  const uv = new THREE.Vector2(e.clientX / window.innerWidth, 1 - e.clientY / window.innerHeight);
+  if (surfaceAt(uv, focusPoint)) manualFocus = true;
+});
+
+function resize() {
+  const w = window.innerWidth;
+  const h = shot ? Math.round((w * 9) / 16) : window.innerHeight;
+  if (shot) layoutCompare(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
+  finish.uniforms.uAspect.value = w / h;
+}
+window.addEventListener('resize', resize);
+
+function applySettings() {
+  renderer.toneMappingExposure = render.exposure;
+  // Dark studio: less bounce light, so the key models the forms more (as in the black-backdrop shots).
+  scene.environmentIntensity = render.environment * (creature?.palette.dark ? 0.55 : 1);
+  // Same illuminance at the subject as a directional light of intensity keyLight.
+  keyCentre.set(render.keyX, render.keyY, render.keyZ).setLength(render.keyDistance);
+  keyU.set(0, 1, 0).cross(keyCentre).normalize();
+  keyV.crossVectors(keyCentre, keyU).normalize();
+  // Shadow maps only need to cover the creature (radius ≈ 2.8), not the whole light cone.
+  const focus = Math.min(1, Math.atan(2.9 / render.keyDistance) / render.keyAngle);
+  keys.forEach((l, i) => {
+    const su = i % 2 ? 1 : -1, sv = i < 2 ? 1 : -1;
+    l.position.copy(keyCentre).addScaledVector(keyU, su * render.keySize * 0.6).addScaledVector(keyV, sv * render.keySize * 0.6);
+    l.intensity = (render.keyLight * render.keyDistance * render.keyDistance) / KEY_SAMPLES;
+    l.shadow.intensity = render.shadow;
+    l.shadow.focus = focus;
+    l.angle = render.keyAngle;
+    l.target.position.set(0, render.keyTargetY, 0);
+  });
+  back.intensity = render.backLight;
+  gi.uniforms.uAo.value = render.ao;
+  gi.uniforms.uGi.value = render.gi;
+  gi.uniforms.uRadius.value = render.giRadius;
+  gi.uniforms.uThickness.value = render.giThickness;
+  gi.uniforms.uBacklit.value = render.backlit;
+  sss.uDirectOcc.value = render.directOcc;
+  subsurface.uniforms.uRadius.value = render.sssRadius;
+  subsurface.uniforms.uAmount.value = render.sssAmount;
+  controls.autoRotate = render.autoRotate;
+  dof.uniforms.uAperture.value = render.aperture * 0.35;
+  dof.uniforms.uMaxBlur.value = render.maxBlur * renderer.getPixelRatio();
+  const fu = finish.uniforms;
+  fu.uGrain.value = render.grain;
+  fu.uVignette.value = render.vignette;
+  fu.uAberration.value = render.aberration;
+}
+
+// ----- path-traced reference (not real time) ---------------------------------------------
+
+let pathView: PathTraceView | null = null;
+let hudBase = '';
+/** Freezes the creature in its pose of the moment and path traces it over the real-time view. */
+async function togglePathTrace(on?: boolean): Promise<string> {
+  if (pathView?.active && on !== true) {
+    pathView.stop();
+    hud.textContent = hudBase;
+    return 'stopped';
+  }
+  if (on === false || !creature) return 'stopped';
+  hudBase = hud.textContent ?? '';
+  hud.textContent = 'path tracing : préparation…';
+  try {
+    pathView ??= new (await import('./pathtrace')).PathTraceView();
+    applySettings();
+    const size = renderer.getSize(new THREE.Vector2());
+    // The lens: the real-time aperture setting mapped to an f-number (wide open ≈ f/1.4).
+    await pathView.start(creature, camera, size.x, size.y, renderer.getPixelRatio(), {
+      keyPosition: keyCentre.clone(),
+      keyTargetY: render.keyTargetY,
+      keyIntensity: render.keyLight * render.keyDistance * render.keyDistance,
+      keyAngle: render.keyAngle,
+      keyRadius: render.keySize * 0.8,
+      backPosition: back.position.clone(),
+      backIntensity: render.backLight,
+      environment: scene.environmentIntensity,
+      bg: creature.palette.bg,
+      bgEdge: creature.palette.bgEdge,
+      focusDistance,
+      fStop: render.aperture > 0 ? 5.6 / render.aperture : 0,
+      sss: pt.sss,
+      bounces: pt.bounces,
+    });
+    return 'started';
+  } catch (err) {
+    hud.textContent = `path tracing indisponible : ${(err as Error).message}`;
+    pathView?.stop();
+    return `failed: ${(err as Error).message}`;
+  }
+}
+
+function exportPNG(scale: number) {
+  const pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(pr * scale);
+  resize();
+  applySettings();
+  composer.render(0);
+  renderer.domElement.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `creature-${params.seed}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+  renderer.setPixelRatio(pr);
+  resize();
+}
+
+/**
+ * Dev helper for the comparison workflow: renders one frame at the comparison size (800×450 CSS
+ * pixels in shot mode) and saves it to captures/<name>.png through the dev server. Returns the
+ * file path. Use from the console or a browser tool: await creatureDebug.capture('crest').
+ */
+async function capture(name: string): Promise<string> {
+  applySettings();
+  composer.render(0);
+  // With the path-traced reference on, that is what gets saved.
+  const url = pathView?.active ? pathView.snapshot() : renderer.domElement.toDataURL('image/png');
+  const r = await fetch(`/__capture?name=${encodeURIComponent(name)}`, { method: 'POST', body: url });
+  return r.text();
+}
+
+// ----- loop ------------------------------------------------------------------------------
+
+const clock = new THREE.Clock();
+let physicsMs = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (render.animate && !pathView?.active) {
+    waves.uTime.value += dt;
+    const t0 = performance.now();
+    creature?.physics.step(dt);
+    physicsMs = physicsMs * 0.95 + (performance.now() - t0) * 0.05;
+  }
+  finish.uniforms.uTime.value += dt;
+  controls.update(dt);
+  // Ease the focus towards the chosen point, like a lens racking focus.
+  const target = camera.position.distanceTo(focusPoint);
+  focusDistance += (target - focusDistance) * Math.min(1, dt * 5);
+  dof.uniforms.uFocus.value = focusDistance;
+  applySettings();
+  if (pathView?.active) {
+    hud.textContent = `path tracing : ${pathView.status} · ${Math.round(pathView.samples)} échantillons   —   P : revenir au temps réel`;
+    requestAnimationFrame(frame);
+    return;
+  }
+  composer.render(dt);
+  // Read the depth of the frame just drawn (the G-buffer is complete at this point).
+  if (focusFrame++ % 12 === 0) autoFocus();
+  requestAnimationFrame(frame);
+}
+
+resize();
+regenerate();
+frame();
+
+// Handy from the devtools console.
+Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { render, scene, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, physicsMs: () => physicsMs, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });

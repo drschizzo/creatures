@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Creature Machine</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #d8d9db; }
+      canvas { display: block; }
+      #hud {
+        position: fixed; left: 16px; bottom: 14px;
+        font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: rgba(30, 30, 34, 0.55); pointer-events: none; user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

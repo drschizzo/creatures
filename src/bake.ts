@@ -1,0 +1,266 @@
+/**
+ * Precomputed lighting per element (after the "precomputed lighting" techniques of
+ * three-advanced-techniques: baked ambient occlusion / visibility and one bounce of radiosity,
+ * here per instance instead of per vertex).
+ *
+ * Every element is a capsule (a sphere is a capsule of no length). From two points of each — near
+ * its root and at its tip — a fan of rays is cast over the hemisphere around the element's own
+ * axis against the neighbouring capsules. What escapes is the share of the studio's soft light
+ * that reaches the point (sky visibility: crevices between packed elements go dark, tips stay
+ * bright); what is blocked brings back the colour of the element it hit, weighted by how much
+ * light that one receives (one bounce: orange glows between orange straws, purple cups tint the
+ * white stems next to them).
+ *
+ * That near field only sees an element's closest neighbours. A second, far field handles the
+ * large forms: the same rays are marched on through a coarse occupancy grid of all the elements,
+ * each occupied cell absorbing part of the light and returning its mean colour. This is what
+ * makes whole folds sink into soft, coloured shadow where two walls face each other, while the
+ * crests of the folds stay bright.
+ *
+ * The elements barely move (they sway about their root), so the bake stays valid while animated.
+ */
+export interface BakeItem {
+  /** Root (or centre of a sphere). */
+  ax: number; ay: number; az: number;
+  /** Root → tip. */
+  dx: number; dy: number; dz: number;
+  /** Radius at the root and at the tip. */
+  r0: number; r1: number;
+  /** Linear colour near the root and at the tip. */
+  base: [number, number, number];
+  tip: [number, number, number];
+}
+
+export interface BakeResult {
+  /** Sky visibility at the root and at the tip of each element, 0..1. */
+  visibility: Float32Array;
+  /** Bounced light (linear RGB) at the root and at the tip of each element. */
+  bounce: Float32Array;
+}
+
+const MAX_CANDIDATES = 40;
+
+/** Cosine-weighted directions around +Y (Fibonacci spiral). */
+function hemisphere(count: number): Float32Array {
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const u = (i + 0.5) / count;
+    const phi = i * 2.39996323;
+    const r = Math.sqrt(u);
+    out[i * 3] = r * Math.cos(phi);
+    out[i * 3 + 1] = Math.sqrt(1 - u);
+    out[i * 3 + 2] = r * Math.sin(phi);
+  }
+  return out;
+}
+
+export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
+  const n = items.length;
+  const visibility = new Float32Array(n * 2).fill(1);
+  const bounce = new Float32Array(n * 6);
+  if (n === 0) return { visibility, bounce };
+
+  // Size of each element and a grid on their midpoints.
+  const mid = new Float32Array(n * 3);
+  const reach = new Float32Array(n);
+  let maxReach = 0;
+  for (let i = 0; i < n; i++) {
+    const e = items[i];
+    mid[i * 3] = e.ax + e.dx * 0.5;
+    mid[i * 3 + 1] = e.ay + e.dy * 0.5;
+    mid[i * 3 + 2] = e.az + e.dz * 0.5;
+    reach[i] = Math.hypot(e.dx, e.dy, e.dz) * 0.5 + Math.max(e.r0, e.r1);
+    maxReach = Math.max(maxReach, reach[i]);
+  }
+  const cell = Math.max(maxReach * 1.2, 1e-3);
+  const grid = new Map<number, number[]>();
+  const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+  for (let i = 0; i < n; i++) {
+    const k = key(Math.floor(mid[i * 3] / cell), Math.floor(mid[i * 3 + 1] / cell), Math.floor(mid[i * 3 + 2] / cell));
+    const l = grid.get(k);
+    if (l) l.push(i);
+    else grid.set(k, [i]);
+  }
+
+  // Far field: coarse occupancy grid (count and summed colour per cell).
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    minX = Math.min(minX, mid[i * 3]); maxX = Math.max(maxX, mid[i * 3]);
+    minY = Math.min(minY, mid[i * 3 + 1]); maxY = Math.max(maxY, mid[i * 3 + 1]);
+    minZ = Math.min(minZ, mid[i * 3 + 2]); maxZ = Math.max(maxZ, mid[i * 3 + 2]);
+  }
+  const far = Math.min(4, Math.max(1, 0.4 * Math.max(maxX - minX, maxY - minY, maxZ - minZ)));
+  const FAR_STEPS = 16;
+  const fCell = far / FAR_STEPS;
+  const occ = new Map<number, [number, number, number, number]>();
+  const fKey = (x: number, y: number, z: number) => key(Math.floor(x / fCell), Math.floor(y / fCell), Math.floor(z / fCell));
+  for (const e of items)
+    for (const t of [0.15, 0.5, 0.85]) {
+      const k = fKey(e.ax + e.dx * t, e.ay + e.dy * t, e.az + e.dz * t);
+      let c = occ.get(k);
+      if (!c) occ.set(k, (c = [0, 0, 0, 0]));
+      c[0]++;
+      c[1] += e.base[0] * (1 - t) + e.tip[0] * t;
+      c[2] += e.base[1] * (1 - t) + e.tip[1] * t;
+      c[3] += e.base[2] * (1 - t) + e.tip[2] * t;
+    }
+  const farBounce = new Float32Array(n * 6);
+
+  const dirs = hemisphere(rays);
+  const hit = new Int32Array(n * 2 * rays).fill(-1);
+  const hitW = new Float32Array(n * 2 * rays);
+  const cand: number[] = [];
+  const candD: number[] = [];
+  const order: number[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const e = items[i];
+    const len = Math.hypot(e.dx, e.dy, e.dz);
+    const size = Math.max(len, 2 * Math.max(e.r0, e.r1));
+    // How far a blocker matters: a few times the element's own size.
+    const maxD = Math.min(Math.max(size * 2.5, 0.25), 1.6);
+    // Frame around the axis.
+    let yx = e.dx, yy = e.dy, yz = e.dz;
+    const yl = Math.hypot(yx, yy, yz) || 1;
+    yx /= yl; yy /= yl; yz /= yl;
+    let xx = Math.abs(yy) < 0.9 ? 0 : 1, xy = Math.abs(yy) < 0.9 ? 1 : 0, xz = 0;
+    const d0 = xx * yx + xy * yy + xz * yz;
+    xx -= yx * d0; xy -= yy * d0; xz -= yz * d0;
+    const xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    const zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
+    // Turn the ray fan by a per-element angle so neighbours don't share the same sampling pattern.
+    const spin = (i * 0.61803398875) % 1 * Math.PI * 2;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+
+    // Candidates: the nearest elements within reach.
+    cand.length = 0;
+    candD.length = 0;
+    const cx = Math.floor(mid[i * 3] / cell), cy = Math.floor(mid[i * 3 + 1] / cell), cz = Math.floor(mid[i * 3 + 2] / cell);
+    const span = Math.ceil((maxD + reach[i]) / cell);
+    for (let gx = -span; gx <= span; gx++)
+      for (let gy = -span; gy <= span; gy++)
+        for (let gz = -span; gz <= span; gz++) {
+          const l = grid.get(key(cx + gx, cy + gy, cz + gz));
+          if (!l) continue;
+          for (const j of l) {
+            if (j === i) continue;
+            const d = Math.hypot(mid[j * 3] - mid[i * 3], mid[j * 3 + 1] - mid[i * 3 + 1], mid[j * 3 + 2] - mid[i * 3 + 2]) - reach[j] - reach[i];
+            if (d < maxD) {
+              cand.push(j);
+              candD.push(d);
+            }
+          }
+        }
+    let list = cand;
+    if (cand.length > MAX_CANDIDATES) {
+      order.length = cand.length;
+      for (let q = 0; q < cand.length; q++) order[q] = q;
+      order.sort((a, b) => candD[a] - candD[b]);
+      list = order.slice(0, MAX_CANDIDATES).map((q) => cand[q]);
+    }
+
+    for (let sIdx = 0; sIdx < 2; sIdx++) {
+      const s = sIdx === 0 ? 0.2 : 0.95;
+      const rOwn = e.r0 + (e.r1 - e.r0) * s;
+      const px = e.ax + e.dx * s, py = e.ay + e.dy * s, pz = e.az + e.dz * s;
+      let sky = 0, open = 0, farOpen = 0, fr = 0, fg = 0, fb = 0;
+      const ownCell = fKey(px, py, pz);
+      for (let k = 0; k < rays; k++) {
+        const lx = dirs[k * 3] * cs - dirs[k * 3 + 2] * sn, ly = dirs[k * 3 + 1], lz = dirs[k * 3] * sn + dirs[k * 3 + 2] * cs;
+        const rx = xx * lx + yx * ly + zx * lz, ry = xy * lx + yy * ly + zy * lz, rz = xz * lx + yz * ly + zz * lz;
+        // The studio's light comes mostly from above (soft box), less from the sides and below.
+        const w = 0.3 + 0.7 * Math.max(0, ry);
+        sky += w;
+        // Ray segment, starting on the element's own surface.
+        const ox = px + rx * rOwn, oy = py + ry * rOwn, oz = pz + rz * rOwn;
+        let best = 0, bestJ = -1, bestU = 0;
+        for (let c = 0; c < list.length; c++) {
+          const j = list[c];
+          const o = items[j];
+          // Closest points between the ray segment (o + t·r·maxD) and the blocker's axis.
+          const d1x = rx * maxD, d1y = ry * maxD, d1z = rz * maxD;
+          const wx = ox - o.ax, wy = oy - o.ay, wz = oz - o.az;
+          const A = maxD * maxD;
+          const E = o.dx * o.dx + o.dy * o.dy + o.dz * o.dz + 1e-12;
+          const F = o.dx * wx + o.dy * wy + o.dz * wz;
+          const C = d1x * wx + d1y * wy + d1z * wz;
+          const Bq = d1x * o.dx + d1y * o.dy + d1z * o.dz;
+          const den = A * E - Bq * Bq;
+          let t = den > 1e-9 * A * E ? Math.min(1, Math.max(0, (Bq * F - C * E) / den)) : 0;
+          let u = (Bq * t + F) / E;
+          if (u < 0) {
+            u = 0;
+            t = Math.min(1, Math.max(0, -C / A));
+          } else if (u > 1) {
+            u = 1;
+            t = Math.min(1, Math.max(0, (Bq - C) / A));
+          }
+          const qx = wx + d1x * t - o.dx * u, qy = wy + d1y * t - o.dy * u, qz = wz + d1z * t - o.dz * u;
+          const rr = o.r0 + (o.r1 - o.r0) * u;
+          if (qx * qx + qy * qy + qz * qz >= rr * rr) continue;
+          // Near blockers shut the light out; far ones only dim it.
+          const block = 1 - t * t;
+          if (block > best) {
+            best = block;
+            bestJ = j;
+            bestU = u;
+          }
+        }
+        open += w * (1 - best);
+        // Far field: march on through the occupancy grid.
+        let trans = 1, last = ownCell;
+        for (let q = 2; q <= FAR_STEPS && trans > 0.04; q++) {
+          const t = q * fCell;
+          const kc = fKey(px + rx * t, py + ry * t, pz + rz * t);
+          if (kc === last) continue;
+          last = kc;
+          const c = occ.get(kc);
+          if (!c) continue;
+          // A cell with a few elements is mostly gaps; a full one is nearly opaque. Distance softens it.
+          const a = Math.min(0.75, 0.25 * c[0]) * (1 - (0.5 * q) / FAR_STEPS);
+          const got = trans * a * w;
+          fr += (c[1] / c[0]) * got;
+          fg += (c[2] / c[0]) * got;
+          fb += (c[3] / c[0]) * got;
+          trans *= 1 - a;
+        }
+        farOpen += w * trans;
+        if (bestJ >= 0) {
+          const h = (i * 2 + sIdx) * rays + k;
+          hit[h] = bestJ * 2 + (bestU > 0.5 ? 1 : 0);
+          hitW[h] = best * w;
+        }
+      }
+      const farVis = farOpen / sky;
+      visibility[i * 2 + sIdx] = Math.max(0.03, (open / sky) * farVis);
+      // What the far walls send back: their colour, lit about as much as this point is.
+      const o6 = (i * 2 + sIdx) * 3;
+      const lit = 0.55 * farVis / sky;
+      farBounce[o6] = fr * lit;
+      farBounce[o6 + 1] = fg * lit;
+      farBounce[o6 + 2] = fb * lit;
+      // Normalisation for the bounce pass.
+      for (let k = 0; k < rays; k++) hitW[(i * 2 + sIdx) * rays + k] /= sky;
+    }
+  }
+
+  // One bounce: what a blocked ray sees is the blocker, lit by its own share of the sky.
+  for (let i = 0; i < n * 2; i++) {
+    let r = 0, g = 0, b = 0;
+    for (let k = 0; k < rays; k++) {
+      const h = hit[i * rays + k];
+      if (h < 0) continue;
+      const item = items[h >> 1];
+      const col = h & 1 ? item.tip : item.base;
+      const lit = visibility[h] * hitW[i * rays + k];
+      r += col[0] * lit;
+      g += col[1] * lit;
+      b += col[2] * lit;
+    }
+    bounce[i * 3] = r + farBounce[i * 3];
+    bounce[i * 3 + 1] = g + farBounce[i * 3 + 1];
+    bounce[i * 3 + 2] = b + farBounce[i * 3 + 2];
+  }
+  return { visibility, bounce };
+}

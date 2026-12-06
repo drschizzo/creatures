@@ -7,7 +7,6 @@ import { buildGui } from './gui';
 import { Locomotion, motion } from './motion';
 import { FramePacer } from './pacing';
 import { PALETTE_NAMES } from './palettes';
-import type { PathTraceView } from './pathtrace';
 import { physicsSettings, touch } from './physics';
 import { applyPost, composer, dof, finish, gi, motes, resizePipeline, scenePass, smaa, subsurface } from './pipeline';
 import { installPointer, updateTouch } from './pointer';
@@ -101,7 +100,7 @@ function regenerate() {
     if ((o as THREE.InstancedMesh).isInstancedMesh) instances += (o as THREE.InstancedMesh).count;
   });
   // (The figures are for the comparison mode; the interface names the creature, ui.ts.)
-  hud.textContent = shot ? `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms` : '';
+  hud.textContent = shot ? `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('en-US')} instances · ${ms} ms` : '';
   ui?.update({ seed: params.seed, archetype: creature.archetype, paletteName: creature.paletteName, askedType: params.archetype, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   if (params.archetype !== 'auto') hash.set('type', params.archetype);
@@ -166,51 +165,6 @@ function applySettings() {
   }
 }
 
-// ----- path-traced reference (not real time) ---------------------------------------------
-
-let pathView: PathTraceView | null = null;
-let hudBase = '';
-const pt = { sss: false, bounces: 8, toggle: () => void togglePathTrace() };
-
-/** Freezes the creature in its pose of the moment and path traces it over the real-time view. */
-async function togglePathTrace(on?: boolean): Promise<string> {
-  if (pathView?.active && on !== true) {
-    pathView.stop();
-    hud.textContent = hudBase;
-    return 'stopped';
-  }
-  if (on === false || !creature) return 'stopped';
-  hudBase = hud.textContent ?? '';
-  hud.textContent = 'path tracing : préparation…';
-  try {
-    pathView ??= new (await import('./pathtrace')).PathTraceView();
-    applySettings();
-    const size = renderer.getSize(new THREE.Vector2());
-    // The lens: the real-time aperture setting mapped to an f-number (wide open ≈ f/1.4).
-    await pathView.start(creature, camera, size.x, size.y, renderer.getPixelRatio(), {
-      keyPosition: keyCentre.clone(),
-      keyTargetY: render.keyTargetY,
-      keyIntensity: render.keyLight * render.keyDistance * render.keyDistance,
-      keyAngle: render.keyAngle,
-      keyRadius: render.keySize * 0.8,
-      backPosition: back.position.clone(),
-      backIntensity: render.backLight,
-      environment: scene.environmentIntensity,
-      bg: creature.palette.bg,
-      bgEdge: creature.palette.bgEdge,
-      focusDistance: dof.uniforms.uFocus.value,
-      fStop: render.aperture > 0 ? 5.6 / render.aperture : 0,
-      sss: pt.sss,
-      bounces: pt.bounces,
-    });
-    return 'started';
-  } catch (err) {
-    hud.textContent = `path tracing indisponible : ${(err as Error).message}`;
-    pathView?.stop();
-    return `failed: ${(err as Error).message}`;
-  }
-}
-
 // ----- stills ------------------------------------------------------------------------------
 
 function exportPNG(scale: number) {
@@ -239,15 +193,14 @@ function exportPNG(scale: number) {
 async function capture(name: string): Promise<string> {
   applySettings();
   composer.render(0);
-  // With the path-traced reference on, that is what gets saved.
-  const url = pathView?.active ? pathView.snapshot() : renderer.domElement.toDataURL('image/png');
+  const url = renderer.domElement.toDataURL('image/png');
   const r = await fetch(`/__capture?name=${encodeURIComponent(name)}`, { method: 'POST', body: url });
   return r.text();
 }
 
 // ----- interface ---------------------------------------------------------------------------
 
-const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPNG, pathTrace: pt });
+const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPNG });
 
 // (Not in comparison mode, where the panel is the interface.)
 const ui = shot
@@ -288,7 +241,6 @@ window.addEventListener('keydown', (e) => {
     cycleCompare();
     resize();
   }
-  if (e.code === 'KeyP') void togglePathTrace();
   if (e.code === 'Space') {
     e.preventDefault();
     newCreature();
@@ -337,7 +289,7 @@ function frame(now: number) {
   if (film.active) return;
   const dt = pacer.begin(now);
   if (dt < 0) return;
-  const animate = render.animate && !pathView?.active;
+  const animate = render.animate;
   if (animate) {
     waves.uTime.value += dt;
     const t0 = performance.now();
@@ -350,10 +302,6 @@ function frame(now: number) {
   controls.update(dt);
   dof.uniforms.uFocus.value = rackFocus(dt);
   applySettings();
-  if (pathView?.active) {
-    hud.textContent = `path tracing : ${pathView.status} · ${Math.round(pathView.samples)} échantillons   —   P : revenir au temps réel`;
-    return;
-  }
   composer.render(dt);
   // Read the depth of the frame just drawn (the G-buffer is complete at this point).
   if (frames++ % 12 === 0 && creature) autoFocus();
@@ -380,6 +328,6 @@ requestAnimationFrame(() =>
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
     params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
-    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, pathTrace: togglePathTrace, pathView: () => pathView, pt,
+    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film,
   },
 });

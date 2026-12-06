@@ -44,6 +44,11 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-06, eleventh session)
 
+**Path tracer removed (2026-12-06).** Owner: it worked badly and served no purpose. Gone:
+`src/pathtrace.ts`, key **P**, the GUI folder, `creatureDebug.pathTrace` / `pathView` / `pt`,
+the `userData.flesh` it read, and the `three-gpu-pathtracer` / `three-mesh-bvh` dependencies.
+The film frames stay the only reference.
+
 **Contraction wave (2026-12-06, late evening).** Owner: on the trompe the motion should run
 along the trunk — the open bell closes a little, then the middle draws in and lets go, then the
 stalks with beads — and the same kind of motion suits every creature. Now `src/creature/spine.ts`:
@@ -264,8 +269,8 @@ archetypes, and the owner asked for a slight iridescence.
   gives the sheet its thickness along it, in the colour, depth and normal materials alike.
   Attributes `aFrill`, `aFrill2`, `aFrill3` (see `waves.ts`), nil on every other part of a body
   (`Builder.pushBody`). A travelling fold is the same family of shapes as at rest, so it cannot
-  make the frill cross itself. Consequences: anything reading the body mesh on the CPU (picking,
-  the path tracer) sees flat fans; the shape of a fold lives in two places (`buildFrill` for
+  make the frill cross itself. Consequences: anything reading the body mesh on the CPU (picking)
+  sees flat fans; the shape of a fold lives in two places (`buildFrill` for
   the amplitudes, `frillSetup` for the wave), keep them in step.
 - `ecailles` (film 0:58, `archetypes/ecailles.ts`): an egg head on a stalk covered with nacre
   discs, a dark "dipped" patch, beads of two colours on the stalk. **Third version**, after the
@@ -486,9 +491,7 @@ Open gaps, in order:
 4. **Anemone shot**: fingers still too straight, too sparse and too evenly lit against the film's
    packed, curling ones; the pruning above made it slightly sparser.
 5. **Straws shot**: needs a capture at a fixed gait phase (see the table) and a re-fit.
-6. The path-traced reference (`src/pathtrace.ts`) still turns elements rigidly and knows nothing
-   of the bend, the meander or the mottling.
-7. Resolution takes ≈2 s per notch to come back up after a heavy moment.
+6. Resolution takes ≈2 s per notch to come back up after a heavy moment.
 
 ## Earlier: seventh session (2026-12-06)
 
@@ -798,7 +801,8 @@ Biggest gaps now, in order:
   straws; current values are the toned-down ones. Diffs after this pass: crest
   `[67, 73, 61]` (brighter than the film: whites and lavender too pale), straws
   `[60, 54, 44]`. Penetration: straws max 0.0065 / p95 0.0007, crest max 0.032 / p95 0.0028.
-- **Path-traced reference, not real time** (`src/pathtrace.ts`, key **P**, GUI folder "Path
+- **Path-traced reference, not real time** (removed 2026-12-06: it worked badly and was of no
+  use; was `src/pathtrace.ts`, key **P**, GUI folder "Path
   tracing", `creatureDebug.pathTrace(true)`; `capture()` then saves its canvas):
   three-gpu-pathtracer 0.0.30, which is WebGPU only, in its own canvas over the real-time one.
   The creature is rebuilt from plain InstancedMeshes in its current pose. ≈ 1 sample/s at
@@ -940,9 +944,6 @@ Biggest remaining gaps (see `captures/straws-pair.png`):
   (`?c=N#ref=straws`) or the capture is still the previous shot.
 - Max penetration must be read after ≈ 2 s of settling and with its p95: the first frames
   after a build always peak.
-- three-gpu-pathtracer ≥ 0.0.30 only ships a WebGPU tracer; Vite reloads the page the first
-  time it is imported (dependency optimisation). Its volume scattering spends one bounce per
-  scatter event, so a dense medium needs many bounces or it turns grey.
 - PCF shadow maps cannot be read as depth in r187 (`sampler2DShadow`); anything that needs the
   occluder distance has to ask several comparison questions or render its own depth target.
 - Element counts collapse silently when construction pruning is too aggressive; always look at

@@ -581,8 +581,6 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
       .replace('#include <opaque_fragment>', 'outgoingLight = clamp( outgoingLight, vec3( 0.0 ), vec3( 2.2 ) );\n#include <opaque_fragment>');
   };
   color.customProgramCacheKey = () => `flesh-${key}`;
-  // Read by the path-traced reference (pathtrace.ts), which rebuilds the look from plain parts.
-  color.userData.flesh = { gradRange: [g0, g1], occ, height: waveOpts.height, glow };
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side });
   depth.onBeforeCompile = (shader) => injectWaves(shader, waveOpts);

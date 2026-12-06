@@ -11,7 +11,7 @@
  *    25 ms with pauses), so a time budget with a margin chases it all the way down.
  */
 export class FramePacer {
-  /** State, shown by `creatureDebug.pacing`; `adaptive` is the GUI's "résolution adaptative". */
+  /** State, shown by `creatureDebug.pacing`; `adaptive` is the GUI's "adaptive resolution". */
   readonly state = { adaptive: true, scale: 1, missRate: 0, vsync: 1000 / 60, cadence: 1, fps: 0 };
   private readonly fences: WebGLSync[] = [];
   private readonly refreshes: number[] = [];

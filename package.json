@@ -11,9 +11,7 @@
   },
   "dependencies": {
     "lil-gui": "^0.21.0",
-    "three": "^0.187.0",
-    "three-gpu-pathtracer": "^0.0.30",
-    "three-mesh-bvh": "^0.10.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

@@ -10,21 +10,30 @@ import './ui.css';
  */
 
 export const TYPE_NAMES: Record<Archetype, string> = {
-  anemone: 'Anémone',
-  straws: 'Pailles',
-  helix: 'Hélice',
-  pompom: 'Pompon',
+  anemone: 'Anemone',
+  straws: 'Straws',
+  helix: 'Helix',
+  pompom: 'Pompom',
   dendrite: 'Dendrite',
-  medusa: 'Méduse',
-  urchin: 'Oursin',
-  chenille: 'Chenille',
-  arche: 'Arche',
-  volants: 'Volants',
-  ecailles: 'Écailles',
-  trompe: 'Trompe',
+  medusa: 'Medusa',
+  urchin: 'Urchin',
+  chenille: 'Caterpillar',
+  arche: 'Arch',
+  volants: 'Frills',
+  ecailles: 'Scales',
+  trompe: 'Trunk',
 };
 
-const PALETTE_LABELS: Record<string, string> = { peche: 'Pêche' };
+const PALETTE_LABELS: Record<string, string> = {
+  lavande: 'Lavender',
+  corail: 'Coral',
+  citron: 'Lemon',
+  lagon: 'Lagoon',
+  corolle: 'Corolla',
+  nacre: 'Nacre',
+  calice: 'Calyx',
+  peche: 'Peach',
+};
 export const paletteLabel = (name: string) => PALETTE_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 export interface UiHooks {
@@ -87,23 +96,23 @@ export function buildUi(h: UiHooks) {
 
   // ----- dock -----------------------------------------------------------------------------
   const dock = el('nav', 'cm-dock');
-  dock.setAttribute('aria-label', 'Créature');
+  dock.setAttribute('aria-label', 'Creature');
   const prev = el('button', 'cm-btn cm-icon', ICONS.prev);
-  prev.title = 'Type précédent (←)';
+  prev.title = 'Previous type (←)';
   const typeBtn = el('button', 'cm-btn cm-type');
-  typeBtn.title = 'Choisir le type';
+  typeBtn.title = 'Choose the type';
   const next = el('button', 'cm-btn cm-icon', ICONS.next);
-  next.title = 'Type suivant (→)';
+  next.title = 'Next type (→)';
   const palBtn = el('button', 'cm-btn cm-pal');
-  palBtn.title = 'Choisir la palette (↑ ↓)';
-  const renew = el('button', 'cm-btn cm-renew', `${ICONS.renew}<span>Nouvelle</span>`);
-  renew.title = 'Nouvelle créature (espace)';
+  palBtn.title = 'Choose the palette (↑ ↓)';
+  const renew = el('button', 'cm-btn cm-renew', `${ICONS.renew}<span>New</span>`);
+  renew.title = 'New creature (space)';
   const sep = () => el('span', 'cm-sep');
   dock.append(prev, typeBtn, next, sep(), palBtn, sep(), renew);
 
   // Popovers, above the dock.
   const typePop = el('div', 'cm-pop cm-pop-types');
-  const anyType = el('button', 'cm-opt cm-opt-any', 'Au hasard');
+  const anyType = el('button', 'cm-opt cm-opt-any', 'Random');
   anyType.dataset.value = 'auto';
   typePop.append(anyType);
   for (const t of ARCHETYPES) {
@@ -112,9 +121,9 @@ export function buildUi(h: UiHooks) {
     typePop.append(b);
   }
   const palPop = el('div', 'cm-pop cm-pop-pals');
-  const anyPal = el('button', 'cm-opt cm-opt-any', '<span class="swatch swatch-auto"></span><span>Assortie</span>');
+  const anyPal = el('button', 'cm-opt cm-opt-any', '<span class="swatch swatch-auto"></span><span>Matched</span>');
   anyPal.dataset.value = 'auto';
-  anyPal.title = 'La palette propre à chaque créature';
+  anyPal.title = 'Each creature’s own palette';
   palPop.append(anyPal);
   for (const p of PALETTE_NAMES) {
     const b = el('button', 'cm-opt');
@@ -127,30 +136,30 @@ export function buildUi(h: UiHooks) {
   // ----- corner tools ---------------------------------------------------------------------
   const tools = el('div', 'cm-tools');
   const still = el('button', 'cm-btn cm-icon', ICONS.still);
-  still.title = 'Enregistrer une image';
+  still.title = 'Save an image';
   const settings = el('button', 'cm-btn cm-icon', ICONS.settings);
-  settings.title = 'Réglages avancés';
+  settings.title = 'Advanced settings';
   const help = el('button', 'cm-btn cm-icon', ICONS.help);
-  help.title = 'Aide';
+  help.title = 'Help';
   tools.append(still, settings, help);
 
   const helpCard = el(
     'div',
     'cm-help',
     `<h2>Creature Machine</h2>
-     <p>Des spécimens imaginaires, générés et animés en temps réel : chaque graine donne une créature unique.</p>
+     <p>Imaginary specimens, generated and animated in real time: every seed grows a unique creature.</p>
      <dl>
-       <dt>Survol</dt><dd>caresser le pelage</dd>
-       <dt>Clic</dt><dd>mise au point et onde</dd>
-       <dt>Glisser · molette</dt><dd>tourner · approcher</dd>
-       <dt>Espace</dt><dd>nouvelle créature</dd>
+       <dt>Hover</dt><dd>stroke the coat</dd>
+       <dt>Click</dt><dd>focus and ripple</dd>
+       <dt>Drag · wheel</dt><dd>orbit · zoom</dd>
+       <dt>Space</dt><dd>new creature</dd>
        <dt>← →</dt><dd>type</dd>
        <dt>↑ ↓</dt><dd>palette</dd>
-       <dt>H</dt><dd>masquer l’interface</dd>
+       <dt>H</dt><dd>hide the interface</dd>
      </dl>`,
   );
 
-  const hint = el('div', 'cm-hint', 'Survolez pour caresser le pelage · cliquez pour faire la mise au point');
+  const hint = el('div', 'cm-hint', 'Hover to stroke the coat · click to focus');
 
   // Covers the frame while a creature is built (the page stalls for a moment).
   const veil = el('div', 'cm-veil');
@@ -158,7 +167,7 @@ export function buildUi(h: UiHooks) {
   // compositor alone (transform and opacity), so it keeps moving while the page is stalled.
   const growing = el('div', 'cm-growing');
   growing.setAttribute('role', 'status');
-  growing.append(el('div', 'cm-thread'), el('div', 'cm-growing-label', 'Croissance du spécimen…'));
+  growing.append(el('div', 'cm-thread'), el('div', 'cm-growing-label', 'Growing the specimen…'));
   veil.append(growing);
   root.append(title, dock, tools, helpCard, hint);
   document.body.append(veil, root);
@@ -235,7 +244,7 @@ export function buildUi(h: UiHooks) {
       state = s;
       document.body.classList.toggle('cm-dark', s.dark);
       name.textContent = TYPE_NAMES[s.archetype];
-      meta.textContent = `Spécimen n° ${s.seed.toLocaleString('fr-FR')}  ·  ${paletteLabel(s.paletteName)}`;
+      meta.textContent = `Specimen no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
       if (changed) {
         // The name comes in again for a new creature.
         title.classList.remove('fresh');
@@ -244,7 +253,7 @@ export function buildUi(h: UiHooks) {
       }
       typeBtn.textContent = s.askedType === 'auto' ? `${TYPE_NAMES[s.archetype]}` : TYPE_NAMES[s.askedType];
       typeBtn.classList.toggle('any', s.askedType === 'auto');
-      palBtn.replaceChildren(swatch(s.paletteName), el('span', '', s.askedPalette === 'auto' ? 'Assortie' : paletteLabel(s.paletteName)));
+      palBtn.replaceChildren(swatch(s.paletteName), el('span', '', s.askedPalette === 'auto' ? 'Matched' : paletteLabel(s.paletteName)));
       for (const o of typePop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.askedType);
       for (const o of palPop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.askedPalette);
     },

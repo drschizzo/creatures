@@ -96,7 +96,45 @@ the film too: an understory of short still fingers was tried there and taken out
 - **Trompe, the bell is a well.** The throat stopped halfway down the flare (0.75 R from the
   rim); it now runs down the neck (1.5 R), and the heap is dented under the neck (`dented`) or
   its top shows at the bottom of the well — seen on the first front view.
+- **Trompe's frame is its tubes, not its body.** Hiding the body (310 k triangles) saves 2 ms of
+  20; the instances are 12 (3768 tubes). The light straw now also has fewer rings over the lip
+  and down the bore (`straw(..., [6, 4, 3])`, 300 triangles for 560; the wall keeps its rings,
+  which carry the gradient along the straw). Frame, same session: trompe 22.9 → 18.0 ms, straws
+  25.5 → 19.8. Live after a reload: **trompe 59 fps at ×0.9 (was ≈53 with missed frames at
+  ×0.67)**, penetration median 0.0024, max 0.0064. At 4× the rim's bright ring is a shade softer
+  on straws near the 40-pixel threshold; not seen at 1×. Not captured frame by frame: the moment
+  a kind switches mesh during a zoom.
+- Stills are only comparable within one page load at one pane size: the pane was resized between
+  loads more than once (and that clears an emulated viewport), which changes the capture size.
 - Capture names must be lower case (`/__capture` refuses the others without a word).
+- **Dark dots sliding over the trompe's bare back** (owner's report, seen from the tail side,
+  seed 838877425 / orange). Found by toggling terms on a frozen frame (`captures/dotv-*`,
+  `dotw-*`): gone with `sss.uSssThrough = 0`, not with mottle, specks, GI or the screen-space
+  pass. `sssCrossed` read the thickness at one point of the shadow map; on the body that is the
+  depth of whichever tube stands on the lit side, so the coat was printed through the body
+  (rings and dots) and moved as the tubes swayed. The body's material (`SSS_BULK`, every
+  non-instanced flesh) now reads the mean thickness over a disc of 24 texels on a spiral, radius
+  26 texels (≈ 0.15 units, wider than a tube), with no upper bound on the thickness, and blends
+  with the steady share itself instead of by the filtered shadow (which carries each element's
+  outline). Eight fixed-step frames before / after (`dots-t*`, `dotfix-t*`, `dotnear-t*` closer):
+  the body is even, only the skin's own mottle is left. Stills before / after on helix, straws,
+  volants, ecailles, trompe (`bulk-before-*`, `bulk-after-*`): no change seen by eye (the pairs
+  were taken at different adaptive resolutions, so the diff numbers mean nothing). Trompe frame
+  17.3 → 17.5 ms. *Lesson:* a shadow-map depth read at one point is the depth of the nearest
+  thing, not of the part being shaded — fine inside one element, wrong for a body under a coat.
+- The full `hair` mesh goes from 10 to 16 sides: its ball heads showed as decagons in the same
+  close view (round on `captures/dothair.png`; not re-timed on creatures with many hairs).
+- Gaps: the owner's exact framing was lost on reload (orbit target is not exposed in
+  `creatureDebug`; the camera position was put back, the target not); no sequence taken on
+  creatures other than trompe; penetration on this view 0.0045, above the 0.003 target as before.
+- **Owner's panel settings taken as defaults** (read from the live page, every control of the
+  panel compared with the code): exposure 0.83 → 0.72, keyLight 14 → 6, keySize 1.1 → 2.31,
+  sssAmbient 0 → 0.2, backLight 0.15 → 0.77, ao 1.5 → 1.16 (`settings.ts`); `uSssScale` 0.45 →
+  0.48, `uSssThrough` 0.7 → 0.87 (`flesh.ts`). Everything else was at its default. The keyLight
+  slider stops at 6, so 6 may be the stop and not the owner's choice. Both shots set the six
+  render values themselves; the two flesh uniforms are global and do change them — shots not
+  re-scored. The dark studio's gains (`DARK_STUDIO`) were tuned against the old key of 14: not
+  looked at again.
 - WebGPU would not change any of this: the coat is already one instanced draw per kind, the cost
   is vertices and pixels (each element is drawn about six times a frame: four shadow maps,
   G-buffer, colour). Cheaper shadow-pass meshes are the lever for more elements.

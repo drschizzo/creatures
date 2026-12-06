@@ -52,20 +52,24 @@ function lip(out: ProfilePoint[], rOut: number, rIn: number, y: number, grad: nu
   }
 }
 
-/** Open hollow tube, the "straw" seen in most shots. */
-export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08): Primitive {
+/**
+ * Open hollow tube, the "straw" seen in most shots. `rings`: how many steps the profile takes up
+ * the wall, over the lip and down the bore (fewer for the mesh drawn when the straw is small).
+ */
+export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08, rings: [number, number, number] = [6, 7, 5]): Primitive {
+  const [nWall, nLip, nBore] = rings;
   const p: ProfilePoint[] = [];
   const top = 0.97;
   const rIn = 0.5 - wall;
-  for (let i = 0; i <= 6; i++) {
-    const t = i / 6;
+  for (let i = 0; i <= nWall; i++) {
+    const t = i / nWall;
     p.push({ r: 0.5, y: t * top, grad: t, shade: 1, lip: t === 1 ? 0.7 : 0 });
     // One more ring just under the rim, so the pale lip stays a ring and does not run down the wall.
-    if (i === 5) p.push({ r: 0.5, y: 0.93 * top, grad: 0.93, shade: 1 });
+    if (i === nWall - 1) p.push({ r: 0.5, y: 0.93 * top, grad: 0.93, shade: 1 });
   }
-  lip(p, 0.5, rIn, top, 1, 7, 0.8);
-  for (let i = 0; i <= 5; i++) {
-    const t = i / 5;
+  lip(p, 0.5, rIn, top, 1, nLip, 0.8);
+  for (let i = 0; i <= nBore; i++) {
+    const t = i / nBore;
     p.push({ r: rIn, y: top - t * depth, grad: 1, shade: THREE.MathUtils.lerp(0.85, floor, Math.pow(t, 0.6)), cav: (t * depth) / rIn, lip: i === 0 ? 0.6 : 0 });
   }
   p.push({ r: 0, y: top - depth, grad: 1, shade: floor * 0.6, cav: depth / rIn });

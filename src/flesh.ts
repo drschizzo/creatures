@@ -20,7 +20,8 @@ export const sss = {
   // (1.12, wrap 0.6, bounce 1.4 and through 1.74 until 2026-12-06: with the rest of the fill they
   // lifted the side away from the key to four fifths of the lit side.)
   // (Then 0.8, 0.35, 0.6 and 1.2, and cut again.)
-  uSssScale: { value: 0.45 },
+  // (0.45 and through 0.7 until the owner's settings of 2026-12-06 evening.)
+  uSssScale: { value: 0.48 },
   // (Set from the render settings, pipeline.ts.)
   uSssAmbient: { value: 0.18 },
   /** How much of that ambient scattering the studio gives: 1 in a light studio, less in a dark one, where the key does the modelling (set by stage.ts). */
@@ -33,7 +34,7 @@ export const sss = {
   uDirectOcc: { value: 0.47 },
   /** Light through the material, from the shadow maps: extinction per world unit and strength. */
   uSssDensity: { value: 9 },
-  uSssThrough: { value: 0.7 },
+  uSssThrough: { value: 0.87 },
   /** Share of that light a face lit directly gives back from inside (the glow of a milky body), no shadow map involved. */
   // (0.07 keeps the frame as bright as when that share came from the shadow maps' noise; 0.3 bleaches orange to yellow.)
   uSssFill: { value: 0.07 },
@@ -162,6 +163,8 @@ float cavityLight( const in vec3 L, const in vec3 n ) {
 #if defined( SSS_CROSSED ) && defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0
 uniform sampler2D uSssDepth[ NUM_SPOT_LIGHT_SHADOWS ];
 // (As three's packDepthToRGBA packs it.)
+const int BULK_TAPS = 24;
+const float BULK_RADIUS = 26.0;
 const vec4 SSS_UNPACK = vec4( 255.0 / 256.0, 255.0 / 65536.0, 255.0 / 16777216.0, 1.0 / 16777216.0 );
 float sssLightDistance( float z ) {
   const float zn = ${SHADOW_RANGE.near.toFixed(1)}, zf = ${SHADOW_RANGE.far.toFixed(1)};
@@ -173,9 +176,28 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
   float d = sssLightDistance( c.z );
   ivec2 size = textureSize( map, 0 );
   vec2 st = c.xy * vec2( size ) - 0.5;
+  vec3 extinction = uSssDensity / sssReach;
+  #ifdef SSS_BULK
+  // The body is a broad mass with the coat standing on its lit side: read at one point, the
+  // thickness is that of whichever element stands in front, and the coat was printed through
+  // the body on its far side — dark dots that slid over the skin as the elements swayed. Light
+  // that crossed a mass has lost the outline of what it entered through: the thickness is the
+  // mean over a disc wider than an element (spiral of BULK_TAPS texels), and there is no upper
+  // bound on it, everything in front of the body being flesh.
+  float thickness = 0.0;
+  for ( int k = 0; k < BULK_TAPS; k++ ) {
+    float a = float( k ) * 2.399963;
+    vec2 o = BULK_RADIUS * sqrt( ( float( k ) + 0.5 ) / float( BULK_TAPS ) ) * vec2( cos( a ), sin( a ) );
+    float entered = sssLightDistance( dot( texelFetch( map, clamp( ivec2( st + 0.5 + o ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
+    thickness += max( d - entered, 0.0 );
+  }
+  thickness /= float( BULK_TAPS );
+  // (The lit face and a thin sheet get the steady share; the lookup is pushed back by the
+  // light's normal bias, hence the margin.)
+  return mix( vec3( uSssFill ), exp( -thickness * extinction ), smoothstep( 0.03, 0.09, thickness ) );
+  #else
   ivec2 corner = ivec2( floor( st ) );
   vec2 f = fract( st );
-  vec3 extinction = uSssDensity / sssReach;
   vec2 open = vec2( 0.0 );
   // Packed depths can't be filtered by the sampler: the four texels around are read as they
   // are, and what each lets through is blended (the thickness with it: one exp() for the four).
@@ -191,6 +213,7 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
     open += vec2( through, through * thickness ) * w.x * w.y;
   }
   return open.x * exp( -open.y / max( open.x, 1e-4 ) * extinction );
+  #endif
 }
 #endif
 
@@ -230,7 +253,14 @@ vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in ve
   //    the thickness is the shadow map's own error, one value per texel, and showed as patches.
   float shaded = 1.0 - saturate( dot( dl.color, vec3( 1.0 ) ) / max( dot( unshadowed, vec3( 1.0 ) ), 1e-5 ) );
   //    A lit face gets a steady share instead: what entered around it and scattered back out.
-  light += mix( vec3( uSssFill ), crossed, shaded ) * unshadowed * sssCrossTint * ( 0.35 + 0.65 * saturate( 0.4 - ndl ) ) * ( 1.0 - saturate( 1.5 * INNER ) );
+  #ifdef SSS_BULK
+  //    (The body's own reading already blends the two, by the mean thickness in front of it:
+  //    the filtered shadow carries the outline of each element.)
+  vec3 across = crossed;
+  #else
+  vec3 across = mix( vec3( uSssFill ), crossed, shaded );
+  #endif
+  light += across * unshadowed * sssCrossTint * ( 0.35 + 0.65 * saturate( 0.4 - ndl ) ) * ( 1.0 - saturate( 1.5 * INNER ) );
   #endif
   return light;
 }
@@ -241,7 +271,7 @@ function injectScattering(chunk: string): string {
   if (!spotShadow.test(chunk)) console.warn('flesh: spot shadow lookup not found, no light through the material');
   return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
     .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tsssRimLight = ${m.includes('getDirectionalLightInfo') ? '1.0' : '0.0'};`)
-    .replace(spotShadow, (m) => `${m}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) ) sssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
+    .replace(spotShadow, (m) => `${m}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
     .replace(
     /RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/g,
     (m) => `directLight.color *= cavityLight( directLight.direction, geometryNormal );\n\t\t${m}\n\t\treflectedLight.directDiffuse += sssDirect( directLight, sssUnshadowed, sssCrossedLight, geometryNormal, geometryViewDir, material.diffuseColor );`,
@@ -396,6 +426,7 @@ uniform float uSssDistortion, uSssPower, uSssScale, uSssAmbient, uSssStudio, uSs
 uniform vec3 uSssTint;
 ${opts.bubble ? '#define SSS_BUBBLE' : ''}
 ${crossed ? '#define SSS_CROSSED' : ''}
+${crossed && !instanced ? '#define SSS_BULK' : ''}
 const float GLOW = ${glow.toFixed(3)};
 const float BUBBLE = ${opts.bubble ? '1.0' : '0.0'};
 const float CAVITY = ${cavity.toFixed(3)};

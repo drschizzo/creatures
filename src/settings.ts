@@ -5,7 +5,11 @@
  */
 export const render = {
   // Exposure stays at 1 so the backdrop comes out exactly as painted; the lights carry the level.
-  exposure: 0.83,
+  // (The owner's settings in the panel, 2026-12-06 evening: exposure 0.72, keyLight 6, keySize
+  // 2.31, sssAmbient 0.2, backLight 0.77, ao 1.16, and translucency 0.48 / light through 0.87 in
+  // flesh.ts. Before: 0.83, 14, 1.1, 0, 0.15, 1.5, and 0.45 / 0.7 — a softer, wider key at less
+  // than half the level, with some fill and rim back.)
+  exposure: 0.72,
   // (2026-12-06, the owner: "trop plat, rendu démo 3D". With the key off the picture hardly
   // changed: ambient light, bounce and the shadowless back light each lit it nearly as much. The
   // key is now the light of the picture — close, so that it falls off across the creature, with
@@ -17,7 +21,7 @@ export const render = {
   // (Third cut, same request again: environment 0.03, sssAmbient 0.05, gi 0.6, backLight 0.6,
   // shadow and directOcc 0.9, keyLight 12, keySize 1.55 before it.)
   environment: 0.008,
-  keyLight: 14,
+  keyLight: 6,
   // Key soft box: direction from the subject and distance (closer = stronger top-to-bottom falloff).
   // (Was (-4.5, 6.2, 3.2) at 8, then (-3.5, 6.5, 2.5): from the side now, at the owner's request,
   // so that forms turn from a lit flank to a dark one.)
@@ -29,16 +33,16 @@ export const render = {
   keyAngle: 0.75,
   keyTargetY: 0,
   // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
-  keySize: 1.1,
+  keySize: 2.31,
   shadow: 1,
   // Ambient light scattered by the flesh itself (flesh.ts, uSssAmbient): an even glow, the
   // milkiness of a white studio. (0.66 until the lighting was rebuilt round the key.)
-  sssAmbient: 0,
+  sssAmbient: 0.2,
   // How much the baked visibility (folds, crevices) also dims the direct light.
   directOcc: 1,
   // (A rim: the flesh shader only lets it light outlines and what looks towards it.)
-  backLight: 0.15,
-  ao: 1.5,
+  backLight: 0.77,
+  ao: 1.16,
   // Screen-space indirect light: strength, reach (world units), assumed thickness of surfaces.
   gi: 0.25,
   giRadius: 0.89,

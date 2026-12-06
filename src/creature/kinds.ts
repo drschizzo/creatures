@@ -31,7 +31,9 @@ export const PRIMS: Record<Kind, () => Primitive> = {
   spine: () => spine(),
   rod: () => rod(),
   // Long thin pins with a small head (the fringe of the jade arch).
-  hair: () => club(11, 0.16, 10),
+  // (Sixteen sides: a hair's head is small in the coat but large in a close shot of a tail, where
+  // ten sides showed as a decagon. Small on screen it falls back on the light mesh.)
+  hair: () => club(11, 0.16, 16),
   drum: () => drum(),
   scale: () => scale(),
   tack: () => tack(),
@@ -45,7 +47,8 @@ export const PRIMS: Record<Kind, () => Primitive> = {
  * Kinds not listed (few, large or glossy) are always drawn in full.
  */
 export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
-  straw: () => straw(0.2, 0.6, 10, 0.22),
+  // (…and fewer rings over the lip and down the bore, 300 triangles for 560; the wall keeps its rings, which carry the gradient of colour and shade along the straw.)
+  straw: () => straw(0.2, 0.6, 10, 0.22, [6, 4, 3]),
   clubLong: () => club(6.5, 0.12, 10),
   clubShort: () => club(2.6, 0.16, 10),
   bead: () => bead(10),

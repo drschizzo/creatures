@@ -15,7 +15,7 @@ npm run dev
 
 ## Controls
 
-- **Space**: new creature · **click**: focus on a point · **H**: show or hide the interface
+- **Space**: new creature · **hover**: brush the coat · **click**: focus on a point and send a ripple through the coat · **H**: show or hide the interface
 - **P**: path-traced still of the current pose (WebGPU, not real time)
 - URL hash `#seed=7&type=anemone&palette=cobalt` reproduces a creature
 - "Exporter PNG (x2)" saves a high-resolution image

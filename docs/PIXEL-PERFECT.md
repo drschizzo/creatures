@@ -44,6 +44,19 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-06, eighth session)
 
+**Ninth session (2026-12-06), no change to the look or to the shots:** a loading screen
+(`index.html`, lifted by `main.ts` after four frames), the panel folded at start, and the pointer
+as a hand in the water (`touch` in `physics.ts`). Hovering parts and combs the coat (a push on the
+guides, like the current) and gives the coat under it more room to lean (`touch.give`); a click
+sends a ring through the coat. The body is not touched: a version that also pushed the flesh aside
+was rejected by the owner (it changed the creature's overall shape; the stems are what must
+react). Off in the comparison shots. Without `give` nothing showed: the lean saturates at `lim`
+(median 0.16 element lengths on helix), which the current already uses up. With a still hand,
+tips now move by up to 0.5 element lengths. Penetration, helix, 8 s of fixed steps with the hand
+sweeping fast and a tap every 50 steps: p95 0.0025–0.0026 / max 0.014–0.021, against
+0.0023–0.0027 / 0.014–0.017 idle in the same run; 0.0007 under a still hand. Shot diffs not
+re-measured; ribbon not re-measured since `give` was added.
+
 The owner's four remarks: render still "plastic" rather than milky and organic, not enough variety
 of shapes, motion sometimes jerky, performance low. All measurements below are at the owner's
 defaults (seed 838877425, palette orange, density 1.45, length 1.5, relief 1.75) on a 120 Hz

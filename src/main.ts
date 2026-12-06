@@ -11,7 +11,7 @@ import { PALETTE_NAMES } from './palettes';
 import { randomSeed } from './rng';
 import { SHADOW_RANGE, sss, waves } from './flesh';
 import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, ScenePass, SubsurfacePass } from './post';
-import { physicsSettings } from './physics';
+import { physicsSettings, touch } from './physics';
 import { Locomotion, motion } from './motion';
 import { SHOTS, type Shot } from './shots';
 import type { PathTraceView } from './pathtrace';
@@ -284,7 +284,7 @@ function regenerate() {
   creature.group.traverse((o) => {
     if ((o as THREE.InstancedMesh).isInstancedMesh) instances += (o as THREE.InstancedMesh).count;
   });
-  hud.textContent = `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms   —   espace : nouvelle créature · clic : mise au point · h : masquer l’interface`;
+  hud.textContent = `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms   —   espace : nouvelle créature · survol : caresser le pelage · clic : mise au point et onde · h : masquer l’interface`;
   const hash = new URLSearchParams({ seed: String(params.seed) });
   if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
@@ -301,6 +301,8 @@ function newCreature() {
 // ----- GUI ---------------------------------------------------------------------------------
 
 const gui = new GUI({ title: 'Creature Machine' });
+// Folded at first: the creature has the frame to itself (a click on the title opens the panel).
+gui.close();
 if (shot) gui.add(compare, 'split', 0, 1, 0.01).name('référence ◀▶ rendu').onChange(() => resize());
 const fC = gui.addFolder('Créature');
 fC.add({ nouvelle: newCreature }, 'nouvelle').name('Nouvelle créature (espace)');
@@ -420,8 +422,57 @@ renderer.domElement.addEventListener('pointerdown', (e) => (downAt = [e.clientX,
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4 || !creature) return;
   const uv = new THREE.Vector2(e.clientX / window.innerWidth, 1 - e.clientY / window.innerHeight);
-  if (surfaceAt(uv, focusPoint)) manualFocus = true;
+  if (!surfaceAt(uv, focusPoint)) return;
+  manualFocus = true;
+  // …and a tap on the creature: a ring of pressure spreads over the coat from there.
+  if (shot) return;
+  creature.group.worldToLocal(touch.tapAt.copy(focusPoint));
+  touch.tapAge = 0;
 });
+
+// The pointer is a hand in the water: the coat parts around it and is combed the way it moves
+// (physics.ts, `touch`). Not in the comparison shots, which must stay repeatable.
+const pointer = { on: false, moved: false, x: 0, y: 0 };
+const handNow = new THREE.Vector3(), handPrev = new THREE.Vector3(), handVel = new THREE.Vector3();
+const toLocal = new THREE.Matrix4();
+if (!shot) {
+  const el = renderer.domElement;
+  const track = (e: PointerEvent) => {
+    pointer.on = true;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = 1 - (e.clientY / window.innerHeight) * 2;
+  };
+  el.addEventListener('pointermove', track);
+  el.addEventListener('pointerdown', track);
+  const leave = (e: PointerEvent) => {
+    // A finger is only there while it touches the screen; a mouse, until it leaves the view.
+    if (e.type === 'pointerleave' || e.pointerType !== 'mouse') pointer.on = false;
+  };
+  el.addEventListener('pointerleave', leave);
+  el.addEventListener('pointerup', leave);
+  el.addEventListener('pointercancel', leave);
+}
+
+/** Puts the pointer's ray and its velocity across the creature in creature space, for the physics. */
+function updateTouch(dt: number) {
+  const was = touch.active;
+  touch.active = pointer.on && !!creature && dt > 0;
+  if (!touch.active || !creature) {
+    touch.velocity.multiplyScalar(Math.exp(-dt / 0.1));
+    return;
+  }
+  raycaster.setFromCamera(new THREE.Vector2(pointer.x, pointer.y), camera);
+  toLocal.copy(creature.group.matrixWorld).invert();
+  touch.origin.copy(raycaster.ray.origin).applyMatrix4(toLocal);
+  touch.dir.copy(raycaster.ray.direction).transformDirection(toLocal);
+  // The hand is where the ray passes nearest to the middle of the creature.
+  handNow.copy(touch.origin).addScaledVector(touch.dir, -touch.origin.dot(touch.dir));
+  if (was) {
+    handVel.subVectors(handNow, handPrev).multiplyScalar(1 / (dt * creature.size));
+    touch.velocity.lerp(handVel, 1 - Math.exp(-dt / 0.08));
+  } else touch.velocity.set(0, 0, 0);
+  handPrev.copy(handNow);
+}
 
 function resize() {
   const w = window.innerWidth;
@@ -665,6 +716,7 @@ function frame(now: number) {
   if (render.animate && !pathView?.active) {
     waves.uTime.value += dt;
     const t0 = performance.now();
+    updateTouch(dt);
     creature?.physics.step(dt);
     physicsMs = physicsMs * 0.95 + (performance.now() - t0) * 0.05;
   }
@@ -683,6 +735,12 @@ function frame(now: number) {
   composer.render(dt);
   // Read the depth of the frame just drawn (the G-buffer is complete at this point).
   if (focusFrame++ % 12 === 0) autoFocus();
+  // The loading screen (index.html) lifts once a few frames are out: shaders compiled, coat moving.
+  if (focusFrame === 4) {
+    const loader = document.getElementById('loader');
+    loader?.classList.add('done');
+    setTimeout(() => loader?.remove(), 1400);
+  }
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (fence) fences.push(fence);
   gl.flush();
@@ -693,4 +751,4 @@ regenerate();
 requestAnimationFrame(frame);
 
 // Handy from the devtools console.
-Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { params, regenerate, render, scene, scenePass, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, motion, locomotion, physicsMs: () => physicsMs, pacing, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });
+Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { params, regenerate, render, scene, scenePass, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, physicsMs: () => physicsMs, pacing, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });

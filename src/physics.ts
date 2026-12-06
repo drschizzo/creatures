@@ -121,6 +121,37 @@ export const physicsSettings = {
   gaitCoat: 0.12,
 };
 
+/**
+ * The visitor's hand in the water (set by main.ts from the pointer), in creature space.
+ *
+ * **Brush**: the pointer is a ray; the coat facing it parts around it, as around a finger, and is
+ * combed the way the pointer moves. Only the coat: the body keeps its shape (the owner's wish). **Tap**: a ring of pressure spreads over the coat from the
+ * point that was touched. Both are pushes on the guides, like the water current: the lean they
+ * cause saturates like any other, and the contacts are solved as usual.
+ */
+export const touch = {
+  active: false,
+  origin: new THREE.Vector3(),
+  dir: new THREE.Vector3(0, 0, -1),
+  /** Velocity of the pointer across the creature, in creature sizes per second. */
+  velocity: new THREE.Vector3(),
+  /** Radius of the brush, as a fraction of the creature's size. */
+  radius: 0.16,
+  /** Pushes at the centre of the brush and at full combing speed, in element lengths. */
+  part: 1.6,
+  comb: 1.6,
+  /**
+   * How much further than its usual limit the coat may lean under the hand (a multiple of the
+   * limit, added at the centre of the brush): what leans there leans together, the same way.
+   */
+  give: 4,
+  tapAt: new THREE.Vector3(),
+  /** Seconds since the tap (the ring is spent after TAP_LIFE). */
+  tapAge: Infinity,
+  tap: 1.6,
+};
+const TAP_LIFE = 1.6;
+
 // CPU mirror of the GLSL wave field in flesh.ts: roots must move exactly like the rendered body.
 // The field is a sum of sines of (a point's own phase − a rate × time): with the sine and cosine
 // of each point's phases kept, a frame costs a few products per point and no trigonometry.
@@ -218,6 +249,7 @@ class WaveTable {
   }
 }
 
+const FOLD = { x: 0, z: 0, turn: 0, scale: 1 };
 const MAX_NB = 12;
 /** Guides an element follows. */
 const FOLLOW = 3;
@@ -315,6 +347,8 @@ export class CoatPhysics {
   private readonly gPrev: Float32Array;
   private readonly gVel: Float32Array;
   private readonly gCur: Float32Array;
+  /** How much each guide is under the visitor's hand (0..1, see `touch.give`). */
+  private readonly gTouch: Float32Array;
   /** The body's waves at the roots, and what the gait tilts each element by (4 floats, see WaveTable). */
   private readonly carried: WaveTable;
   private readonly tilt: Float32Array;
@@ -510,6 +544,7 @@ export class CoatPhysics {
     this.carried = new WaveTable(this.root, n);
     this.tilt = new Float32Array(n * 4);
     this.gCur = new Float32Array(G);
+    this.gTouch = new Float32Array(G);
     for (let g = 0; g < G; g++) this.gCur[g] = elements[gElem[g]].current ?? 1;
 
     // Each element follows the nearest guides standing the same way up, by inverse distance.
@@ -855,8 +890,69 @@ export class CoatPhysics {
     const gAxis = waves.uGaitAxis.value;
     const rock = physicsSettings.gaitCoat * Math.min(1, waves.uGaitAmp.value.length()) * onset;
     const trail = (-physicsSettings.trail * onset) / waves.uSize.value;
+    // The visitor's hand (see `touch`).
+    const size = waves.uSize.value;
+    if (touch.tapAge < TAP_LIFE) touch.tapAge += STEP;
+    const tapping = touch.tapAge < TAP_LIFE, brushing = touch.active;
+    const ribbon = waves.uRibbon.value.z > 0.5;
+    const { anchorNow, normal } = this;
+    const T = touch, O = T.origin, D = T.dir, V = T.velocity, P = T.tapAt;
+    const rad = T.radius * size;
+    const speed = Math.min(1, V.length() / 1.5), combK = speed > 0 ? (T.comb * speed) / V.length() : 0;
+    const ringAt = 0.9 * size * T.tapAge, ringWidth = 0.09 * size;
+    const ringK = T.tap * Math.exp(-T.tapAge / 0.5) * Math.min(1, T.tapAge / 0.08);
     for (let g = 0; g < this.guides; g++) {
       const o = gElem[g] * 3, p = g * 3;
+      let tx = 0, ty = 0, tz = 0, under = 0;
+      if (brushing || tapping) {
+        // Where the root is drawn, and which way its element stands there (a ribbon is simulated
+        // flat and drawn folded: flesh.ts, setRibbon).
+        let qx = anchorNow[o], qz = anchorNow[o + 2], nx = normal[o], nz = normal[o + 2], rc = 1, rs = 0;
+        const qy = anchorNow[o + 1], ny = normal[o + 1];
+        if (ribbon) {
+          ribbonAt(root[o], root[o + 2], FOLD);
+          rc = Math.cos(FOLD.turn); rs = Math.sin(FOLD.turn);
+          qx += FOLD.x - root[o]; qz += FOLD.z - root[o + 2];
+          const mx = nx * rc - nz * rs;
+          nz = nx * rs + nz * rc; nx = mx;
+        }
+        if (brushing) {
+          const vx = qx - O.x, vy = qy - O.y, vz = qz - O.z;
+          const along = vx * D.x + vy * D.y + vz * D.z;
+          const ax = vx - D.x * along, ay = vy - D.y * along, az = vz - D.z * along;
+          const d2 = ax * ax + ay * ay + az * az;
+          // Only the coat that faces the hand: not the far side of the body, through it.
+          const facing = 0.35 - (nx * D.x + ny * D.y + nz * D.z);
+          if (d2 < rad * rad && facing > 0) {
+            const d = Math.sqrt(d2);
+            let w = 1 - d2 / (rad * rad);
+            w *= w * Math.min(1, facing / 0.5);
+            under = w;
+            // Parts around the ray (nothing to part from on the ray itself) and sinks a little.
+            const away = (T.part * w * Math.min(1, d / (0.3 * rad))) / (d || 1);
+            tx += ax * away + D.x * 0.35 * T.part * w + V.x * combK * w;
+            ty += ay * away + D.y * 0.35 * T.part * w + V.y * combK * w;
+            tz += az * away + D.z * 0.35 * T.part * w + V.z * combK * w;
+          }
+        }
+        if (tapping) {
+          const vx = qx - P.x, vy = qy - P.y, vz = qz - P.z;
+          const d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+          const e = (d - ringAt) / ringWidth;
+          if (e > -3 && e < 3) {
+            const w = (ringK * Math.exp(-e * e)) / (d || 1);
+            tx += vx * w; ty += vy * w; tz += vz * w;
+            under = Math.max(under, Math.min(1, w * d));
+          }
+        }
+        if (ribbon) {
+          // Back to the flat sheet the guides live on.
+          const mx = tx * rc + tz * rs;
+          tz = -tx * rs + tz * rc; tx = mx;
+        }
+      }
+      // (Eased: the room to lean comes and goes over a few steps, not at once.)
+      this.gTouch[g] += (under - this.gTouch[g]) * 0.12;
       const px = root[o] * k, py = root[o + 1] * k, pz = root[o + 2] * k;
       // The current is a sum of waves travelling across the creature: neighbours move together, with a phase lag.
       const c = current * gCur[g];
@@ -866,9 +962,9 @@ export class CoatPhysics {
       // …plus the water streaming over a creature that travels, the fore-aft rocking as the gait
       // wave passes under the element, and the drag of the root's own motion through the water.
       const r = rock * tilt[gElem[g] * 4 + 3];
-      const Fx = c * cx + fx + r * gAxis.x + trail * gVel[p];
-      const Fy = c * cy + fy + r * gAxis.y + trail * gVel[p + 1];
-      const Fz = c * cz + fz + r * gAxis.z + trail * gVel[p + 2];
+      const Fx = c * cx + fx + r * gAxis.x + trail * gVel[p] + tx;
+      const Fy = c * cy + fy + r * gAxis.y + trail * gVel[p + 1] + ty;
+      const Fz = c * cz + fz + r * gAxis.z + trail * gVel[p + 2] + tz;
       gEPrev[p] = gE[p];
       gEPrev[p + 1] = gE[p + 1];
       gEPrev[p + 2] = gE[p + 2];
@@ -889,7 +985,8 @@ export class CoatPhysics {
    */
   private compose(alpha: number, keep: number) {
     const n = this.count;
-    const { rest, normal, len, tip, anchorNow, base, corr, floor, lean: leant, lim, gain, follow, followW, gE, gEPrev, gNow, tilt: tilts } = this;
+    const { rest, normal, len, tip, anchorNow, base, corr, floor, lean: leant, lim, gain, follow, followW, gE, gEPrev, gNow, tilt: tilts, gTouch } = this;
+    const give = touch.give;
     for (let p = 0; p < this.guides * 3; p++) gNow[p] = gEPrev[p] + (gE[p] - gEPrev[p]) * alpha;
     const S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value, W = waves.uGaitWave.value;
     const gaitOn = waves.uGaitAmp.value.lengthSq() > 0;
@@ -914,7 +1011,8 @@ export class CoatPhysics {
       }
       // Soft saturation: the lean tends to what the pack leaves room for and never beyond.
       const m = Math.sqrt(ex * ex + ey * ey + ez * ez) * gain[i];
-      const sat = gain[i] / (1 + m / (lim[i] * lean + 1e-6));
+      const room = 1 + give * (w0 * gTouch[g0] + w1 * gTouch[g1] + w2 * gTouch[g2]);
+      const sat = gain[i] / (1 + m / (lim[i] * lean * room + 1e-6));
       ex *= sat; ey *= sat; ez *= sat;
       let ux = rest[o], uy = rest[o + 1], uz = rest[o + 2];
       let nx = normal[o], ny = normal[o + 1], nz = normal[o + 2];

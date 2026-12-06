@@ -58,12 +58,36 @@ const BUILDERS: Record<Archetype, (b: Builder) => void> = {
 export function resolveArchetype(p: CreatureParams): { archetype: Archetype; paletteName: string } {
   const rng = createRng(p.seed ^ 0x5bd1e995);
   const archetype = p.archetype === 'auto' ? rng.pick(ARCHETYPES) : p.archetype;
-  const paletteName = p.palette === 'auto' || !PALETTE_NAMES.includes(p.palette) ? rng.pick(PREFERRED_PALETTES[archetype]) : p.palette;
+  let paletteName = p.palette === 'auto' || !PALETTE_NAMES.includes(p.palette) ? rng.pick(PREFERRED_PALETTES[archetype]) : p.palette;
+  // With variety, an automatic palette strays from the type's own now and then (any palette suits
+  // any type: their roles are generic). Drawn after the others, so they keep their values.
+  if (p.palette === 'auto' && p.variety > 0) {
+    const stray = createRng(p.seed ^ 0x1b873593);
+    if (stray() < 0.35 * p.variety) paletteName = stray.pick(PALETTE_NAMES);
+  }
   return { archetype, paletteName };
 }
 
-export function generateCreature(p: CreatureParams): Creature {
-  const { archetype, paletteName } = resolveArchetype(p);
+/**
+ * The sliders as this seed builds with them: with variety, each creature takes its own share of
+ * density, element length and relief round the panel's values (from a stream of its own).
+ */
+function seedParams(p: CreatureParams): CreatureParams {
+  const v = THREE.MathUtils.clamp(p.variety, 0, 1);
+  if (v === 0) return p;
+  const r = createRng(p.seed ^ 0x68e31da4);
+  const k = (min: number, max: number) => THREE.MathUtils.lerp(1, r.range(min, max), v);
+  return {
+    ...p,
+    density: THREE.MathUtils.clamp(p.density * k(0.8, 1.12), 0.5, 1.8),
+    elementSize: THREE.MathUtils.clamp(p.elementSize * k(0.72, 1.18), 0.5, 1.8),
+    lumpiness: THREE.MathUtils.clamp(p.lumpiness * k(0.45, 1.35), 0, 2.5),
+  };
+}
+
+export function generateCreature(params: CreatureParams): Creature {
+  const { archetype, paletteName } = resolveArchetype(params);
+  const p = seedParams(params);
   const pal = getPalette(paletteName);
   const timings: Record<string, number> = {};
   let mark = performance.now();

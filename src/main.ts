@@ -14,6 +14,7 @@ import { installPointer, updateTouch } from './pointer';
 import { randomSeed } from './rng';
 import { render } from './settings';
 import { applyLighting, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
+import { buildUi } from './ui';
 import { waves } from './waves';
 
 /**
@@ -27,15 +28,28 @@ import { waves } from './waves';
 // Opens on the creature the owner settled on (space draws another seed).
 const params: CreatureParams = { ...DEFAULT_PARAMS };
 
-// Restore a creature from the URL hash (#seed=123&type=frill&palette=violet).
+// Whether the type and the palette were asked for (in the interface or the link) and are kept
+// for the next creatures, or are only the opening creature's and new ones draw their own.
+let typeChosen = false;
+let paletteChosen = false;
+
+// Restore a creature from the URL hash (#seed=123&type=frill&palette=violet&v=1).
 {
   const h = new URLSearchParams(location.hash.slice(1));
   const seed = Number(h.get('seed'));
   if (Number.isFinite(seed) && h.has('seed')) params.seed = seed;
   const type = h.get('type');
-  if (type && (ARCHETYPES as readonly string[]).includes(type)) params.archetype = type as CreatureParams['archetype'];
+  if (type && (ARCHETYPES as readonly string[]).includes(type)) {
+    params.archetype = type as CreatureParams['archetype'];
+    typeChosen = true;
+  } else if (h.has('seed')) params.archetype = 'auto';
   const palette = h.get('palette');
-  if (palette && PALETTE_NAMES.includes(palette)) params.palette = palette;
+  if (palette && PALETTE_NAMES.includes(palette)) {
+    params.palette = palette;
+    paletteChosen = true;
+  } else if (h.has('seed')) params.palette = 'auto';
+  // (Links from before traits existed have no v: their creatures are built as they were.)
+  if (h.has('seed')) params.variety = Math.min(1, Math.max(0, Number(h.get('v')) || 0));
 }
 
 if (shot) {
@@ -86,18 +100,46 @@ function regenerate() {
   creature.group.traverse((o) => {
     if ((o as THREE.InstancedMesh).isInstancedMesh) instances += (o as THREE.InstancedMesh).count;
   });
-  hud.textContent = `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms   —   espace : nouvelle créature · survol : caresser le pelage · clic : mise au point et onde · h : masquer l’interface`;
+  // (The figures are for the comparison mode; the interface names the creature, ui.ts.)
+  hud.textContent = shot ? `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('fr-FR')} instances · ${ms} ms` : '';
+  ui?.update({ seed: params.seed, archetype: creature.archetype, paletteName: creature.paletteName, askedType: params.archetype, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
+  if (params.variety > 0) hash.set('v', String(params.variety));
   // In comparison mode the URL keeps naming the shot, so a reload brings the same comparison back.
   if (!shot) history.replaceState(null, '', `#${hash}`);
 }
 
+/** Builds the creature the params now name, behind the interface's veil (one at a time). */
+let building = false;
+let pending = false;
+async function rebuild() {
+  if (shot || !ui) {
+    regenerate();
+    gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    return;
+  }
+  if (building) {
+    pending = true;
+    return;
+  }
+  building = true;
+  do {
+    pending = false;
+    await ui.veiled(regenerate);
+  } while (pending);
+  building = false;
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+}
+
+/** A new seed, with the full variety of traits it brings (Builder.trait). */
 function newCreature() {
   params.seed = randomSeed();
-  regenerate();
-  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+  if (!typeChosen) params.archetype = 'auto';
+  if (!paletteChosen) params.palette = 'auto';
+  params.variety = 1;
+  void rebuild();
 }
 
 function resize() {
@@ -205,13 +247,42 @@ async function capture(name: string): Promise<string> {
 
 // ----- interface ---------------------------------------------------------------------------
 
-const gui = buildGui({ params, shot: !!shot, pacer, regenerate, newCreature, resize, exportPNG, pathTrace: pt });
+const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPNG, pathTrace: pt });
+
+// (Not in comparison mode, where the panel is the interface.)
+const ui = shot
+  ? null
+  : buildUi({
+      setType(type) {
+        // A type asked for comes with a creature of its own, not the same seed rebuilt.
+        params.archetype = type;
+        typeChosen = type !== 'auto';
+        newCreature();
+      },
+      setPalette(name) {
+        params.palette = name;
+        paletteChosen = name !== 'auto';
+        void rebuild();
+      },
+      newCreature,
+      exportPNG: () => exportPNG(2),
+      toggleSettings() {
+        return !gui.domElement.classList.toggle('cm-hidden');
+      },
+    });
 
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'KeyH') {
-    gui.show(gui._hidden);
-    hud.style.display = gui._hidden ? 'none' : '';
+    const on = !(ui ? ui.visible : !gui._hidden);
+    ui?.setVisible(on);
+    gui.show(on);
+    hud.style.display = on ? '' : 'none';
+  }
+  if (ui && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) ui.stepType(e.code === 'ArrowLeft' ? -1 : 1);
+  if (ui && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+    e.preventDefault();
+    ui.stepPalette(e.code === 'ArrowUp' ? -1 : 1);
   }
   if (e.code === 'KeyC' && shot) {
     cycleCompare();
@@ -291,13 +362,19 @@ function frame(now: number) {
     const loader = document.getElementById('loader');
     loader?.classList.add('done');
     setTimeout(() => loader?.remove(), 1400);
+    ui?.reveal();
   }
   pacer.submitted();
 }
 
-resize();
-regenerate();
-requestAnimationFrame(frame);
+// Two frames for the loading screen to be painted before the page stalls on the first creature.
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    resize();
+    regenerate();
+    requestAnimationFrame(frame);
+  }),
+);
 
 // Handy from the devtools console.
 Object.assign(window as unknown as Record<string, unknown>, {

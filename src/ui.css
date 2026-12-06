@@ -1,0 +1,237 @@
+/* The interface (ui.ts): quiet, small, out of the way of the creature. Two themes, following the
+   backdrop of the palette (body.cm-dark on the dark ones). */
+
+.cm-ui {
+  --ink: rgba(26, 26, 30, 0.82);
+  --ink-soft: rgba(26, 26, 30, 0.5);
+  --ink-faint: rgba(26, 26, 30, 0.14);
+  --glass: rgba(250, 250, 248, 0.42);
+  --glass-strong: rgba(250, 250, 248, 0.78);
+  --edge: rgba(255, 255, 255, 0.55);
+  --shadow: 0 10px 40px -12px rgba(20, 22, 30, 0.28), 0 1px 2px rgba(20, 22, 30, 0.06);
+  --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  font: 13px/1.35 var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+body.cm-dark .cm-ui {
+  --ink: rgba(244, 242, 238, 0.88);
+  --ink-soft: rgba(244, 242, 238, 0.5);
+  --ink-faint: rgba(244, 242, 238, 0.14);
+  --glass: rgba(24, 24, 28, 0.38);
+  --glass-strong: rgba(28, 28, 32, 0.82);
+  --edge: rgba(255, 255, 255, 0.08);
+  --shadow: 0 10px 40px -12px rgba(0, 0, 0, 0.6);
+}
+.cm-ui > * { transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.cm-ui.idle > :not(.cm-help):not(.cm-hint) { opacity: 0; }
+.cm-ui.idle .cm-dock { transform: translate(-50%, 8px); }
+.cm-ui[data-intro] > * { opacity: 0; }
+.cm-ui[data-intro] .cm-dock { transform: translate(-50%, 14px); }
+.cm-ui[data-intro] .cm-title { transform: translateY(-6px); }
+.cm-ui .cm-dock { transition-delay: 0.25s; }
+.cm-ui:not(.idle) .cm-dock { transition-delay: 0s; }
+
+/* ----- title ----------------------------------------------------------------------------- */
+.cm-title { position: absolute; left: 32px; top: 28px; user-select: none; }
+.cm-brand {
+  font: 500 10px/1 var(--sans);
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.cm-name {
+  margin: 14px 0 0;
+  font: italic 400 34px/1 var(--serif);
+  letter-spacing: 0.01em;
+}
+.cm-meta {
+  margin-top: 9px;
+  font: 400 11px/1 var(--sans);
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.cm-title.fresh .cm-name { animation: cm-rise 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.cm-title.fresh .cm-meta { animation: cm-rise 1.1s 0.12s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes cm-rise { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } }
+
+/* ----- buttons --------------------------------------------------------------------------- */
+.cm-btn {
+  pointer-events: auto;
+  appearance: none;
+  border: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.cm-btn:hover, .cm-btn.active { background: var(--ink-faint); }
+.cm-btn:focus-visible { outline: 1px solid var(--ink-soft); outline-offset: 1px; }
+.cm-btn svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round;
+}
+.cm-btn svg .dot { fill: currentColor; stroke: none; }
+.cm-icon { width: 34px; padding: 0; justify-content: center; }
+
+/* ----- dock ------------------------------------------------------------------------------ */
+.cm-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 21px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  pointer-events: auto;
+}
+.cm-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--ink-faint); }
+.cm-type { min-width: 96px; justify-content: center; font: italic 400 16px/1 var(--serif); letter-spacing: 0.01em; }
+.cm-type.any::after { content: '·'; margin-left: 2px; color: var(--ink-soft); font-style: normal; }
+.cm-pal { padding-left: 8px; }
+.cm-renew span { letter-spacing: 0.02em; }
+.cm-renew:hover svg { transform: rotate(-140deg); }
+.cm-renew svg { transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+
+.swatch {
+  width: 18px; height: 18px; flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--ring, transparent), 0 0 0 2.5px var(--ink-faint);
+}
+.swatch-auto {
+  background: conic-gradient(#ebe9e6 0 25%, #f18d36 0 50%, #1d3fd8 0 75%, #f2837a 0);
+  box-shadow: 0 0 0 2.5px var(--ink-faint);
+}
+
+/* ----- popovers -------------------------------------------------------------------------- */
+.cm-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  display: grid;
+  gap: 2px;
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.cm-pop.open { opacity: 1; transform: none; pointer-events: auto; }
+.cm-pop-types { grid-template-columns: repeat(3, 1fr); width: 380px; }
+.cm-pop-pals { grid-template-columns: repeat(3, 1fr); width: 400px; }
+.cm-opt {
+  appearance: none; border: 0; margin: 0; background: none; color: inherit; cursor: pointer;
+  display: flex; align-items: center; gap: 10px;
+  height: 36px; padding: 0 12px; border-radius: 10px;
+  font: 13px/1 var(--sans);
+  text-align: left;
+  transition: background 0.15s ease;
+}
+.cm-pop-types .cm-opt { font: italic 400 16px/1 var(--serif); }
+.cm-opt:hover { background: var(--ink-faint); }
+.cm-opt.current { background: var(--ink-faint); box-shadow: inset 0 0 0 1px var(--ink-faint); }
+.cm-opt-any { grid-column: 1 / -1; color: var(--ink-soft); }
+.cm-pop-types .cm-opt-any { font: 12px/1 var(--sans); letter-spacing: 0.08em; justify-content: center; }
+.cm-pop-pals .cm-opt-any { justify-content: center; }
+
+/* ----- corner tools, help ---------------------------------------------------------------- */
+.cm-tools {
+  position: absolute; right: 24px; bottom: 26px;
+  display: flex; gap: 2px; padding: 4px;
+  border-radius: 21px;
+  color: var(--ink-soft);
+}
+.cm-tools .cm-btn:hover, .cm-tools .cm-btn.active { color: var(--ink); }
+
+.cm-help {
+  position: absolute; right: 24px; bottom: 76px;
+  width: 290px;
+  padding: 22px 22px 18px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  opacity: 0; transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.cm-help.open { opacity: 1; transform: none; pointer-events: auto; }
+.cm-help h2 { margin: 0 0 8px; font: italic 400 20px/1.1 var(--serif); }
+.cm-help p { margin: 0 0 16px; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+.cm-help dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 12px; }
+.cm-help dt { color: var(--ink-soft); white-space: nowrap; }
+.cm-help dd { margin: 0; }
+
+.cm-hint {
+  position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%);
+  font: 11px/1 var(--sans); letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  user-select: none;
+  transition: opacity 1.2s ease 0.6s;
+}
+.cm-hint.gone { opacity: 0 !important; transition-delay: 0s; }
+
+/* ----- veil (while a creature is built) -------------------------------------------------- */
+.cm-veil {
+  position: fixed; inset: 0; z-index: 900;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+.cm-veil.on { opacity: 1; transition-duration: 0.22s; }
+
+/* The advanced panel (lil-gui), moved out of the way of the title. */
+.lil-gui.lil-root.lil-auto-place { top: 16px; right: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
+.lil-gui.lil-root.cm-hidden { display: none; }
+
+@media (max-width: 640px) {
+  .cm-title { left: 20px; top: 20px; }
+  .cm-name { font-size: 26px; }
+  .cm-dock { bottom: 74px; }
+  .cm-tools { right: 50%; transform: translateX(50%); bottom: 18px; }
+  .cm-help { right: 50%; transform: translateX(50%); bottom: 124px; }
+  .cm-help.open { transform: translateX(50%); }
+  .cm-renew span { display: none; }
+  .cm-type { min-width: 76px; }
+  .cm-pop-types, .cm-pop-pals { width: min(92vw, 380px); }
+  .cm-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-ui > *, .cm-pop, .cm-help, .cm-veil { transition-duration: 0.01s !important; }
+  .cm-title.fresh .cm-name, .cm-title.fresh .cm-meta { animation: none; }
+}

@@ -12,11 +12,11 @@ import { FINGER } from '../kinds';
 export function buildMedusa(b: Builder) {
   const { rng, pal } = b;
   const core = rng.range(0.75, 0.95);
-  const count = rng.int(5, 8);
+  const count = Math.max(3, rng.int(5, 8) + b.traitInt(0, -2, 3));
   // Arms that rise into a cup or hang like an umbrella, and spiral one way round.
   const droop = rng.range(-0.55, 0.4);
-  const curl = rng.range(0.5, 1.5) * (rng.chance(0.5) ? 1 : -1);
-  const reach = rng.range(2.1, 3.0);
+  const curl = rng.range(0.5, 1.5) * (rng.chance(0.5) ? 1 : -1) * b.trait(1, 0.2, 1.8);
+  const reach = rng.range(2.1, 3.0) * b.trait(1, 0.7, 1.3);
   const N = 40;
   const arms: { pts: THREE.Vector3[]; r: (t: number) => number }[] = [];
   const flesh = lerpColor(pal.p2, pal.p4, 0.3);

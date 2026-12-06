@@ -12,7 +12,18 @@ export function buildTrompe(b: Builder) {
   const white = new THREE.Color(1, 1, 1);
   const size = 0.55 + 0.45 * b.p.elementSize;
   // The axis runs from the tail to the bell, which opens to the left and towards the viewer.
-  const A = new THREE.Vector3(-1, rng.range(0, 0.2), rng.range(0.75, 1.05)).normalize();
+  const A = new THREE.Vector3(-1, rng.range(0, 0.2), rng.range(0.75, 1.05));
+  // Traits (Builder.trait): how the bell is raised, how long the neck, how wide and deep the bell,
+  // how many buds, collars and rows of rods, how long the tubes, rods and tail, which colour the
+  // fringe takes. Neutral values build the creature of the film.
+  A.y += b.trait(0, -0.15, 0.45);
+  A.normalize();
+  const tBuds = b.traitInt(0, -2, 3), tBud = b.trait(1, 0.8, 1.25);
+  const tNeck = b.trait(1, 0.8, 1.9), tBell = b.trait(1, 0.7, 1.4), tRim = b.trait(1, 0.75, 1.3), tThroat = b.trait(1, 0.85, 1.15);
+  const tCollars = b.traitInt(2, 0, 3), tCollarW = b.trait(1, 0.7, 1.4);
+  const tTube = b.trait(1, 0.8, 1.25), tTail = b.trait(0.25, 0.04, 0.45), tTailLen = b.trait(1, 0.7, 1.3);
+  const tRows = b.traitInt(2, 1, 3), tRod = b.trait(1, 0.6, 1.7), tClubs = b.trait(1, 0.3, 1);
+  const tRibs = b.trait(1, 0.6, 1.4), tTwist = b.trait(1, 0, 2.5);
   const O = new THREE.Vector3();
   const ref = new THREE.Vector3(0, 1, 0);
   const U = new THREE.Vector3().crossVectors(A, ref).normalize();
@@ -23,17 +34,19 @@ export function buildTrompe(b: Builder) {
   // The body: a heap of blended balls, cauliflower-like.
   const R = rng.range(1.0, 1.12);
   const lobes: Lobe[] = [{ c: new THREE.Vector3(), r: R }];
-  const buds = rng.int(4, 6);
+  const drawn = rng.int(4, 6), buds = Math.max(2, drawn + tBuds);
+  // (Extra buds draw from the traits, so the creature's other draws keep their values.)
   for (let k = 0; k < buds; k++) {
-    const a = ((k + rng.range(-0.3, 0.3)) / buds) * Math.PI * 2;
-    const x = rng.range(-0.25, 0.5);
-    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.55).addScaledVector(V, Math.sin(a) * R * 0.55), r: R * rng.range(0.5, 0.68) });
+    const r = k < drawn ? rng : b.traits;
+    const a = ((k + r.range(-0.3, 0.3)) / buds) * Math.PI * 2;
+    const x = r.range(-0.25, 0.5);
+    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.55).addScaledVector(V, Math.sin(a) * R * 0.55), r: R * r.range(0.5, 0.68) * tBud });
   }
   const shade = lerpColor(pal.p1, pal.p2, 0.35).multiplyScalar(0.72);
   // The neck and the bell (below) are hollow down into the body: the heap is dented under the
   // neck to make room for the throat, or its top would show at the bottom of the well.
-  const x0 = R * 0.45, xNeck = R * 1.2, xRim = R * rng.range(2.0, 2.2);
-  const rNeck = R * rng.range(0.56, 0.64), rRim = R * rng.range(1.25, 1.42), wall = R * 0.07;
+  const x0 = R * 0.45, xNeck = x0 + R * 0.75 * tNeck, xRim = xNeck + R * rng.range(0.8, 1.0) * tBell;
+  const rNeck = R * rng.range(0.56, 0.64) * tThroat, rRim = R * rng.range(1.25, 1.42) * tRim, wall = R * 0.07;
   const xFloor = xNeck - (xNeck - x0) * 0.3, depth = R * 0.4;
   const xDent = xFloor - depth - R * 0.08;
   const lumps = b.lumps(1.3, 0.035);
@@ -57,7 +70,7 @@ export function buildTrompe(b: Builder) {
   const stretch = (xRim - xFloor) / ((xRim - xNeck) * 0.5);
   const nOut = 110, nLip = 8, nIn = 160, nFloor = 26;
   const rows = nOut + nLip + nIn + nFloor;
-  const ribs = rng.int(38, 46), twist = rng.range(0.7, 1.3) * (rng.chance(0.9) ? 1 : -1), rph = rng() * 6.28;
+  const ribs = Math.round(rng.int(38, 46) * tRibs), twist = rng.range(0.7, 1.3) * (rng.chance(0.9) ? 1 : -1) * tTwist, rph = rng() * 6.28;
   const ripples = rng.range(44, 54);
   const deepC = lerpColor(pal.p4, new THREE.Color(1, 0.45, 0.1), 0.35);
   const pinkC = lerpColor(pal.p2, white, 0.25);
@@ -104,9 +117,16 @@ export function buildTrompe(b: Builder) {
 
   // The collar: thick cream frills round the back of the body, leaning backwards.
   const collars = [
-    { x: -R * rng.range(0.42, 0.5), w: R * rng.range(0.7, 0.85), lean: 0.35, pleat: 0.62 },
-    { x: -R * rng.range(0.66, 0.74), w: R * rng.range(0.5, 0.62), lean: 0.75, pleat: 0.7 },
+    { x: -R * rng.range(0.42, 0.5), w: R * rng.range(0.7, 0.85) * tCollarW, lean: 0.35, pleat: 0.62 },
+    { x: -R * rng.range(0.66, 0.74), w: R * rng.range(0.5, 0.62) * tCollarW, lean: 0.75, pleat: 0.7 },
+    // A third, narrower one in front of the others.
+    { x: -R * b.traits.range(0.2, 0.28), w: R * b.traits.range(0.36, 0.46) * tCollarW, lean: 0.15, pleat: 0.78 },
   ];
+  // Where the coat of tubes stops and the tail begins: behind the front collar and the back one,
+  // and with no collar, one straight into the other.
+  const xBack = collars[1].x - R * 0.12;
+  const tailFrom = tCollars === 1 ? collars[0].x - R * 0.1 : xBack;
+  const coatTo = tCollars === 3 ? collars[2].x + R * 0.06 : tCollars >= 1 ? collars[0].x + R * 0.06 : tailFrom;
   const surfaceAt = (x: number) => {
     // Mean radius of the heap round the axis at x.
     let sum = 0;
@@ -124,7 +144,10 @@ export function buildTrompe(b: Builder) {
     return sum / 24;
   };
   const cream = lerpColor(pal.p1, white, 0.35);
-  for (const col of collars) {
+  for (const [ci, col] of collars.entries()) {
+    // (The film's two collars' draws are made whether they are built or not.)
+    const ph = ci < 2 ? rng() * 6.28 : b.traits() * 6.28;
+    if (ci >= tCollars) continue;
     const rc = surfaceAt(col.x) * 0.82, M = 420;
     const pts: THREE.Vector3[] = [];
     // (The seam is underneath.)
@@ -136,7 +159,6 @@ export function buildTrompe(b: Builder) {
     const rad0 = pts[0].clone().addScaledVector(A, -col.x).normalize();
     const want = rad0.multiplyScalar(Math.cos(col.lean)).addScaledVector(A, -Math.sin(col.lean));
     const angle = Math.atan2(want.dot(fr.B[0]), want.dot(fr.N[0]));
-    const ph = rng() * 6.28;
     b.pushBody(
       buildFrill({
         points: pts,
@@ -153,7 +175,6 @@ export function buildTrompe(b: Builder) {
       }),
     );
   }
-  const xCollar = collars[0].x, xBack = collars[1].x;
 
   // The coat of the heap: short open tubes of mixed bores, the wide ones on the bumps; behind the
   // collars, the tail.
@@ -164,33 +185,33 @@ export function buildTrompe(b: Builder) {
   const bore = lerpColor(pal.p1, pal.p4, 0.12).multiplyScalar(0.5);
   for (const { p, n, gap, nearest } of b.scatter(heap, (p) => s * (1 + 0.42 * b.fbm(p, 1.5, 21)), s * 0.58)) {
     const x = along(p), d = away(p);
-    if (x > xCollar + R * 0.06) {
+    if (x > coatTo) {
       // Not under the neck, nor against its foot.
       if (x > x0 - s && d < outer(Math.max(x, x0)) + s * 0.7) continue;
       const w = Math.min(nearest * 0.85, gap * 0.82);
       const tone = b.vary(lerpColor(pal.p1, white, 0.3 + 0.25 * b.fbm(p, 0.8, 4)), 0.015);
-      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.45, 2.0) * size, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
-    } else if (x < xBack - R * 0.12 && rng.chance(0.25)) {
+      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.45, 2.0) * size * tTube, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
+    } else if (x < tailFrom && rng.chance(tTail)) {
       // Filaments trailing behind, drooping.
       const dir = n.clone().addScaledVector(A, -1.4).addScaledVector(ref, -0.35).normalize();
       const tone = b.vary(lerpColor(pal.p1, pal.p2, 0.25), 0.02);
-      b.addUniform('hair', p.clone().addScaledVector(n, -s * 0.2), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), R * rng.range(0.1, 0.17) * size, tone.clone().multiplyScalar(0.85), lerpColor(tone, white, 0.4), 1, rng.range(-0.22, 0.22));
+      b.addUniform('hair', p.clone().addScaledVector(n, -s * 0.2), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), R * rng.range(0.1, 0.17) * size * tTailLen, tone.clone().multiplyScalar(0.85), lerpColor(tone, white, 0.4), 1, rng.range(-0.22, 0.22));
     }
   }
 
   // The fringe: rods all round the rim, in two staggered rows, following the flare.
   const slope = ((rRim - rNeck) * 2.1) / (xRim - xNeck);
-  const violet = pal.p3;
+  const violet = b.traitPick(pal.p3, [pal.p3, pal.p3, pal.p4, pal.p2, pal.p1]);
   const rodW = (R * 0.052) / Math.sqrt(b.p.density);
   const count = Math.floor((2 * Math.PI * rRim) / (rodW * 1.08));
-  for (let row = 0; row < 2; row++)
+  for (let row = 0; row < tRows; row++)
     for (let k = 0; k < count; k++) {
-      const a = ((k + row * 0.5) / count) * Math.PI * 2;
+      const a = ((k + (row % 2) * 0.5) / count) * Math.PI * 2;
       const rad = new THREE.Vector3().addScaledVector(U, Math.cos(a)).addScaledVector(V, Math.sin(a));
       const root = new THREE.Vector3().addScaledVector(A, xRim - wall * (0.2 + row * 0.9)).addScaledVector(rad, rRim - wall * 0.15 - row * wall * 0.9 / slope);
       const dir = rad.clone().multiplyScalar(slope).add(A).normalize().lerp(rad, 0.25 + 0.2 * row).normalize();
       const tone = b.vary(violet, 0.03);
-      b.add('rod', root, jitterDir(dir, 0.05, rng), A, rodW, R * rng.range(0.26, 0.36) * (1 - 0.25 * row) * size, lerpColor(tone, pal.p4, 0.15).multiplyScalar(0.7), lerpColor(tone, white, 0.35), 1, rng.range(-0.03, 0.03));
+      b.add('rod', root, jitterDir(dir, 0.05, rng), A, rodW, R * rng.range(0.26, 0.36) * (1 - 0.25 * Math.min(row, 1.6)) * size * tRod, lerpColor(tone, pal.p4, 0.15).multiplyScalar(0.7), lerpColor(tone, white, 0.35), 1, rng.range(-0.03, 0.03));
     }
   // Small clubs on the back of the flare, thick near the rim and thinning out towards the neck.
   const band = buildRevolve({
@@ -207,7 +228,7 @@ export function buildTrompe(b: Builder) {
   const cs = (R * 0.052) / Math.sqrt(b.p.density);
   for (const { p, n } of b.scatter(band, () => cs, cs)) {
     const t = (xRim - along(p)) / ((xRim - xNeck) * 0.5);
-    if (!rng.chance(1 - t * t * t)) continue;
+    if (!rng.chance((1 - t * t * t) * tClubs)) continue;
     const tone = b.vary(lerpColor(violet, pal.p2, 0.5 * t), 0.03);
     b.addUniform('clubShort', p.clone().addScaledVector(n, -cs * 0.1), jitterDir(n.clone().addScaledVector(A, 0.5).normalize(), 0.2, rng), anyPerpendicular(n, rng), cs * rng.range(0.6, 0.85) * size, tone.clone().multiplyScalar(0.7), lerpColor(tone, white, 0.3), 1, rng.range(-0.1, 0.1));
   }

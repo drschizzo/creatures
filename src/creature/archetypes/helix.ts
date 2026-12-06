@@ -8,14 +8,16 @@ const EDGE = 0.7;
 
 export function buildHelix(b: Builder) {
   const { rng, pal } = b;
-  const turns = rng.range(1.1, 1.7);
+  const turns = rng.range(1.1, 1.7) * b.trait(1, 0.7, 1.4);
   const R = rng.range(1.0, 1.35);
   const pitch = rng.range(1.9, 2.6);
-  const wob = rng.range(0.06, 0.14), wobPhase = rng() * 6.28, lean = rng.range(-0.6, 0.6);
+  const wob = rng.range(0.06, 0.14) * b.trait(1, 0.3, 2.2), wobPhase = rng() * 6.28, lean = rng.range(-0.6, 0.6);
   // Three ways for the tube to run: coiled like a conch, snaking flat with humps, or bent into a
   // horseshoe. (Read off the seed rather than drawn: the other draws stay what they were, and
   // with them the creatures already known by their seed.)
   const form = (['conch', 'conch', 'conch', 'conch', 'snake', 'snake', 'horseshoe'] as const)[b.p.seed % 7];
+  // How many of the edge points grow a tentacle rather than a bead.
+  const tentacles = b.trait(0.42, 0.2, 0.7);
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 140; i++) {
     const t = i / 140;
@@ -54,7 +56,7 @@ export function buildHelix(b: Builder) {
     const zi = z * (zones.length - 1);
     const i0 = Math.floor(zi);
     const zc = lerpColor(zones[i0], zones[Math.min(zones.length - 1, i0 + 1)], THREE.MathUtils.smoothstep(zi - i0, 0.55, 1));
-    if (e > EDGE && rng.chance(0.42)) {
+    if (e > EDGE && rng.chance(tentacles)) {
       const tip = b.vary(lerpColor(pal.p1, pal.p3, 0.35), 0.03);
       const dir = jitterDir(n.clone().addScaledVector(UP, rng.range(-0.3, 0.3)).normalize(), 0.15, rng);
       // Tentacles of mixed sizes, a third of them short.

@@ -17,23 +17,27 @@ export interface GuiHooks {
   shot: boolean;
   pacer: FramePacer;
   regenerate(): void;
-  newCreature(): void;
   resize(): void;
   exportPNG(scale: number): void;
   pathTrace: { sss: boolean; bounces: number; toggle(): void };
 }
 
-/** The control panel (lil-gui), in French like the rest of the interface. */
+/**
+ * The advanced settings (lil-gui), in French like the rest of the interface. The everyday
+ * controls (type, palette, new creature) are in ui.ts; this panel stays hidden until asked for,
+ * except in comparison mode, where it is the interface.
+ */
 export function buildGui(h: GuiHooks): GUI {
-  const gui = new GUI({ title: 'Creature Machine' });
-  // Folded at first: the creature has the frame to itself (a click on the title opens the panel).
-  gui.close();
+  const gui = new GUI({ title: 'Réglages avancés' });
   if (h.shot) gui.add(compare, 'split', 0, 1, 0.01).name('référence ◀▶ rendu').onChange(h.resize);
+  else gui.domElement.classList.add('cm-hidden');
   const fC = gui.addFolder('Créature');
-  fC.add({ nouvelle: h.newCreature }, 'nouvelle').name('Nouvelle créature (espace)');
-  fC.add(h.params, 'seed', 0, 1e9, 1).onFinishChange(h.regenerate);
-  fC.add(h.params, 'archetype', ['auto', ...ARCHETYPES]).name('type').onChange(h.regenerate);
-  fC.add(h.params, 'palette', ['auto', ...PALETTE_NAMES]).name('palette').onChange(h.regenerate);
+  if (h.shot) {
+    fC.add(h.params, 'archetype', ['auto', ...ARCHETYPES]).name('type').onChange(h.regenerate);
+    fC.add(h.params, 'palette', ['auto', ...PALETTE_NAMES]).name('palette').onChange(h.regenerate);
+  }
+  fC.add(h.params, 'seed', 0, 1e9, 1).name('graine').onFinishChange(h.regenerate);
+  fC.add(h.params, 'variety', 0, 1, 0.01).name('variété (selon la graine)').onFinishChange(h.regenerate);
   fC.add(h.params, 'density', 0.5, 1.8, 0.05).name('densité').onFinishChange(h.regenerate);
   fC.add(h.params, 'elementSize', 0.5, 1.8, 0.05).name('longueur éléments').onFinishChange(h.regenerate);
   fC.add(h.params, 'lumpiness', 0, 2.5, 0.05).name('relief').onFinishChange(h.regenerate);
@@ -123,7 +127,10 @@ export function buildGui(h: GuiHooks): GUI {
   fP.add(h.pathTrace, 'toggle').name('Lancer / arrêter (P)');
   fP.add(h.pathTrace, 'sss').name('diffusion volumique (expérimental)');
   fP.add(h.pathTrace, 'bounces', 2, 16, 1).name('rebonds');
+  fW.close();
+  fM.close();
   fR.close();
   fL.close();
+  fP.close();
   return gui;
 }

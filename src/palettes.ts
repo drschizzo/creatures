@@ -39,6 +39,11 @@ const DARK = new Set(['corail', 'pastel', 'citron', 'lagon', 'jade']);
 
 export const PALETTE_NAMES = Object.keys(DEFS);
 
+/** The palette's colours as authored (sRGB hex), for the interface's swatches. */
+export function paletteSwatch(name: string): Hex & { dark: boolean } {
+  return { ...(DEFS[name] ?? DEFS.lavande), dark: DARK.has(name) };
+}
+
 export function getPalette(name: string): Palette {
   const def = DEFS[name] ?? DEFS.lavande;
   return {

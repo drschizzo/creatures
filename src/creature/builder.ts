@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
-import type { Rng } from '../rng';
+import { createRng, type Rng } from '../rng';
 import type { Palette } from '../palettes';
 import { buildTube } from '../geometry';
 import type { Ribbon } from '../waves';
@@ -49,6 +49,8 @@ export interface SurfacePoint { p: THREE.Vector3; n: THREE.Vector3; gap: number;
 
 export class Builder {
   readonly rng: Rng;
+  /** The traits' own stream (see trait). */
+  readonly traits: Rng;
   readonly noise: SimplexNoise;
   readonly pal: Palette;
   readonly p: CreatureParams;
@@ -67,7 +69,34 @@ export class Builder {
     this.p = p;
     this.pal = pal;
     this.rng = rng;
+    this.traits = createRng(p.seed ^ 0x2f6b9d31);
     this.noise = new SimplexNoise({ random: rng });
+  }
+
+  /**
+   * A trait of this creature's build (a proportion, a count, a part it has or not), drawn from
+   * [min, max] and pulled towards `neutral` as `variety` goes to 0. Traits come from a stream of
+   * their own, always drawn whatever the variety: the archetype's other draws stay what they were,
+   * and with variety 0 the creature is exactly the one its seed always gave.
+   */
+  trait(neutral: number, min: number, max: number): number {
+    const r = this.traits();
+    return THREE.MathUtils.lerp(neutral, min + (max - min) * r, THREE.MathUtils.clamp(this.p.variety, 0, 1));
+  }
+
+  traitInt(neutral: number, min: number, max: number): number {
+    return Math.round(this.trait(neutral, min - 0.49, max + 0.49));
+  }
+
+  /** One of `options` (the neutral one with variety 0); repeat an option to weight it. */
+  traitPick<T>(neutral: T, options: readonly T[]): T {
+    const r = this.traits();
+    return r < THREE.MathUtils.clamp(this.p.variety, 0, 1) ? options[Math.floor(this.traits() * options.length)] : (this.traits(), neutral);
+  }
+
+  /** True with probability p (never with variety 0). */
+  traitChance(p: number): boolean {
+    return this.traits() < p * THREE.MathUtils.clamp(this.p.variety, 0, 1);
   }
 
   n3(p: THREE.Vector3, f: number, o = 0): number {

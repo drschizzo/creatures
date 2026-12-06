@@ -11,14 +11,14 @@ import { growLobes, openness } from './lobes';
  */
 export function buildUrchin(b: Builder) {
   const { rng, pal } = b;
-  const lobes = growLobes(b, rng.range(0.8, 0.95), rng.int(2, 4), { size: [0.74, 1.0], chain: [1, 2], reach: 2.1 });
+  const lobes = growLobes(b, rng.range(0.8, 0.95), rng.int(2, 4) + b.traitInt(0, -2, 3), { size: [0.74, 1.0], chain: [1, 2], reach: 2.1 });
   const deep = lerpColor(pal.p4, pal.p1, 0.15);
   b.pushBody(buildLobes(lobes, b.lumps(1.2, 0.04), (_p, out) => out.copy(lerpColor(pal.p1, pal.p4, 0.55)).multiplyScalar(0.6)));
   const body = mergeGeometries(b.body);
   // About 3 000 spines whatever the size of the body (a rough area: the balls overlap).
   const area = 4 * Math.PI * 0.62 * lobes.reduce((sum, l) => sum + l.r * l.r, 0);
   const s = Math.max(0.062, Math.sqrt(area / 3900)) / Math.sqrt(b.p.density);
-  const size = 0.55 + 0.45 * b.p.elementSize;
+  const size = (0.55 + 0.45 * b.p.elementSize) * b.trait(1, 0.7, 1.45);
   // Each bud's crown faces away from the centre, a little off: the core's faces the camera's side.
   const poles = lobes.map((l, i) => (i === 0 ? jitterDir(new THREE.Vector3(0.2, 0.6, 0.75).normalize(), 0.5, rng) : jitterDir(l.c.clone().normalize(), 0.35, rng)));
   const rel = new THREE.Vector3();

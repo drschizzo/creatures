@@ -10,7 +10,7 @@ import { anyPerpendicular, jitterDir, lerpColor, type Builder } from '../builder
 export function buildVolants(b: Builder) {
   const { rng, pal } = b;
   const R = rng.range(0.46, 0.56);
-  const L = rng.range(5.2, 6.4);
+  const L = rng.range(5.2, 6.4) * b.trait(1, 0.7, 1.2);
   const bendY = rng.range(0.7, 1.15), bendZ = rng.range(0.5, 1.0), ph = rng() * 6.28, turns = rng.range(0.85, 1.25);
   const N = 640;
   const pts: THREE.Vector3[] = [];
@@ -27,7 +27,7 @@ export function buildVolants(b: Builder) {
   // The frills: rooted along lines that wind slowly round the tube, fading out at both ends.
   // Half-way along, the wide frill stands up across the view (and a little towards the viewer):
   // its face is what shows, as in the film. Pointed at the viewer it was seen edge on.
-  const twist = rng.range(1.2, 2.6) * (rng.chance(0.5) ? 1 : -1);
+  const twist = rng.range(1.2, 2.6) * (rng.chance(0.5) ? 1 : -1) * b.trait(1, 0.3, 1.6);
   const mid = Math.round(N / 2), fr = frames(pts);
   const facing = new THREE.Vector3(rng.range(-0.3, 0.3), 1, rng.range(0.25, 0.6)).normalize();
   const a0 = Math.atan2(facing.dot(fr.B[mid]), facing.dot(fr.N[mid])) - twist * 0.5;

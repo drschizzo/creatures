@@ -15,9 +15,9 @@ import { anyPerpendicular, lerpColor, type Builder } from '../builder';
  */
 export function buildEcailles(b: Builder) {
   const { rng, pal } = b;
-  const H = rng.range(4.2, 5);
+  const H = rng.range(4.2, 5) * b.trait(1, 0.7, 1.2);
   const lean = rng.range(-0.9, 0.9), sway = rng.range(0.25, 0.6), ph = rng() * 6.28;
-  const head = rng.range(0.9, 1.05), stalk = head * rng.range(0.34, 0.42);
+  const head = rng.range(0.9, 1.05) * b.trait(1, 0.8, 1.25), stalk = head * rng.range(0.34, 0.42) * b.trait(1, 0.8, 1.3);
   const neck = rng.range(0.5, 0.6);
   const N = 240;
   const pts: THREE.Vector3[] = [];

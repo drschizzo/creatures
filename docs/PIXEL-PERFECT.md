@@ -189,6 +189,13 @@ variety of creatures and a render closer to the film, taken from the video itsel
   the key (disc tops, beads) went past the shoulder of the tone curve and came out white —
   `(234, 234, 243)` at 1.9, `(217, 234, 191)` at 1. The gain had been set on the urchin, whose
   spines only take the key at a grazing angle; it still reads at 1.3. *Lesson:* never light a body that shows; pave it or keep it dark.
+- **Interface and variety (2026-12-06, not a look change).** New interface (`src/ui.ts`), the
+  lil-gui panel behind an icon; new loading screen. Seeds now carry traits (`Builder.trait`,
+  `params.variety`): with variety 0 — the shots, the owner's opening creature, old links — every
+  creature is built exactly as before (traits are drawn from their own stream). Shots unaffected
+  (anemone checked: 1 824 instances, same params). Penetration with traits on, trompe seeds 12345 /
+  404 over 4 s: median 0.0061 / 0.0057, max 0.0099 / 0.019 (one spike; 0.0085 on a second run),
+  against 0.0074 / 0.0047 max with variety 0; tube length trait then narrowed (×0.8–1.25).
 - **Gaps.** Urchin: spines bend like noodles under the current (the film's are stiff), balls
   still merge more than the film's, and the deep amber of the film's valleys is only hinted at.
   Chenille: no blue furry balls nor the continuous ruffle underneath (cups stand in for it); the

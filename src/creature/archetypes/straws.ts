@@ -23,7 +23,7 @@ export function buildStraws(b: Builder) {
     const bottom = -1.15;
     const wall = 0.22;
     const s = 0.064 / Math.sqrt(b.p.density);
-    const bandPeriod = rng.range(0.58, 0.66);
+    const bandPeriod = rng.range(0.58, 0.66) * b.trait(1, 0.6, 1.8);
     const bandPhase = rng() * 6.28;
     b.anchor.set(0, bottom, 0);
     // A small creature: scaled up to the common size its straws would be coarse, or as many as before.
@@ -35,7 +35,7 @@ export function buildStraws(b: Builder) {
     // The sheet is built flat, along x, and folded by the shader into meanders that travel along
     // it (flesh.ts, setRibbon): the coat is placed, pruned and simulated on the flat sheet, where
     // nothing ever closes in on it, and carried rigidly onto the folds.
-    const FOLDS = 4;
+    const FOLDS = b.traitInt(4, 3, 5);
     const angle = rng.range(1.4, 1.48);
     // Two folds to a wave, 1.1 apart once folded.
     const kappa = (Math.PI * 2 * ribbonSpan(angle)) / 2.2;
@@ -45,7 +45,7 @@ export function buildStraws(b: Builder) {
     for (let j = 0; j <= M; j++) line.push([(j / M - 0.5) * S, 0]);
     // Rim: uneven, sagging towards the free edges, with one deep notch.
     const ph = rng() * 6.28, ph2 = rng() * 6.28;
-    const topY = rng.range(0.62, 0.74);
+    const topY = rng.range(0.62, 0.74) * b.trait(1, 0.75, 1.35);
     const notchAt = rng.range(0.3, 0.7);
     const top = (u: number) =>
       topY + 0.22 * Math.sin(u * 9.5 + ph) + 0.1 * Math.sin(u * 23 + ph2) - 0.35 * Math.exp(-((Math.min(u, 1 - u) / 0.06) ** 2)) - 0.5 * Math.exp(-(((u - notchAt) / 0.035) ** 2));
@@ -105,11 +105,11 @@ export function buildStraws(b: Builder) {
     return;
   }
   const g = buildBlob(1.6, b.lumps(0.6, 0.25), (_p, out) => out.copy(pal.p4));
-  g.scale(1, rng.range(0.8, 1.2), rng.range(0.8, 1.1));
+  g.scale(b.trait(1, 0.8, 1.35), rng.range(0.8, 1.2), rng.range(0.8, 1.1));
   b.pushBody(g);
   const body = mergeGeometries(b.body);
   const s = 0.085 / Math.sqrt(b.p.density);
-  const bandFreq = rng.range(1.6, 2.6);
+  const bandFreq = rng.range(1.6, 2.6) * b.trait(1, 0.5, 1.6);
   const bandPhase = rng() * 6.28;
   const pts = b.scatter(body, () => s, s);
   b.coatDepth = s * 3.5 * size;

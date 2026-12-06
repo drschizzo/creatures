@@ -18,6 +18,12 @@ export interface CreatureParams {
   density: number; // 0.5 .. 1.6, elements per area
   elementSize: number; // 0.6 .. 1.6, length of the elements
   lumpiness: number; // 0 .. 2, relief of the body
+  /**
+   * 0 .. 1, how far the seed reshapes the creature beyond its type's usual build (proportions,
+   * counts, which parts it has, the sliders above): see Builder.trait. 0 builds a seed exactly as
+   * it was before traits existed (the film shots, the owner's opening creature, old links).
+   */
+  variety: number;
 }
 
 export const DEFAULT_PARAMS: CreatureParams = {
@@ -28,6 +34,8 @@ export const DEFAULT_PARAMS: CreatureParams = {
   density: 1.45,
   elementSize: 1.5,
   lumpiness: 1.75,
+  // (Its look was settled before traits existed: a new seed turns them on.)
+  variety: 0,
 };
 
 export interface Creature {

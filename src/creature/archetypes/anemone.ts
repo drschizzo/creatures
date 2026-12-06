@@ -14,13 +14,13 @@ const _tip = new THREE.Vector3();
  */
 export function buildAnemone(b: Builder) {
   const { rng, pal } = b;
-  const lobes = growLobes(b, rng.range(0.6, 0.68), rng.int(6, 8), { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 });
+  const lobes = growLobes(b, rng.range(0.6, 0.68), rng.int(6, 8) + b.traitInt(0, -3, 3), { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 });
   const blue = pal.p3;
   b.pushBody(buildLobes(lobes, b.lumps(1.3, 0.05), (_p, out) => out.copy(blue).multiplyScalar(0.55)));
   const body = mergeGeometries(b.body);
   const s = 0.108 / Math.sqrt(b.p.density);
   // (Fat fingers: their length follows the slider at half strength, or they turn into bristles.)
-  const size = 0.7 + 0.2 * b.p.elementSize;
+  const size = (0.7 + 0.2 * b.p.elementSize) * b.trait(1, 0.75, 1.3);
   const patch = (p: THREE.Vector3) => b.fbm(p, 0.8, 6);
   // Girth comes in zones (thin fingers here, fat ones there), length varies from one finger to
   // the next, and hollow tubes are mixed in everywhere, thicker in their own patches.

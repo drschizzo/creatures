@@ -48,7 +48,7 @@ export function buildDendrite(b: Builder) {
       grow(end, cd, length * rng.range(0.62, 0.78), radii[steps] * rng.range(0.7, 0.85), depth + 1);
     }
   };
-  const arms = rng.int(7, 11);
+  const arms = Math.max(3, rng.int(7, 11) + b.traitInt(0, -4, 3));
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * Math.PI * 2 + rng.range(-0.15, 0.15);
     grow(new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(Math.cos(a), 0.35, Math.sin(a)).normalize(), rng.range(1.0, 1.3), 0.2, 0);

@@ -8,10 +8,10 @@ import { anyPerpendicular, jitterDir, lerpColor, tubeAlong, UP, type Builder } f
  */
 export function buildChenille(b: Builder) {
   const { rng, pal } = b;
-  const balls = rng.int(4, 6);
+  const balls = Math.max(2, rng.int(4, 6) + b.traitInt(0, -2, 3));
   const R = rng.range(0.62, 0.72);
   const L = balls * R * 1.72;
-  const sag = rng.range(-0.5, 0.5), bendZ = rng.range(-0.9, 0.9), ph = rng() * 6.28;
+  const sag = rng.range(-0.5, 0.5) * b.trait(1, 0.3, 2), bendZ = rng.range(-0.9, 0.9) * b.trait(1, 0.3, 1.8), ph = rng() * 6.28;
   const N = 40 * balls;
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= N; i++) {
@@ -28,7 +28,7 @@ export function buildChenille(b: Builder) {
   tubeAlong(b, pts, girth, lerpColor(pal.p2, pal.p4, 0.15).multiplyScalar(1.25), 0.02);
   const body = mergeGeometries(b.body);
   const s = 0.056 / Math.sqrt(b.p.density);
-  const size = 0.55 + 0.45 * b.p.elementSize;
+  const size = (0.55 + 0.45 * b.p.elementSize) * b.trait(1, 0.75, 1.35);
   b.coatDepth = s * 4 * size;
   /** Where along the string a point is (0..1), from the nearest sample of the centre line. */
   const along = (p: THREE.Vector3) => {

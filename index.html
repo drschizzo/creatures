@@ -8,47 +8,89 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #d8d9db; }
       canvas { display: block; }
       #hud {
-        position: fixed; left: 16px; bottom: 14px;
+        position: fixed; left: 16px; bottom: 14px; z-index: 1100;
         font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
         color: rgba(30, 30, 34, 0.55); pointer-events: none; user-select: none;
       }
       /* Loading screen: up from the first paint, lifted by main.ts once a few frames are drawn.
-         Only transforms and opacities move, so it keeps animating while the creature is built. */
+         Only transforms and opacities move (composited), so it keeps animating while the page
+         stalls on the first creature. A ring of stalks sways in a current round a breathing body;
+         below, the name, a line and a thread of progress. */
       #loader {
         position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center;
-        background: radial-gradient(120% 90% at 30% 0%, #f1f0ee 0%, #d8d9db 55%, #c3c5c9 100%);
-        transition: opacity 1.1s ease 0.15s, visibility 0s linear 1.3s;
+        background: radial-gradient(120% 90% at 30% 0%, #f3f2ef 0%, #dcdde0 55%, #c3c5c9 100%);
+        color: rgba(28, 28, 32, 0.78);
+        transition: opacity 1.2s ease 0.2s, visibility 0s linear 1.4s;
       }
       #loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
-      #loader .mark { display: grid; justify-items: center; gap: 34px; transition: transform 1.3s ease; }
-      #loader.done .mark { transform: scale(1.12); }
-      #loader .ring { position: relative; width: 84px; height: 84px; animation: loader-turn 14s linear infinite; }
-      #loader .ring i {
-        position: absolute; left: 50%; top: 50%; width: 9px; height: 22px; margin: -11px -4.5px;
-        transform: rotate(calc(var(--i) * 30deg)) translateY(-30px);
+      #loader .mark { display: grid; justify-items: center; transition: transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.9s ease; }
+      #loader.done .mark { transform: scale(1.06); opacity: 0; }
+      #loader .specimen { position: relative; width: 190px; height: 190px; margin-bottom: 40px; animation: loader-turn 60s linear infinite; }
+      #loader .body {
+        position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 36% 30%, #fbe3cf 0%, #f2a774 45%, #d9683a 100%);
+        box-shadow: 0 18px 30px -14px rgba(160, 70, 30, 0.45), inset 0 -6px 14px rgba(120, 40, 10, 0.25);
+        animation: loader-breathe 3.6s ease-in-out infinite;
       }
-      #loader .ring i::before {
-        content: ''; display: block; width: 100%; height: 100%; border-radius: 5px;
-        background: linear-gradient(#f6a56b, #e9743f); transform-origin: 50% 100%;
-        animation: loader-sway 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.15s);
+      #loader .stalk {
+        position: absolute; left: 50%; top: 50%; width: 4px; height: var(--l); margin: calc(-1 * var(--l)) 0 0 -2px;
+        transform-origin: 50% 100%;
+        transform: rotate(calc(var(--i) * 10deg)) translateY(-24px);
       }
-      #loader .name {
-        font: 500 11px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
-        letter-spacing: 0.42em; text-indent: 0.42em; text-transform: uppercase; color: rgba(30, 30, 34, 0.5);
+      #loader .stalk::before {
+        content: ''; position: absolute; inset: 0; border-radius: 2px;
+        background: linear-gradient(to top, rgba(217, 104, 58, 0.15), #f0a06a 55%, #ffe2c4);
+        transform-origin: 50% 100%;
+        animation: loader-sway 2.8s ease-in-out infinite;
+        animation-delay: calc(var(--i) * -0.23s);
+      }
+      #loader .stalk::after {
+        content: ''; position: absolute; left: -1.5px; top: -3px; width: 7px; height: 7px; border-radius: 50%;
+        background: #fff4e8; box-shadow: 0 0 0 0.5px rgba(200, 110, 60, 0.35);
+        transform-origin: 3.5px calc(var(--l) + 3px);
+        animation: loader-sway 2.8s ease-in-out infinite;
+        animation-delay: calc(var(--i) * -0.23s);
+      }
+      #loader .brand {
+        font: 500 10px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+        letter-spacing: 0.46em; text-indent: 0.46em; text-transform: uppercase; color: rgba(28, 28, 32, 0.5);
+      }
+      #loader .title {
+        margin-top: 14px;
+        font: italic 400 28px/1 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+      }
+      #loader .thread { position: relative; width: 120px; height: 1px; margin-top: 26px; overflow: hidden; background: rgba(28, 28, 32, 0.12); }
+      #loader .thread::after {
+        content: ''; position: absolute; top: 0; left: 0; width: 40%; height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(28, 28, 32, 0.6), transparent);
+        animation: loader-thread 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      #loader .status {
+        margin-top: 14px;
+        font: 400 11px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+        letter-spacing: 0.06em; color: rgba(28, 28, 32, 0.45);
       }
       @keyframes loader-turn { to { transform: rotate(360deg); } }
+      @keyframes loader-breathe { 50% { transform: scale(1.06); } }
       @keyframes loader-sway {
-        0%, 100% { transform: scaleY(0.45) rotate(-10deg); opacity: 0.35; }
-        50% { transform: scaleY(1) rotate(10deg); opacity: 1; }
+        0%, 100% { transform: rotate(-11deg) scaleY(0.86); }
+        50% { transform: rotate(11deg) scaleY(1); }
       }
-      @media (prefers-reduced-motion: reduce) { #loader .ring, #loader .ring i::before { animation: none; } }
+      @keyframes loader-thread { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #loader .specimen, #loader .body, #loader .stalk::before, #loader .stalk::after, #loader .thread::after { animation: none; }
+      }
     </style>
   </head>
   <body>
     <div id="loader" role="status" aria-label="Chargement">
       <div class="mark">
-        <div class="ring"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i></div>
-        <div class="name">Creature Machine</div>
+        <div class="specimen" aria-hidden="true"><i class="stalk" style="--i:0;--l:51px"></i><i class="stalk" style="--i:1;--l:52px"></i><i class="stalk" style="--i:2;--l:51px"></i><i class="stalk" style="--i:3;--l:56px"></i><i class="stalk" style="--i:4;--l:38px"></i><i class="stalk" style="--i:5;--l:37px"></i><i class="stalk" style="--i:6;--l:44px"></i><i class="stalk" style="--i:7;--l:40px"></i><i class="stalk" style="--i:8;--l:56px"></i><i class="stalk" style="--i:9;--l:56px"></i><i class="stalk" style="--i:10;--l:44px"></i><i class="stalk" style="--i:11;--l:47px"></i><i class="stalk" style="--i:12;--l:35px"></i><i class="stalk" style="--i:13;--l:36px"></i><i class="stalk" style="--i:14;--l:52px"></i><i class="stalk" style="--i:15;--l:48px"></i><i class="stalk" style="--i:16;--l:55px"></i><i class="stalk" style="--i:17;--l:54px"></i><i class="stalk" style="--i:18;--l:36px"></i><i class="stalk" style="--i:19;--l:41px"></i><i class="stalk" style="--i:20;--l:40px"></i><i class="stalk" style="--i:21;--l:42px"></i><i class="stalk" style="--i:22;--l:59px"></i><i class="stalk" style="--i:23;--l:52px"></i><i class="stalk" style="--i:24;--l:47px"></i><i class="stalk" style="--i:25;--l:47px"></i><i class="stalk" style="--i:26;--l:32px"></i><i class="stalk" style="--i:27;--l:41px"></i><i class="stalk" style="--i:28;--l:50px"></i><i class="stalk" style="--i:29;--l:47px"></i><i class="stalk" style="--i:30;--l:59px"></i><i class="stalk" style="--i:31;--l:49px"></i><i class="stalk" style="--i:32;--l:37px"></i><i class="stalk" style="--i:33;--l:43px"></i><i class="stalk" style="--i:34;--l:36px"></i><i class="stalk" style="--i:35;--l:46px"></i><i class="body"></i></div>
+        <div class="brand">Creature Machine</div>
+        <div class="title">Spécimens en croissance</div>
+        <div class="thread"></div>
+        <div class="status">Génération de la créature…</div>
       </div>
     </div>
     <div id="hud"></div>

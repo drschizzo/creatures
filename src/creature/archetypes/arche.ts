@@ -12,8 +12,8 @@ const LEAN = 0.7;
 export function buildArche(b: Builder) {
   const { rng, pal } = b;
   const R = rng.range(1.15, 1.4);
-  const span = Math.PI * rng.range(0.58, 0.72);
-  const tall = rng.range(0.85, 1.2), twist = rng.range(-0.5, 0.5), ph = rng() * 6.28;
+  const span = Math.PI * rng.range(0.58, 0.72) * b.trait(1, 0.75, 1.3);
+  const tall = rng.range(0.85, 1.2) * b.trait(1, 0.8, 1.3), twist = rng.range(-0.5, 0.5) * b.trait(1, 0, 2.5), ph = rng() * 6.28;
   const N = 120;
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= N; i++) {
@@ -28,7 +28,7 @@ export function buildArche(b: Builder) {
   tubeAlong(b, pts, girth, lerpColor(pal.p2, pal.p4, 0.5), 0.05);
   const body = mergeGeometries(b.body);
   const s = 0.052 / Math.sqrt(b.p.density);
-  const size = 0.6 + 0.4 * b.p.elementSize;
+  const size = (0.6 + 0.4 * b.p.elementSize) * b.trait(1, 0.75, 1.5);
   b.coatDepth = s * 3;
   // 1 on the back of the arch (facing away from its centre), -1 inside it.
   const centre = new THREE.Vector3(0, 0.1 * R, 0).applyAxisAngle(X, LEAN);

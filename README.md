@@ -22,12 +22,6 @@ npm run dev
 
 Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`.
 
-## Comparison with the reference film
-
-`#ref=straws` and `#ref=anemone` reproduce two shots of the film the project is matched against (fixed creature and camera, 16:9), with the reference frame shown behind a vertical wipe; **C** cycles reference / render / wipe. The frames are in `public/ref`, the shots in `src/shots.ts`.
-
-The method, the measurements and the open gaps are in [docs/PIXEL-PERFECT.md](docs/PIXEL-PERFECT.md).
-
 ## How it works
 
 One wave field moves the body and the roots of the elements, computed identically in the shader and on the CPU. One element in eight is a simulated guide (a damped spring pushed by the current); the others follow the guides around them and add a small sway of their own. Elements are then kept apart as capsules, and the shader bends each one from its root to where the physics put its tip.
@@ -43,4 +37,4 @@ One wave field moves the body and the roots of the elements, computed identicall
 | `src/post.ts` | G-buffer, screen-space GI, subsurface blur, depth of field, grain and grade |
 | `src/studio.ts`, `src/main.ts` | Lighting, scene, frame pacing, interface, `creatureDebug` console helpers |
 | `src/pathtrace.ts` | Path-traced reference |
-| `tools/` | Reference-versus-render metrics (`compare.py`, needs Pillow) and motion measures |
+| `tools/` | Image comparison (`compare.py`, needs Pillow) and motion measures |

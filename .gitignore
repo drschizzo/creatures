@@ -1,3 +1,5 @@
 node_modules
 dist
 captures/
+# Reference frames of the film: kept locally for the comparison mode, not published.
+public/ref/

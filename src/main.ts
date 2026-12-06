@@ -13,6 +13,7 @@ import { randomSeed } from './rng';
 import { SHADOW_RANGE, sss, waves } from './flesh';
 import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, SubsurfacePass } from './post';
 import { physicsSettings } from './physics';
+import { Locomotion, motion } from './motion';
 import { SHOTS, type Shot } from './shots';
 import type { PathTraceView } from './pathtrace';
 
@@ -33,14 +34,14 @@ scene.environmentIntensity = 0.55;
 
 // Long lens, close: the reference is shot like macro photography, the subject filling the frame.
 const camera = new THREE.PerspectiveCamera(20, window.innerWidth / window.innerHeight, 0.1, 80);
-camera.position.set(1.2, 1.4, 11.5);
+camera.position.set(-4.23, -1.55, -10.6);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.minDistance = 3;
 controls.maxDistance = 30;
-controls.autoRotate = true;
+controls.autoRotate = false;
 controls.autoRotateSpeed = 0.35;
 
 // Studio lighting: a soft key that casts shadows, and a strong back light that drives the translucency.
@@ -80,6 +81,9 @@ const under = new THREE.DirectionalLight(0xdfe8ff, 0.0);
 under.position.set(0, -6, 3);
 scene.add(under);
 
+// The creature rides a rig that carries its travel (attitude, lead on the camera); see motion.ts.
+const locomotion = new Locomotion(scene);
+
 // ----- backdrop ----------------------------------------------------------------------
 
 const bgCanvas = document.createElement('canvas');
@@ -91,7 +95,9 @@ scene.background = bgTexture;
 function paintBackdrop(centre: THREE.Color, edge: THREE.Color) {
   const ctx = bgCanvas.getContext('2d')!;
   // Lit from above: the backdrop is brightest at the top centre, as under the studio's soft box.
-  const g = ctx.createRadialGradient(256, 30, 10, 256, 120, 560);
+  // (render.backdropX moves the bright spot sideways: the film's crest shot has it top left.)
+  const bx = 512 * render.backdropX;
+  const g = ctx.createRadialGradient(bx, 30, 10, bx, 120, 560);
   g.addColorStop(0, `#${centre.getHexString(THREE.SRGBColorSpace)}`);
   g.addColorStop(1, `#${edge.getHexString(THREE.SRGBColorSpace)}`);
   ctx.fillStyle = g;
@@ -110,7 +116,7 @@ composer.addPass(new RenderPass(scene, camera));
 // Ambient occlusion and one bounce of indirect light from everything on screen.
 const gi = new BitmaskGIPass(camera, gbuffer.target.depthTexture!, gbuffer.target.texture);
 composer.addPass(gi);
-const subsurface = new SubsurfacePass(camera, gbuffer.target.depthTexture!);
+const subsurface = new SubsurfacePass(camera, gbuffer.target.depthTexture!, gbuffer.target.texture);
 composer.addPass(subsurface);
 const dof = new DofPass(camera, gbuffer.target.depthTexture!, 96);
 composer.addPass(dof);
@@ -125,12 +131,13 @@ composer.addPass(finish);
 
 // ----- settings ------------------------------------------------------------------------
 
-const params: CreatureParams = { ...DEFAULT_PARAMS, seed: randomSeed() };
+// Opens on the creature the owner settled on (space draws another seed).
+const params: CreatureParams = { ...DEFAULT_PARAMS };
 const render = {
   // Exposure stays at 1 so the backdrop comes out exactly as painted; the lights carry the level.
-  exposure: 1.0,
-  environment: 0.5,
-  keyLight: 6.6,
+  exposure: 0.83,
+  environment: 0.24,
+  keyLight: 5.54,
   // Key soft box: direction from the subject and distance (closer = stronger top-to-bottom falloff).
   keyX: -4.5,
   keyY: 6.2,
@@ -140,12 +147,13 @@ const render = {
   keyAngle: 0.75,
   keyTargetY: 0,
   // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
-  keySize: 1.3,
-  shadow: 0.92,
+  keySize: 1.55,
+  shadow: 0.38,
   // How much the baked visibility (folds, crevices) also dims the direct light.
-  directOcc: 0.63,
-  backLight: 1.2,
-  ao: 0.7,
+  directOcc: 0.47,
+  backLight: 2.5,
+  // (Above 1 on purpose: the value the owner's look was tuned with.)
+  ao: 1.3,
   // Screen-space indirect light: strength, reach (world units), assumed thickness of surfaces.
   gi: 1.78,
   giRadius: 0.89,
@@ -154,13 +162,29 @@ const render = {
   backlit: 1.18,
   // Screen-space subsurface scattering: radius in world units and amount.
   sssRadius: 0.03,
-  sssAmount: 0.75,
-  aperture: 3.0,
+  sssAmount: 0.53,
+  // Element-scale separation (post.ts): contact shadows towards the key, crease lines, and how
+  // much the baked visibility holds back the screen-space bounce.
+  contact: 0.29,
+  contactLength: 0.12,
+  crease: 0.3,
+  creaseRadius: 0.012,
+  giOcc: 0.35,
+  aperture: 0.9,
   maxBlur: 16,
   grain: 0.041,
-  vignette: 0.14,
+  vignette: 0.04,
   aberration: 0.002,
-  autoRotate: true,
+  // Where the backdrop is brightest, across the frame (0 = left edge, 1 = right edge).
+  backdropX: 0.1,
+  // Grade (post.ts FinishShader): slope / offset / power per channel and saturation, identity
+  // here; each shot carries the values fitted on its film frame (tools/fitgrade.py).
+  // (The owner's defaults keep the grade they were tuned under, 2026-12-06.)
+  gradeSlopeR: 0.976, gradeSlopeG: 0.965, gradeSlopeB: 0.998,
+  gradeOffsetR: -0.013, gradeOffsetG: -0.002, gradeOffsetB: 0.007,
+  gradePowerR: 0.931, gradePowerG: 0.935, gradePowerB: 1.039,
+  gradeSat: 1,
+  autoRotate: false,
   animate: true,
 };
 
@@ -184,6 +208,12 @@ if (shot) {
   Object.assign(params, shot.params);
   if (shot.render) Object.assign(render, shot.render);
   render.autoRotate = false;
+  // The shot is a fixed frame to compare: the body keeps its gait but stays put.
+  // (At the amplitude the cameras of the shots were fitted with.)
+  motion.gait = 0.67;
+  motion.travel = 0;
+  motion.wander = 0;
+  motion.motes = 0;
   refImage.src = shot.image;
   refImage.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;object-fit:fill';
   document.body.appendChild(refImage);
@@ -228,13 +258,11 @@ let focusDistance = camera.position.length();
 const hud = document.getElementById('hud')!;
 
 function regenerate() {
-  if (creature) {
-    scene.remove(creature.group);
-    creature.dispose();
-  }
+  const previous = creature;
   const t0 = performance.now();
   creature = generateCreature(params);
-  scene.add(creature.group);
+  locomotion.setCreature(creature, previous);
+  previous?.dispose();
   waves.uAnchor.value.copy(creature.anchor);
   waves.uReach.value = creature.reach;
   waves.uSize.value = creature.size;
@@ -282,6 +310,17 @@ fW.add(physicsSettings, 'current', 0, 1.5, 0.01).name('courant');
 fW.add(physicsSettings, 'stiffness', 0.3, 3, 0.01).name('raideur (Hz)');
 fW.add(physicsSettings, 'damping', 0.8, 0.995, 0.001).name('amortissement');
 
+const fM = gui.addFolder('Déplacement');
+fM.add(motion, 'gait', 0, 2.5, 0.01).name('démarche (ondulation)');
+fM.add(motion, 'cadence', 0, 1, 0.01).name('cadence (battements/s)');
+fM.add(motion, 'travel', 0, 2, 0.01).name('vitesse de nage');
+fM.add(motion, 'wander', 0, 2.5, 0.01).name('errance (cap, roulis)');
+fM.add(motion, 'lag', 0.1, 3, 0.01).name('retard caméra (s)');
+fM.add(motion, 'motes', 0, 2, 0.01).name('particules en suspension');
+fM.add(physicsSettings, 'drag', 0, 1, 0.01).name('traînée du pelage');
+fM.add(physicsSettings, 'skin', 0, 2, 0.01).name('coussin de contact');
+fM.add(physicsSettings, 'film', 0, 0.9, 0.01).name('frein à l’approche');
+
 const fR = gui.addFolder('Rendu');
 fR.add(render, 'exposure', 0.3, 2, 0.01).name('exposition');
 fR.add(render, 'environment', 0, 2, 0.01).name('environnement');
@@ -292,8 +331,11 @@ fR.add(sss.uSssAmbient, 'value', 0, 1.5, 0.01).name('diffusion ambiante');
 fR.add(sss.uSssThrough, 'value', 0, 4, 0.01).name('lumière traversante');
 fR.add(sss.uSssRadius, 'value', 0, 0.3, 0.005).name('distance de diffusion');
 fR.add(sss.uSssDeep, 'value', 0, 3, 0.05).name('ombres saturées');
+fR.add(sss.uSssPale, 'value', 0, 1, 0.01).name('faces éclairées pâles');
+fR.add(sss.uInnerTint, 'value', 0, 2, 0.01).name('teinte interne (anémone)');
+fR.add(sss.uInnerRim, 'value', 0, 3, 0.01).name('liseré (anémone)');
 fR.add(sss.uSssDensity, 'value', 1, 60, 0.5).name('densité de la matière');
-fR.add(render, 'ao', 0, 1, 0.01).name('occlusion');
+fR.add(render, 'ao', 0, 1.5, 0.01).name('occlusion');
 fR.add(render, 'keySize', 0, 4, 0.01).name('taille boîte à lumière');
 fR.add(render, 'shadow', 0, 1, 0.01).name('ombres');
 fR.add(render, 'directOcc', 0, 1, 0.01).name('ombres des replis');
@@ -304,6 +346,13 @@ fR.add(render, 'giThickness', 0.005, 0.4, 0.005).name('GI épaisseur');
 fR.add(render, 'backlit', 0, 2, 0.01).name('transparence sur fond');
 fR.add(render, 'sssRadius', 0, 0.15, 0.001).name('SSS rayon');
 fR.add(render, 'sssAmount', 0, 1, 0.01).name('SSS quantité');
+fR.add(subsurface.uniforms.uCross, 'value', 0, 1, 0.01).name('SSS entre éléments (laiteux)');
+fR.add(subsurface.uniforms.uMaxSpread, 'value', 0.004, 0.06, 0.001).name('SSS étalement max (écran)');
+fR.add(render, 'contact', 0, 1, 0.01).name('ombres de contact');
+fR.add(render, 'contactLength', 0.02, 0.4, 0.005).name('ombres de contact portée');
+fR.add(render, 'crease', 0, 1, 0.01).name('traits de contact');
+fR.add(render, 'creaseRadius', 0.003, 0.05, 0.001).name('traits de contact rayon');
+fR.add(render, 'giOcc', 0, 1, 0.01).name('GI retenue des replis');
 fR.add(render, 'autoRotate').name('rotation auto');
 const fL = gui.addFolder('Optique');
 fL.add(render, 'aperture', 0, 4, 0.01).name('ouverture (flou)');
@@ -311,6 +360,7 @@ fL.add(render, 'maxBlur', 2, 32, 1).name('flou max (px)');
 fL.add(render, 'grain', 0, 0.12, 0.001);
 fL.add(render, 'vignette', 0, 1, 0.01);
 fL.add(render, 'aberration', 0, 0.006, 0.0001).name('aberration');
+fL.add(render, 'gradeSat', 0, 1.5, 0.01).name('étalonnage saturation');
 gui.add({ png: () => exportPNG(2) }, 'png').name('Exporter PNG (x2)');
 const fP = gui.addFolder('Path tracing (hors temps réel)');
 const pt = { sss: false, bounces: 8, toggle: () => void togglePathTrace() };
@@ -388,6 +438,12 @@ function applySettings() {
   sss.uDirectOcc.value = render.directOcc;
   subsurface.uniforms.uRadius.value = render.sssRadius;
   subsurface.uniforms.uAmount.value = render.sssAmount;
+  gi.uniforms.uContact.value = render.contact;
+  gi.uniforms.uContactLength.value = render.contactLength;
+  gi.uniforms.uCrease.value = render.crease;
+  gi.uniforms.uCreaseRadius.value = render.creaseRadius;
+  gi.uniforms.uGiOcc.value = render.giOcc;
+  gi.keyWorld.copy(keyCentre);
   controls.autoRotate = render.autoRotate;
   dof.uniforms.uAperture.value = render.aperture * 0.35;
   dof.uniforms.uMaxBlur.value = render.maxBlur * renderer.getPixelRatio();
@@ -395,6 +451,10 @@ function applySettings() {
   fu.uGrain.value = render.grain;
   fu.uVignette.value = render.vignette;
   fu.uAberration.value = render.aberration;
+  fu.uSlope.value.set(render.gradeSlopeR, render.gradeSlopeG, render.gradeSlopeB);
+  fu.uOffset.value.set(render.gradeOffsetR, render.gradeOffsetG, render.gradeOffsetB);
+  fu.uPower.value.set(render.gradePowerR, render.gradePowerG, render.gradePowerB);
+  fu.uSaturation.value = render.gradeSat;
 }
 
 // ----- path-traced reference (not real time) ---------------------------------------------
@@ -484,6 +544,7 @@ function frame() {
     creature?.physics.step(dt);
     physicsMs = physicsMs * 0.95 + (performance.now() - t0) * 0.05;
   }
+  locomotion.update(render.animate && !pathView?.active ? dt : 0, camera);
   finish.uniforms.uTime.value += dt;
   controls.update(dt);
   // Ease the focus towards the chosen point, like a lens racking focus.
@@ -507,4 +568,4 @@ regenerate();
 frame();
 
 // Handy from the devtools console.
-Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { render, scene, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, physicsMs: () => physicsMs, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });
+Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { params, regenerate, render, scene, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, motion, locomotion, physicsMs: () => physicsMs, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });

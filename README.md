@@ -10,19 +10,20 @@ npm run dev
 ## Controls
 
 - **Space**: new creature · **click**: focus on a point · **H**: show/hide the interface
-- URL hash `#seed=11&type=crest&palette=lavande` to reproduce a creature
+- URL hash `#seed=7&type=anemone&palette=cobalt` to reproduce a creature
 - "Exporter PNG (x2)" for a high-resolution image
-- **Comparison with the film**: `#ref=straws` or `#ref=crest` reproduces a shot (fixed creature, camera, 16:9) with the reference frame revealed by a vertical wipe; **C** cycles reference / render / wipe. Frames are in `public/ref`, shots in `src/shots.ts`.
-- **Measuring**: `await creatureDebug.capture('crest')` in the page saves the render to `captures/crest.png` (dev server only); `python3 tools/compare.py public/ref/crest.png captures/crest.png --diff captures/crest-diff.png` compares it with the frame. The method, the current state and the open gaps per shot are in [docs/PIXEL-PERFECT.md](docs/PIXEL-PERFECT.md).
+- **Comparison with the film**: `#ref=straws` or `#ref=anemone` reproduces a shot (fixed creature, camera, 16:9) with the reference frame revealed by a vertical wipe; **C** cycles reference / render / wipe. Frames are in `public/ref`, shots in `src/shots.ts`.
+- **Measuring**: `await creatureDebug.capture('anemone')` in the page saves the render to `captures/anemone.png` (dev server only); `python3 tools/compare.py public/ref/anemone.png captures/anemone.png --diff captures/anemone-diff.png` compares it with the frame. The method, the current state and the open gaps per shot are in [docs/PIXEL-PERFECT.md](docs/PIXEL-PERFECT.md).
 
 ## Architecture
 
 | File | Role |
 | --- | --- |
-| `src/creature.ts` | 5 archetypes (`crest`, `straws`, `helix`, `pompom`, `dendrite`): body + Poisson-disk scatter of elements, colour fields |
+| `src/creature.ts` | 5 archetypes (`anemone`, `straws`, `helix`, `pompom`, `dendrite`): body + Poisson-disk scatter of elements, colour fields |
 | `src/primitives.ts` | Lathe primitives: straw, ruffled trumpet cup, club, bead, coin, bristle (`aGrad` root→tip, `aShade` cavities) |
 | `src/geometry.ts` | Body tubes and blobs (outward-facing normals) |
 | `src/physics.ts` | Position-based dynamics on element tips: spring to rest, current, choreographed swing (crest ridges opening and closing in a wave), inextensibility, collisions between neighbours, surface constraint |
+| `src/motion.ts` | Locomotion: gait wave along the body, travel on a treadmill (attitude, camera lag, water flow over the coat), suspended motes |
 | `src/flesh.ts` | `MeshPhysicalMaterial` + subsurface scattering + wave deformation shared by colour, shadow and G-buffer |
 | `src/bake.ts` | Per-element baked lighting: sky visibility and one colour bounce, near field (neighbouring capsules) and far field (occupancy grid: shadowed folds) |
 | `src/post.ts` | G-buffer (depth + normals), screen-space GI with visibility bitmask (AO + one bounce + backdrop translucency), screen-space subsurface blur, depth of field with bokeh, grain / vignette / chromatic aberration |
@@ -31,6 +32,8 @@ npm run dev
 | `src/main.ts` | Scene, soft-box key (4 shadow-casting samples), SMAA, autofocus (G-buffer depth), GUI, `creatureDebug` console helpers |
 | `tools/compare.py` | Reference vs render metrics and diff sheet (needs Pillow) |
 | `tools/sheet.py`, `tools/flicker.py` | Contact sheet of animation captures; count of blinking pixels between captures |
+| `tools/jerk.js` | In-page measure of how abrupt the coat's motion is (velocity jumps of the tips, pops per second) |
+| `tools/families.py`, `tools/fitgrade.py` | Colour populations of a frame; fit of a shot's ASC-CDL grade to the reference |
 | `tools/cmp.sh` | `tools/cmp.sh <shot>`: compare + side-by-side `captures/<shot>-pair.png` |
 | `vite.config.ts` | Dev endpoints `/__ref` (store frames) and `/__capture` (store renders) |
 

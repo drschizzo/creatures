@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Axially symmetric primitives built by revolving a profile (LatheGeometry), the vocabulary of
@@ -6,11 +7,14 @@ import * as THREE from 'three';
  *
  * Each profile point carries:
  *  - aGrad: 0 at the root, 1 at the tip (drives the base→tip colour and the sway);
- *  - aShade: 1 on the outside, down to ~0.1 deep inside cavities (open straws look hollow).
+ *  - aShade (vec3): x = painted shade, 1 on the outside, lower inside cavities; y = depth inside
+ *    the cavity, which the shader turns into closed-form occlusion (flesh.ts, cavityLight);
+ *    z = 1 on the rounded lip.
  *
  * Unless noted, geometry is 1 tall along +Y and 1 wide (radius 0.5), scaled per instance.
  */
-interface ProfilePoint { r: number; y: number; grad: number; shade: number }
+/** cav: depth below the rim of the cavity, in inner radii of a square instance (0 outside); lip: 1 on the rounded rim. */
+interface ProfilePoint { r: number; y: number; grad: number; shade: number; cav?: number; lip?: number }
 
 export interface Primitive {
   geometry: THREE.BufferGeometry;
@@ -27,14 +31,14 @@ function lathe(profile: ProfilePoint[], segments: number): THREE.BufferGeometry 
   const n = profile.length;
   const count = g.getAttribute('position').count;
   const grad = new Float32Array(count);
-  const shade = new Float32Array(count);
+  const shade = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const j = i % n;
     grad[i] = profile[j].grad;
-    shade[i] = profile[j].shade;
+    shade.set([profile[j].shade, profile[j].cav ?? 0, profile[j].lip ?? 0], i * 3);
   }
   g.setAttribute('aGrad', new THREE.BufferAttribute(grad, 1));
-  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
+  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 3));
   return g;
 }
 
@@ -44,7 +48,7 @@ function lip(out: ProfilePoint[], rOut: number, rIn: number, y: number, grad: nu
   const rad = (rOut - rIn) / 2;
   for (let k = 1; k < steps; k++) {
     const a = (k / steps) * Math.PI;
-    out.push({ r: c + Math.cos(a) * rad, y: y + Math.sin(a) * rad * height, grad, shade: 1 });
+    out.push({ r: c + Math.cos(a) * rad, y: y + Math.sin(a) * rad * height, grad, shade: 1, lip: 1 });
   }
 }
 
@@ -55,14 +59,16 @@ export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08): Pr
   const rIn = 0.5 - wall;
   for (let i = 0; i <= 6; i++) {
     const t = i / 6;
-    p.push({ r: 0.5, y: t * top, grad: t, shade: 1 });
+    p.push({ r: 0.5, y: t * top, grad: t, shade: 1, lip: t === 1 ? 0.7 : 0 });
+    // One more ring just under the rim, so the pale lip stays a ring and does not run down the wall.
+    if (i === 5) p.push({ r: 0.5, y: 0.93 * top, grad: 0.93, shade: 1 });
   }
   lip(p, 0.5, rIn, top, 1, 7, 0.8);
   for (let i = 0; i <= 5; i++) {
     const t = i / 5;
-    p.push({ r: rIn, y: top - t * depth, grad: 1, shade: THREE.MathUtils.lerp(0.75, floor, Math.pow(t, 0.6)) });
+    p.push({ r: rIn, y: top - t * depth, grad: 1, shade: THREE.MathUtils.lerp(0.85, floor, Math.pow(t, 0.6)), cav: (t * depth) / rIn, lip: i === 0 ? 0.6 : 0 });
   }
-  p.push({ r: 0, y: top - depth, grad: 1, shade: floor * 0.6 });
+  p.push({ r: 0, y: top - depth, grad: 1, shade: floor * 0.6, cav: depth / rIn });
   return { geometry: lathe(p, segments), height: 1, uniform: false };
 }
 
@@ -102,7 +108,8 @@ export function pearl(segments = 14): Primitive {
  */
 export function trumpet(segments = 30, aspect = 2.8): Primitive {
   const neck = 0.6;
-  const wall = 0.1;
+  // Thick enough for the rounded lip to read at the size of a cup on screen.
+  const wall = 0.14;
   const radius = (t: number) =>
     t < neck ? 0.17 + 0.1 * (t / neck) : 0.27 + 0.23 * Math.pow((t - neck) / (1 - neck), 1.7);
   // Spine: tangent angle from +Y towards −X, in true proportions (x in widths, y in widths).
@@ -136,24 +143,32 @@ export function trumpet(segments = 30, aspect = 2.8): Primitive {
   };
 
   // Rings: outside from root to rim, over the lip, then down the throat.
-  const rings: { t: number; r: number; grad: number; shade: number; lift: number }[] = [];
+  const rings: { t: number; r: number; grad: number; shade: number; lift: number; cav: number; lip: number }[] = [];
   for (let i = 0; i <= 7; i++) {
     const t = (i / 7) * neck;
-    rings.push({ t, r: radius(t), grad: (t / neck) * 0.5, shade: 1, lift: 0 });
+    rings.push({ t, r: radius(t), grad: (t / neck) * 0.5, shade: 1, lift: 0, cav: 0, lip: 0 });
   }
   for (let i = 1; i <= 10; i++) {
     const t = neck + (i / 10) * (1 - neck);
-    rings.push({ t, r: radius(t), grad: 0.5 + 0.5 * (i / 10), shade: 1, lift: 0 });
+    rings.push({ t, r: radius(t), grad: 0.5 + 0.5 * (i / 10), shade: 1, lift: 0, cav: 0, lip: i === 10 ? 0.6 : 0 });
   }
-  rings.push({ t: 1, r: radius(1) - wall * 0.5, grad: 1, shade: 0.9, lift: wall * 0.6 });
+  // Thick rounded lip: a half-circle of the wall's thickness from the outer face to the throat
+  // (the film's cups have fleshy rims that catch a satin highlight, not paper edges).
+  for (let k = 1; k <= 3; k++) {
+    const a = (k / 4) * Math.PI;
+    rings.push({ t: 1, r: radius(1) - wall * 0.5 + Math.cos(a) * wall * 0.5, grad: 1, shade: 1, lift: Math.sin(a) * wall * 0.7, cav: 0, lip: 1 });
+  }
+  // Depth down the throat in lengths (the spine is `scale` widths long), over the inner radius in widths.
+  const throat = 0.36;
   for (let i = 0; i <= 7; i++) {
-    const t = 1 - (i / 7) * 0.36;
-    rings.push({ t, r: Math.max(0.012, radius(t) - wall), grad: 1, shade: THREE.MathUtils.lerp(0.62, 0.16, Math.pow(i / 7, 0.6)), lift: 0 });
+    const t = 1 - (i / 7) * throat;
+    const rIn = Math.max(0.012, radius(t) - wall);
+    rings.push({ t, r: rIn, grad: 1, shade: THREE.MathUtils.lerp(0.9, 0.45, Math.pow(i / 7, 0.6)), lift: 0, cav: ((i / 7) * throat * scale) / aspect / Math.max(rIn, 0.12), lip: i === 0 ? 0.5 : 0 });
   }
-  rings.push({ t: 0.62, r: 0.001, grad: 1, shade: 0.14, lift: 0 });
+  rings.push({ t: 1 - throat - 0.02, r: 0.001, grad: 1, shade: 0.4, lift: 0, cav: (throat * scale) / aspect / 0.12, lip: 0 });
 
   const n = rings.length;
-  const pos = new Float32Array(n * segments * 3), grad = new Float32Array(n * segments), shade = new Float32Array(n * segments);
+  const pos = new Float32Array(n * segments * 3), grad = new Float32Array(n * segments), shade = new Float32Array(n * segments * 3);
   for (let j = 0; j < n; j++) {
     const ring = rings[j];
     const c = at(ring.t);
@@ -173,7 +188,7 @@ export function trumpet(segments = 30, aspect = 2.8): Primitive {
       pos[o + 1] = y / aspect;
       pos[o + 2] = r * Math.sin(phi);
       grad[j * segments + sgm] = ring.grad;
-      shade[j * segments + sgm] = ring.shade;
+      shade.set([ring.shade, ring.cav, ring.lip], (j * segments + sgm) * 3);
     }
   }
   const index: number[] = [];
@@ -185,7 +200,7 @@ export function trumpet(segments = 30, aspect = 2.8): Primitive {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aGrad', new THREE.BufferAttribute(grad, 1));
-  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
+  g.setAttribute('aShade', new THREE.BufferAttribute(shade, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return { geometry: g, height: 1, uniform: false };
@@ -252,4 +267,45 @@ export function bristle(segments = 8): Primitive {
     p.push({ r: 0.425 * Math.cos(a), y: 0.96 + 0.04 * Math.sin(a), grad: 1, shade: 1 });
   }
   return { geometry: lathe(p, segments), height: 1, uniform: false };
+}
+
+/**
+ * Fat finger (the anemone's tentacles): narrower at the root, swelling to its full width
+ * three quarters up, with a hemispherical tip. Height is in widths; scale uniformly, or nearly
+ * (the tip stays round only then).
+ */
+export function finger(height = 3.4, segments = 22): Primitive {
+  const p: ProfilePoint[] = [];
+  const top = height - 0.5;
+  for (let i = 0; i <= 9; i++) {
+    const t = i / 9;
+    p.push({ r: 0.5 * (0.55 + 0.45 * THREE.MathUtils.smoothstep(t, 0, 0.9)), y: t * top, grad: (t * top) / height, shade: 1 });
+  }
+  for (let k = 1; k <= 10; k++) {
+    const a = (k / 10) * (Math.PI / 2);
+    p.push({ r: 0.5 * Math.cos(a), y: top + 0.5 * Math.sin(a), grad: (top + 0.5 * Math.sin(a)) / height, shade: 1 });
+  }
+  return { geometry: lathe(p, segments), height, uniform: true };
+}
+
+/**
+ * A coin standing on a thin stalk, like a paddle: the disc faces sideways (its axis is +Z) and
+ * its top edge is the tip. Height is in coin diameters; scale uniformly.
+ */
+export function paddle(height = 2.2, stalk = 0.07, segments = 28): Primitive {
+  const disc = coin(segments).geometry;
+  disc.rotateX(Math.PI / 2);
+  disc.translate(0, height - 0.5, 0);
+  const dg = disc.getAttribute('aGrad') as THREE.BufferAttribute;
+  // The whole disc takes the tip colour, slightly deeper towards its lower edge.
+  const dp = disc.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < dg.count; i++) dg.setX(i, 0.8 + 0.2 * THREE.MathUtils.clamp(dp.getY(i) - (height - 1), 0, 1));
+  const p: ProfilePoint[] = [];
+  const top = height - 0.85;
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    p.push({ r: stalk * (1.3 - 0.4 * t), y: t * top, grad: (t * top) / height * 0.8, shade: 1 });
+  }
+  const g = mergeGeometries([lathe(p, 8), disc])!;
+  return { geometry: g, height, uniform: true };
 }

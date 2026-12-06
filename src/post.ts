@@ -58,9 +58,18 @@ export class GBufferPass extends Pass {
 }
 
 /**
- * Lens-like depth of field: golden-angle spiral gather (after Dennis Gustafsson's single-pass
- * bokeh), with the circle of confusion from the real depth buffer. Bright out-of-focus points keep
- * their round shape, and background samples cannot bleed over a sharper foreground.
+ * Lens-like depth of field: golden-angle spiral gather with the circle of confusion from the real
+ * depth buffer, written as a scatter (each sample spreads its light over its own disc and only
+ * reaches the pixels that disc covers):
+ *  - a sample weighs the area it stands for over the area of its disc, so the energy of a bright
+ *    out-of-focus point is shared out over its disc instead of every covered pixel taking it at
+ *    full weight (which gave bright blobby halos around the pearls);
+ *  - a sample behind the pixel is hidden by it as far as the pixel is sharp: a blurred
+ *    background never bleeds over a sharp silhouette;
+ *  - blurred samples in front of the pixel are gathered apart and laid over the rest by their
+ *    coverage, so a soft foreground veils what is behind it instead of mixing half and half;
+ *  - samples are bounded (uHighlight) before blurring: the film's blur is gentle, without
+ *    specular bokeh discs.
  */
 export class DofPass extends Pass {
   readonly uniforms = {
@@ -72,6 +81,8 @@ export class DofPass extends Pass {
     uMaxBlur: { value: 18 },
     uNear: { value: 0.1 },
     uFar: { value: 100 },
+    /** Upper bound of a sample's linear colour before it is blurred. */
+    uHighlight: { value: 1.6 },
   };
   private readonly quad: FullScreenQuad;
   private readonly material: THREE.ShaderMaterial;
@@ -89,7 +100,7 @@ export class DofPass extends Pass {
         #include <packing>
         uniform sampler2D tColor, tDepth;
         uniform vec2 uPixel;
-        uniform float uFocus, uAperture, uMaxBlur, uNear, uFar;
+        uniform float uFocus, uAperture, uMaxBlur, uNear, uFar, uHighlight;
         varying vec2 vUv;
         const float GOLDEN = 2.39996323;
 
@@ -104,24 +115,35 @@ export class DofPass extends Pass {
         void main() {
           float cd = viewDepth( vUv );
           float cs = coc( cd );
-          vec3 acc = texture2D( tColor, vUv ).rgb;
-          float tot = 1.0;
+          // Area (px²) each sample of the spiral stands for; a disc smaller than that is a point.
+          float cell = uMaxBlur * uMaxBlur / float( SAMPLES );
+          float edge = max( 1.0, sqrt( cell ) );
+          float wc = cell / max( cs * cs, cell );
+          vec3 acc = min( texture2D( tColor, vUv ).rgb, vec3( uHighlight ) ) * wc;
+          float tot = wc;
+          vec3 front = vec3( 0.0 );
+          float frontTot = 0.0;
           for ( int i = 1; i < SAMPLES; i++ ) {
             float fi = float( i );
             float r = uMaxBlur * sqrt( fi / float( SAMPLES ) );
             float a = fi * GOLDEN;
             vec2 tc = vUv + vec2( cos( a ), sin( a ) ) * uPixel * r;
-            vec3 sc = texture2D( tColor, tc ).rgb;
+            vec3 sc = min( texture2D( tColor, tc ).rgb, vec3( uHighlight ) );
             float sd = viewDepth( tc );
             float ss = coc( sd );
-            // A sample behind the centre can't spread further than the centre itself is blurred.
-            if ( sd > cd ) ss = min( ss, cs * 2.0 );
-            float edge = max( 1.0, uMaxBlur / sqrt( float( SAMPLES ) ) );
-            float m = smoothstep( r - edge, r + edge, ss );
-            acc += mix( acc / tot, sc, m );
-            tot += 1.0;
+            // A sample behind the centre is hidden by it wherever the centre is sharp.
+            if ( sd > cd ) ss = min( ss, cs );
+            float w = smoothstep( r - edge, r + edge, ss ) * cell / max( ss * ss, cell );
+            // In front of the pixel and more blurred than it: the near field, composited over.
+            float near = sd < cd ? smoothstep( cs + 0.5, cs + 2.0, ss ) : 0.0;
+            front += sc * w * near;
+            frontTot += w * near;
+            acc += sc * w * ( 1.0 - near );
+            tot += w * ( 1.0 - near );
           }
-          gl_FragColor = vec4( acc / tot, 1.0 );
+          vec3 col = acc / tot;
+          col = mix( col, front / max( frontTot, 1e-4 ), clamp( frontTot, 0.0, 1.0 ) );
+          gl_FragColor = vec4( col, 1.0 );
         }`,
       depthTest: false,
       depthWrite: false,
@@ -165,14 +187,23 @@ export class SubsurfacePass extends Pass {
     uNear: { value: 0.1 },
     uFar: { value: 100 },
     uProj: { value: 1 },
+    /** G-buffer normals; alpha carries the element identity (flesh.ts, GBUFFER_IDS). */
+    tNormal: { value: null as THREE.Texture | null },
+    /** Share of the light that passes from one element to its neighbour (0 = each element diffuses alone). */
+    // 0.12 kept every element crisp but lost the milky look the owner wants (light bleeding
+    // from one element into the next): half way is the trade.
+    uCross: { value: 0.4 },
+    /** Upper bound of the kernel half-width, as a fraction of the image height. */
+    uMaxSpread: { value: 0.029 },
   };
   private readonly quad: FullScreenQuad;
   private readonly material: THREE.ShaderMaterial;
   private readonly temp: THREE.WebGLRenderTarget;
 
-  constructor(private camera: THREE.PerspectiveCamera, depth: THREE.Texture) {
+  constructor(private camera: THREE.PerspectiveCamera, depth: THREE.Texture, normal: THREE.Texture | null = null) {
     super();
     this.uniforms.tDepth.value = depth;
+    this.uniforms.tNormal.value = normal;
     this.temp = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -181,9 +212,9 @@ export class SubsurfacePass extends Pass {
         void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`,
       fragmentShader: /* glsl */ `
         #include <packing>
-        uniform sampler2D tColor, tDepth;
+        uniform sampler2D tColor, tDepth, tNormal;
         uniform vec2 uDir, uPixel;
-        uniform float uRadius, uAmount, uNear, uFar, uProj;
+        uniform float uRadius, uAmount, uNear, uFar, uProj, uCross, uMaxSpread;
         varying vec2 vUv;
         float viewDepth( vec2 uv ) { return -perspectiveDepthToViewZ( texture2D( tDepth, uv ).x, uNear, uFar ); }
         void main() {
@@ -193,9 +224,18 @@ export class SubsurfacePass extends Pass {
           if ( raw >= 0.9999 || uRadius <= 0.0 ) { gl_FragColor = vec4( centre, 1.0 ); return; }
           float cd = viewDepth( vUv );
           // World radius → screen radius (uv units along the blur axis).
-          vec2 stepUv = uDir * uPixel * ( uRadius * uProj / cd ) / 6.0;
-          // Per-channel falloff: red travels furthest, blue least.
-          vec3 sigma = vec3( 1.0, 0.72, 0.55 );
+          // In a close-up a world radius becomes tens of pixels and the kernel would wipe out the
+          // form of whole stems: bound it on screen.
+          vec2 stepUv = uDir * uPixel * min( uRadius * uProj / cd, uMaxSpread / uPixel.y ) / 6.0;
+          // Per-channel falloff, following the material: in a coloured one the channels it
+          // reflects travel furthest (red, for the orange straws); a white one diffuses evenly,
+          // or its shadow edges turn pink.
+          float hi = max( centre.r, max( centre.g, centre.b ) ), lo = min( centre.r, min( centre.g, centre.b ) );
+          vec3 sigma = mix( vec3( 0.9 ), vec3( 1.0, 0.72, 0.55 ), clamp( 1.6 * ( hi - lo ) / max( hi, 1e-3 ), 0.0, 1.0 ) );
+          // Light diffuses inside the element it entered: a sample on another element (identity in
+          // the G-buffer alpha) only passes on a small share, so stems, straws and pearls keep
+          // their outline instead of melting into their neighbours.
+          float cid = floor( texture2D( tNormal, vUv ).a );
           vec3 acc = centre, tot = vec3( 1.0 );
           for ( int i = -6; i <= 6; i++ ) {
             if ( i == 0 ) continue;
@@ -204,7 +244,7 @@ export class SubsurfacePass extends Pass {
             float sd = viewDepth( tc );
             // Samples off the surface (another element in front or behind, the backdrop) don't scatter here.
             float dz = ( sd - cd ) / ( uRadius * 1.5 );
-            float follow = exp( -dz * dz );
+            float follow = exp( -dz * dz ) * ( floor( texture2D( tNormal, tc ).a ) == cid ? 1.0 : uCross );
             vec3 w = exp( -( x * x ) / ( 0.35 * sigma * sigma ) ) * follow;
             vec3 sc = min( texture2D( tColor, tc ).rgb, vec3( 64.0 ) );
             acc += sc * w;
@@ -283,7 +323,19 @@ export class BitmaskGIPass extends Pass {
     /** Backdrop light let through by parts standing in front of it: strength and reach (world units). */
     uBacklit: { value: 0.6 },
     uBackRadius: { value: 0.12 },
+    /** How much the baked visibility of a fragment (G-buffer alpha) holds back the bounce it receives. */
+    uGiOcc: { value: 0.7 },
+    /** Key light position in view space (set from keyWorld every frame). */
+    uKeyPos: { value: new THREE.Vector3(0, 10, 0) },
+    /** Contact shadows towards the key: strength and length of the ray (world units). */
+    uContact: { value: 0.6 },
+    uContactLength: { value: 0.12 },
+    /** Crease lines (depth unsharp mask): strength and radius (world units). */
+    uCrease: { value: 0.6 },
+    uCreaseRadius: { value: 0.012 },
   };
+  /** World position of the key light, for the contact shadows. */
+  readonly keyWorld = new THREE.Vector3(0, 10, 0);
   private readonly quad: FullScreenQuad;
   private readonly gather: THREE.ShaderMaterial;
   private readonly blur: THREE.ShaderMaterial;
@@ -305,7 +357,8 @@ export class BitmaskGIPass extends Pass {
       uniform sampler2D tColor, tDepth, tNormal, tGI;
       uniform mat4 uProj, uProjInv;
       uniform vec2 uPixel, uDir;
-      uniform float uRadius, uThickness, uAo, uGi, uBacklit, uBackRadius;
+      uniform float uRadius, uThickness, uAo, uGi, uBacklit, uBackRadius, uGiOcc, uContact, uContactLength, uCrease, uCreaseRadius;
+      uniform vec3 uKeyPos;
       varying vec2 vUv;
       vec3 viewPos( vec2 uv ) {
         vec4 v = uProjInv * vec4( uv * 2.0 - 1.0, texture2D( tDepth, uv ).x * 2.0 - 1.0, 1.0 );
@@ -413,7 +466,7 @@ export class BitmaskGIPass extends Pass {
       fragmentShader: /* glsl */ `
         ${common}
         void main() {
-          vec3 c = texture2D( tColor, vUv ).rgb;
+          vec3 c = max( texture2D( tColor, vUv ).rgb, vec3( 0.0 ) );
           if ( texture2D( tDepth, vUv ).x >= 0.9999 ) { gl_FragColor = vec4( c, 1.0 ); return; }
           // Depth-aware upsample of the half-resolution result.
           float cd = viewPos( vUv ).z;
@@ -442,7 +495,59 @@ export class BitmaskGIPass extends Pass {
           }
           behind /= 12.0;
           vec3 through = behind * tint * tint * uBacklit;
-          gl_FragColor = vec4( c * mix( 1.0, gi.a, uAo ) + gi.rgb * tint * uGi + through, 1.0 );
+          vec3 P = viewPos( vUv );
+          vec3 N = viewNormal( vUv );
+          // Baked sky visibility of this fragment (fraction of the G-buffer alpha): what is buried
+          // in a fold or down a bore receives little of the bounce too, or the screen-space light
+          // refills exactly the places the bake had darkened.
+          float buried = 1.0 - clamp( fract( texture2D( tNormal, vUv ).a ) / 0.9, 0.0, 1.0 );
+          float open = 1.0 - uGiOcc * buried;
+
+          // Contact shadows: a short march through the depth buffer towards the key. The shadow
+          // maps cover the whole creature with a bias of half a straw; this finds the shadow an
+          // element casts on its immediate neighbour, at full resolution.
+          float contact = 0.0;
+          vec3 L = normalize( uKeyPos - P );
+          float ndl = dot( N, L );
+          if ( uContact > 0.0 && ndl > 0.0 ) {
+            float jitter = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+            for ( int i = 0; i < 8; i++ ) {
+              float t = ( float( i ) + 0.4 + jitter ) / 8.0;
+              vec3 Q = P + L * ( t * uContactLength );
+              vec4 clip = uProj * vec4( Q, 1.0 );
+              vec2 quv = clip.xy / clip.w * 0.5 + 0.5;
+              if ( quv.x < 0.0 || quv.y < 0.0 || quv.x > 1.0 || quv.y > 1.0 ) break;
+              // How far the visible surface stands in front of the ray there; an occluder is
+              // about as thick as the ray is long (elements are as deep as they are wide).
+              float dz = viewPos( quv ).z - Q.z;
+              float hit = smoothstep( 0.1, 0.25, dz / ( t * uContactLength ) ) * ( 1.0 - smoothstep( 0.6, 1.0, dz / uContactLength ) );
+              contact = max( contact, hit * ( 1.0 - t * t ) );
+            }
+            contact *= clamp( ndl * 4.0, 0.0, 1.0 );
+          }
+
+          // Crease lines (unsharp masking of the depth buffer, Luft et al. 2006): where the two
+          // neighbours on either side of the pixel stand in front of its tangent plane, the pixel
+          // lies in a crease or just behind a silhouette. This draws the thin dark line that
+          // separates each stem, straw and pearl from the one behind it in the film.
+          float crease = 0.0;
+          if ( uCrease > 0.0 ) {
+            vec2 r = clamp( vec2( uProj[ 0 ][ 0 ], uProj[ 1 ][ 1 ] ) * 0.5 * uCreaseRadius / -cd, 1.5 * uPixel, 6.0 * uPixel );
+            float range = uCreaseRadius * 1.5;
+            for ( int i = 0; i < 4; i++ ) {
+              float a = ( float( i ) + 0.25 ) * 0.7853982;
+              vec2 o = vec2( cos( a ), sin( a ) ) * r;
+              float za = viewPos( vUv + o ).z, zb = viewPos( vUv - o ).z;
+              float d = 0.5 * ( za + zb ) - cd;
+              // Something far in front (another mound, a cup in the foreground) draws no line.
+              crease += clamp( d / range, 0.0, 1.0 ) * ( 1.0 - smoothstep( 3.0, 8.0, ( max( za, zb ) - cd ) / range ) );
+            }
+            crease *= 0.25;
+          }
+          // Each term stays within 0..1 whatever the sliders say: a negative colour here is spread by
+          // the subsurface blur and comes out of the tone mapping as a bluish white with a black rim.
+          float shade = clamp( 1.0 - uContact * contact, 0.0, 1.0 ) * clamp( 1.0 - uCrease * crease, 0.0, 1.0 );
+          gl_FragColor = vec4( max( ( c * mix( 1.0, gi.a, uAo ) + gi.rgb * tint * uGi * open ) * shade + through * open, vec3( 0.0 ) ), 1.0 );
         }`,
       depthTest: false,
       depthWrite: false,
@@ -460,6 +565,7 @@ export class BitmaskGIPass extends Pass {
     const u = this.uniforms;
     u.uProj.value.copy(this.camera.projectionMatrix);
     u.uProjInv.value.copy(this.camera.projectionMatrixInverse);
+    u.uKeyPos.value.copy(this.keyWorld).applyMatrix4(this.camera.matrixWorldInverse);
     u.tColor.value = readBuffer.texture;
     this.quad.material = this.gather;
     renderer.setRenderTarget(this.a);
@@ -489,7 +595,7 @@ export class BitmaskGIPass extends Pass {
   }
 }
 
-/** Photographic finish in display space: vignette, a touch of lateral chromatic aberration, film grain. */
+/** Photographic finish in display space: grade, vignette, a touch of lateral chromatic aberration, film grain. */
 export const FinishShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
@@ -498,13 +604,19 @@ export const FinishShader = {
     uVignette: { value: 0.32 },
     uAberration: { value: 0.0015 },
     uAspect: { value: 1 },
+    // Grade (ASC CDL per channel, then saturation), identity by default; see tools/fitgrade.py.
+    uSlope: { value: new THREE.Vector3(1, 1, 1) },
+    uOffset: { value: new THREE.Vector3(0, 0, 0) },
+    uPower: { value: new THREE.Vector3(1, 1, 1) },
+    uSaturation: { value: 1 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uGrain, uVignette, uAberration, uAspect;
+    uniform float uTime, uGrain, uVignette, uAberration, uAspect, uSaturation;
+    uniform vec3 uSlope, uOffset, uPower;
     varying vec2 vUv;
     float hash( vec2 p ) { p = fract( p * vec2( 443.897, 441.423 ) ); p += dot( p, p.yx + 19.19 ); return fract( ( p.x + p.y ) * p.x ); }
     void main() {
@@ -514,6 +626,11 @@ export const FinishShader = {
       col.r = texture2D( tDiffuse, vUv - off ).r;
       col.g = texture2D( tDiffuse, vUv ).g;
       col.b = texture2D( tDiffuse, vUv + off ).b;
+      // Grade, in display space like a colourist's: slope / offset / power per channel (ASC CDL),
+      // then saturation about the luma. An ordinary deterministic grade; the values of a shot are
+      // fitted on the film frame by tools/fitgrade.py.
+      col = pow( clamp( col * uSlope + uOffset, 0.0, 1.0 ), uPower );
+      col = clamp( mix( vec3( dot( col, vec3( 0.2126, 0.7152, 0.0722 ) ) ), col, uSaturation ), 0.0, 1.0 );
       vec2 vc = c * vec2( uAspect, 1.0 );
       float vig = 1.0 - uVignette * smoothstep( 0.25, 1.05, length( vc ) * 1.15 );
       col *= vig;

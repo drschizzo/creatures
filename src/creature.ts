@@ -4,9 +4,9 @@ import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import { createRng, type Rng } from './rng';
 import { getPalette, PALETTE_NAMES, type Palette } from './palettes';
-import { buildBlob, buildColumn, buildTube } from './geometry';
-import { makeFlesh, type FleshSet } from './flesh';
-import { bead, bristle, club, coin, straw, trumpet, type Primitive } from './primitives';
+import { buildBlob, buildLobes, lobeField, type Lobe, buildSheet, buildTube } from './geometry';
+import { makeFlesh, waves, type FleshSet } from './flesh';
+import { bead, bristle, club, coin, finger, paddle, straw, trumpet, type Primitive } from './primitives';
 import { CoatPhysics, type PhysicsElement, type StaticSphere } from './physics';
 import { bakeLighting, type BakeItem } from './bake';
 
@@ -16,7 +16,7 @@ import { bakeLighting, type BakeItem } from './bake';
  * surface. Colour comes from smooth fields (zones, waving bands) plus a base→tip gradient per
  * element, which is what gives the reference film its organised, "grown" look.
  */
-export const ARCHETYPES = ['crest', 'straws', 'helix', 'pompom', 'dendrite'] as const;
+export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite'] as const;
 export type Archetype = (typeof ARCHETYPES)[number];
 
 export interface CreatureParams {
@@ -29,16 +29,17 @@ export interface CreatureParams {
 }
 
 export const DEFAULT_PARAMS: CreatureParams = {
-  seed: 1,
-  archetype: 'auto',
-  palette: 'auto',
-  density: 1,
-  elementSize: 1,
-  lumpiness: 1,
+  // The owner's choice (2026-12-06).
+  seed: 838877425,
+  archetype: 'helix',
+  palette: 'orange',
+  density: 1.45,
+  elementSize: 1.5,
+  lumpiness: 1.75,
 };
 
 const PREFERRED_PALETTES: Record<Archetype, string[]> = {
-  crest: ['lavande', 'lavande', 'peche'],
+  anemone: ['cobalt', 'cobalt', 'lavande'],
   straws: ['orange', 'orange', 'peche', 'cobalt'],
   helix: ['pastel', 'pastel', 'lavande'],
   pompom: ['cobalt', 'cobalt', 'peche'],
@@ -60,12 +61,21 @@ export interface Creature {
   anchor: THREE.Vector3;
   reach: number;
   size: number;
+  /** Milliseconds spent in each stage of the generation (profiling). */
+  timings: Record<string, number>;
   dispose(): void;
 }
 
 // ----- primitives and their materials ---------------------------------------------------
 
-type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle';
+type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle';
+
+/** Fingers come in three proportions (height in widths), so their tips stay round at any length. */
+const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
+const fingerFlesh = (height: number) =>
+  // Fat milky tentacles: matte, light bleeding through, roots in the shade of the pack.
+  makeFlesh({ instanced: true, roughness: 0.62, clearcoat: 0.08, clearcoatRoughness: 0.5, sheen: 0.12, glow: 1.8, inner: 0.7, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85] });
+const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
 
 const PRIMS: Record<Kind, () => Primitive> = {
   straw: () => straw(0.2, 0.6, 14, 0.22),
@@ -77,20 +87,29 @@ const PRIMS: Record<Kind, () => Primitive> = {
   bead: () => bead(),
   coin: () => coin(),
   bristle: () => bristle(),
+  fingerS: () => finger(FINGER.fingerS),
+  finger: () => finger(FINGER.finger),
+  fingerL: () => finger(FINGER.fingerL),
+  paddle: () => paddle(),
 };
 
 const MATERIALS: Record<Kind | 'body', FleshSet> = {
   // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
   // colours out), and roots sunk in shadow between packed elements.
   body: makeFlesh({ instanced: false, roughness: 0.6, clearcoat: 0.1, sheen: 0.05 }),
-  straw: makeFlesh({ instanced: true, roughness: 0.5, clearcoat: 0.22, clearcoatRoughness: 0.3, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1] }),
-  pearl: makeFlesh({ instanced: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true }),
-  trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.45, 0.9], glow: 5 }),
+  straw: makeFlesh({ instanced: true, roughness: 0.5, clearcoat: 0.22, clearcoatRoughness: 0.3, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
+  pearl: makeFlesh({ instanced: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true, heap: 0.8 }),
+  trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
   clubLong: makeFlesh({ instanced: true, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.18, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
   clubShort: makeFlesh({ instanced: true, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.18, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
   bead: makeFlesh({ instanced: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
   coin: makeFlesh({ instanced: true, roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.1, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
   bristle: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
+  // Glossy discs on stalks, swaying with the fur they stand in.
+  paddle: makeFlesh({ instanced: true, roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.1, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
+  fingerS: fingerFlesh(FINGER.fingerS),
+  finger: fingerFlesh(FINGER.finger),
+  fingerL: fingerFlesh(FINGER.fingerL),
 };
 
 export const allFleshMaterials = Object.values(MATERIALS);
@@ -110,6 +129,11 @@ const DYNAMIC: Partial<Record<Kind, Shape>> = {
   clubLong: clubShape(6.5),
   clubShort: clubShape(2.6),
   bristle: { height: 1, shaft: 0.5, head: 0.45, headStart: 0, headEnd: 1 },
+  // (The disc is thin, but as a ball the fur parts around it whichever way it faces.)
+  paddle: { height: 2.2, shaft: 0.1, head: 0.5, headStart: 0.5, headEnd: 0.75 },
+  fingerS: fingerShape(FINGER.fingerS),
+  finger: fingerShape(FINGER.finger),
+  fingerL: fingerShape(FINGER.fingerL),
 };
 
 /** Closest points between segments p1 + s·d1 and p2 + u·d2 (Ericson 5.1.9); parallel → tips. */
@@ -138,6 +162,7 @@ function keepInstances(batch: Batch, keep: (i: number) => boolean) {
   batch.matrices = idx.map((i) => batch.matrices[i]);
   batch.base = idx.flatMap((i) => batch.base.slice(i * 3, i * 3 + 3));
   batch.tip = idx.flatMap((i) => batch.tip.slice(i * 3, i * 3 + 3));
+  batch.deep = idx.flatMap((i) => batch.deep.slice(i * 3, i * 3 + 3));
   batch.thin = idx.map((i) => batch.thin[i]);
   batch.bend = idx.map((i) => batch.bend[i]);
   batch.elements = batch.elements.filter((e) => remap.has(e.index)).map((e) => ({ ...e, index: remap.get(e.index)! }));
@@ -205,7 +230,10 @@ function pruneFlexible(batches: Map<Kind, Batch>) {
       // A tip resting near another's root (across a crevice) sways into it: keep a wider berth.
       // A small element standing by the root of a big one of another kind has nowhere to go when it
       // is pushed that way (the root does not move): same wider berth.
-      const margin = (Math.max(s, u) > 0.6 ? 1.4 : a.batch !== b.batch ? 1.6 : 0.06) * (capsuleRadius(a.e, s) + capsuleRadius(b.e, u));
+      // (Kinds of the same girth mixed in one coat — hollow tubes among fingers — count as one kind.)
+      const ra = a.e.head, rb = b.e.head;
+      const unequal = a.batch !== b.batch && Math.max(ra, rb) > 2.2 * Math.min(ra, rb);
+      const margin = (Math.max(s, u) > 0.6 ? 1.4 : unequal ? 1.6 : 0.06) * (capsuleRadius(a.e, s) + capsuleRadius(b.e, u));
       if (gap < margin && Math.min(s, u) < 0.3) {
         // Remove the smaller of the two: a tiny tube gives way to a big stem.
         if (b.e.head * Math.hypot(b.e.rest.x, b.e.rest.y, b.e.rest.z) <= a.e.head * Math.hypot(a.e.rest.x, a.e.rest.y, a.e.rest.z)) b.dead = true;
@@ -232,6 +260,12 @@ function capsuleRadius(e: Omit<PhysicsElement, 'batch'>, t: number): number {
  * fit its free space (half the distance to another sphere, the distance to a capsule's surface),
  * and is removed if too little is left. Returns the spheres for the physics.
  */
+/** Clearance kept between a rigid bead and a stem at rest, as a share of the stem's length at its tip. */
+const SWAY_ROOM = 0.07;
+
+/** Key of a cell of a spatial hash (integer coordinates within ±32768). */
+const cellKey = (x: number, y: number, z: number) => ((x + 32768) * 65536 + (y + 32768)) * 65536 + (z + 32768);
+
 function fitRigid(batches: Map<Kind, Batch>): StaticSphere[] {
   type R = { kind: Kind; batch: Batch; k: number; centre: THREE.Vector3; radius: number; scale: number };
   const rigid: R[] = [];
@@ -245,13 +279,12 @@ function fitRigid(batches: Map<Kind, Batch>): StaticSphere[] {
     });
   }
   if (!rigid.length) return [];
-  let maxR = 0, maxCap = 0;
+  let maxR = 0;
   for (const r of rigid) maxR = Math.max(maxR, r.radius);
-  for (const c of caps) maxCap = Math.max(maxCap, c.rest.length() + 2 * Math.max(c.shaft, c.head));
   const cell = Math.max(2 * maxR, 1e-3);
-  const grid = new Map<string, R[]>();
+  const grid = new Map<number, R[]>();
   for (const r of rigid) {
-    const key = `${Math.floor(r.centre.x / cell)},${Math.floor(r.centre.y / cell)},${Math.floor(r.centre.z / cell)}`;
+    const key = cellKey(Math.floor(r.centre.x / cell), Math.floor(r.centre.y / cell), Math.floor(r.centre.z / cell));
     const l = grid.get(key);
     if (l) l.push(r);
     else grid.set(key, [r]);
@@ -262,8 +295,8 @@ function fitRigid(batches: Map<Kind, Batch>): StaticSphere[] {
     for (let dx = -n; dx <= n; dx++)
       for (let dy = -n; dy <= n; dy++)
         for (let dz = -n; dz <= n; dz++) {
-          const l = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
-          if (l) l.forEach(visit);
+          const l = grid.get(cellKey(cx + dx, cy + dy, cz + dz));
+          if (l) for (let i = 0; i < l.length; i++) visit(l[i]);
         }
   };
   // Sphere ↔ sphere: each gets at most half the gap between centres.
@@ -278,16 +311,28 @@ function fitRigid(batches: Map<Kind, Batch>): StaticSphere[] {
   const seg = new THREE.Vector3();
   const rel = new THREE.Vector3();
   for (const c of caps) {
-    const mid = c.root.clone().addScaledVector(c.rest, 0.5);
     const L2 = c.rest.lengthSq();
-    near(mid, maxCap / 2 + maxR, (r) => {
-      rel.subVectors(r.centre, c.root);
-      const t = THREE.MathUtils.clamp(rel.dot(c.rest) / L2, 0, 1);
-      seg.copy(c.root).addScaledVector(c.rest, t);
-      if (RIGID[r.kind]!.dominant) return;
-      const free = r.centre.distanceTo(seg) - capsuleRadius(c, t);
-      if (free < r.radius * r.scale) r.scale = Math.max(0, free) / r.radius;
-    });
+    // Only the cells the capsule's own box reaches (not a cube sized for the longest capsule).
+    const pad = Math.max(c.shaft, c.head) + maxR + SWAY_ROOM * Math.sqrt(L2);
+    const x0 = Math.floor((Math.min(c.root.x, c.root.x + c.rest.x) - pad) / cell), x1 = Math.floor((Math.max(c.root.x, c.root.x + c.rest.x) + pad) / cell);
+    const y0 = Math.floor((Math.min(c.root.y, c.root.y + c.rest.y) - pad) / cell), y1 = Math.floor((Math.max(c.root.y, c.root.y + c.rest.y) + pad) / cell);
+    const z0 = Math.floor((Math.min(c.root.z, c.root.z + c.rest.z) - pad) / cell), z1 = Math.floor((Math.max(c.root.z, c.root.z + c.rest.z) + pad) / cell);
+    for (let gx = x0; gx <= x1; gx++)
+      for (let gy = y0; gy <= y1; gy++)
+        for (let gz = z0; gz <= z1; gz++) {
+          const l = grid.get(cellKey(gx, gy, gz));
+          if (!l) continue;
+          for (let i = 0; i < l.length; i++) {
+            const r = l[i];
+            if (RIGID[r.kind]!.dominant) continue;
+            rel.subVectors(r.centre, c.root);
+            const t = THREE.MathUtils.clamp(rel.dot(c.rest) / L2, 0, 1);
+            seg.copy(c.root).addScaledVector(c.rest, t);
+            // Room to sway: the further up the stem, the wider it swings.
+            const free = r.centre.distanceTo(seg) - capsuleRadius(c, t) - SWAY_ROOM * t * Math.sqrt(L2);
+            if (free < r.radius * r.scale) r.scale = Math.max(0, free) / r.radius;
+          }
+        }
   }
   // Apply: shrink in place (about the root), drop what became too small to read.
   const out: StaticSphere[] = [];
@@ -328,6 +373,8 @@ interface Batch {
   matrices: THREE.Matrix4[];
   base: number[];
   tip: number[];
+  /** Colour inside cavities (bore of a straw, bell of a cup), see deepInside in flesh.ts. */
+  deep: number[];
   thin: number[];
   bend: number[];
 }
@@ -362,6 +409,8 @@ class Builder {
   readonly batches = new Map<Kind, Batch>();
   anchor = new THREE.Vector3();
   coatDepth = 0.3;
+  /** While true, flexible elements are added as `still` (not simulated). */
+  still = false;
 
   constructor(p: CreatureParams, pal: Palette, rng: Rng) {
     this.p = p;
@@ -384,10 +433,10 @@ class Builder {
     return (q: THREE.Vector3) => a * this.fbm(q, freq, 3);
   }
 
-  add(kind: Kind, pos: THREE.Vector3, dir: THREE.Vector3, xHint: THREE.Vector3, width: number, length: number, base: THREE.Color, tip: THREE.Color, thin = 0.8, bend = 0, motion?: { swing: THREE.Vector3; phase: number; current: number }) {
+  add(kind: Kind, pos: THREE.Vector3, dir: THREE.Vector3, xHint: THREE.Vector3, width: number, length: number, base: THREE.Color, tip: THREE.Color, thin = 0.8, bend = 0, motion?: { swing: THREE.Vector3; phase: number; current: number }, deep?: THREE.Color) {
     let b = this.batches.get(kind);
     if (!b) {
-      b = { elements: [], rigid: [], matrices: [], base: [], tip: [], thin: [], bend: [] };
+      b = { elements: [], rigid: [], matrices: [], base: [], tip: [], deep: [], thin: [], bend: [] };
       this.batches.set(kind, b);
     }
     _y.copy(dir).normalize();
@@ -411,6 +460,7 @@ class Builder {
         swing: motion?.swing.clone(),
         phase: motion?.phase,
         current: motion?.current,
+        still: this.still || undefined,
       });
     } else {
       b.rigid.push({ index: b.matrices.length, root: pos.clone(), axis: _y.clone(), width, height: length });
@@ -420,6 +470,9 @@ class Builder {
     b.matrices.push(_m.clone());
     b.base.push(base.r, base.g, base.b);
     b.tip.push(tip.r, tip.g, tip.b);
+    // Without a deep colour of its own, the inside of an element is a darker shade of its root.
+    if (deep) b.deep.push(deep.r, deep.g, deep.b);
+    else b.deep.push(base.r * 0.35, base.g * 0.35, base.b * 0.35);
     b.thin.push(thin);
     b.bend.push(bend);
   }
@@ -441,65 +494,80 @@ class Builder {
     sampler.build();
     const area = surfaceArea(geo);
     const candidates = Math.min(maxCount * 14, Math.round((area / (minSpacing * minSpacing)) * 12));
-    const cell = minSpacing;
-    const grid = new Map<string, SurfacePoint[]>();
-    const keyOf = (x: number, y: number, z: number) => `${x},${y},${z}`;
+    // Points are chained per cell of a dense grid over the mesh's box (head / next indices):
+    // hundreds of thousands of candidates each look at their 27 cells, and a hash map per lookup
+    // was most of the time spent building a creature. Coarser cells if the box is too large.
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    let cell = minSpacing;
+    const dims = [0, 0, 0];
+    for (;;) {
+      dims[0] = Math.floor((box.max.x - box.min.x) / cell) + 3;
+      dims[1] = Math.floor((box.max.y - box.min.y) / cell) + 3;
+      dims[2] = Math.floor((box.max.z - box.min.z) / cell) + 3;
+      if (dims[0] * dims[1] * dims[2] <= 12e6) break;
+      cell *= 1.26;
+    }
+    const [nx, ny, nz] = dims;
+    const ox = box.min.x - cell, oy = box.min.y - cell, oz = box.min.z - cell;
+    const head = new Int32Array(nx * ny * nz).fill(-1);
+    const next: number[] = [];
     const out: SurfacePoint[] = [];
+    const cellOf = (v: number, o: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((v - o) / cell)));
+    /** Index of a point of `out` closer than d to q (other than `skip`), or -1. */
+    const closer = (q: THREE.Vector3, d: number, skip: number) => {
+      const r = Math.ceil(d / cell), d2 = d * d;
+      const cx = cellOf(q.x, ox, nx), cy = cellOf(q.y, oy, ny), cz = cellOf(q.z, oz, nz);
+      for (let x = Math.max(0, cx - r); x <= Math.min(nx - 1, cx + r); x++)
+        for (let y = Math.max(0, cy - r); y <= Math.min(ny - 1, cy + r); y++)
+          for (let z = Math.max(0, cz - r); z <= Math.min(nz - 1, cz + r); z++)
+            for (let k = head[(x * ny + y) * nz + z]; k >= 0; k = next[k]) if (k !== skip && out[k].p.distanceToSquared(q) < d2) return k;
+      return -1;
+    };
+    /** Calls visit(index) for every point in the cells within d of q. */
+    const around = (q: THREE.Vector3, d: number, visit: (k: number) => void) => {
+      const r = Math.ceil(d / cell);
+      const cx = cellOf(q.x, ox, nx), cy = cellOf(q.y, oy, ny), cz = cellOf(q.z, oz, nz);
+      for (let x = Math.max(0, cx - r); x <= Math.min(nx - 1, cx + r); x++)
+        for (let y = Math.max(0, cy - r); y <= Math.min(ny - 1, cy + r); y++)
+          for (let z = Math.max(0, cz - r); z <= Math.min(nz - 1, cz + r); z++)
+            for (let k = head[(x * ny + y) * nz + z]; k >= 0; k = next[k]) visit(k);
+    };
     const p = new THREE.Vector3();
     const n = new THREE.Vector3();
     for (let i = 0; i < candidates && out.length < maxCount; i++) {
       sampler.sample(p, n);
+      // Most candidates land next to a point already placed: those are turned down before the
+      // spacing function (often the costly part) is even asked. Spacings are never below
+      // minSpacing, so the outcome is the same.
+      if (closer(p, minSpacing, -1) >= 0) continue;
       const s = spacing(p, n);
       if (s <= 0) continue;
-      const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell), cz = Math.floor(p.z / cell);
-      const r = Math.ceil(s / cell);
-      let ok = true;
-      for (let dx = -r; dx <= r && ok; dx++)
-        for (let dy = -r; dy <= r && ok; dy++)
-          for (let dz = -r; dz <= r && ok; dz++) {
-            const list = grid.get(keyOf(cx + dx, cy + dy, cz + dz));
-            if (!list) continue;
-            for (const q of list) {
-              if (q.p.distanceToSquared(p) < s * s) {
-                ok = false;
-                break;
-              }
-            }
-          }
-      if (!ok) continue;
-      const sp: SurfacePoint = { p: p.clone(), n: n.clone().normalize(), gap: s, nearest: s };
-      out.push(sp);
-      const k = keyOf(cx, cy, cz);
-      const list = grid.get(k);
-      if (list) list.push(sp);
-      else grid.set(k, [sp]);
+      if (s > minSpacing && closer(p, s, -1) >= 0) continue;
+      const c = (cellOf(p.x, ox, nx) * ny + cellOf(p.y, oy, ny)) * nz + cellOf(p.z, oz, nz);
+      next.push(head[c]);
+      head[c] = out.length;
+      out.push({ p: p.clone(), n: n.clone().normalize(), gap: s, nearest: s });
     }
     // Relaxation: dart throwing leaves holes the size of an element; a few rounds of short-range
     // repulsion in the tangent plane even the packing out, like cells pressed against each other.
+    // (The grid keeps the cells the points were born in: they move by less than a cell.)
     const want = out.map((sp) => sp.gap);
-    const index = new Map<SurfacePoint, number>(out.map((sp, i) => [sp, i]));
+    const home = out.map((sp) => sp.p.clone());
     const move = out.map(() => new THREE.Vector3());
     const tmp = new THREE.Vector3();
     for (let it = 0; it < 6; it++) {
       for (let i = 0; i < out.length; i++) {
         const sp = out[i];
         const m = move[i].set(0, 0, 0);
-        const cx = Math.floor(sp.p.x / cell), cy = Math.floor(sp.p.y / cell), cz = Math.floor(sp.p.z / cell);
-        const r = Math.ceil((want[i] * 1.8) / cell);
-        for (let dx = -r; dx <= r; dx++)
-          for (let dy = -r; dy <= r; dy++)
-            for (let dz = -r; dz <= r; dz++) {
-              const list = grid.get(keyOf(cx + dx, cy + dy, cz + dz));
-              if (!list) continue;
-              for (const q of list) {
-                if (q === sp) continue;
-                const R = 0.75 * (want[i] + want[index.get(q)!]);
-                tmp.subVectors(sp.p, q.p);
-                const dist = tmp.length();
-                if (dist >= R || dist < 1e-6) continue;
-                m.addScaledVector(tmp, ((R - dist) / dist) * 0.22);
-              }
-            }
+        around(home[i], want[i] * 1.8, (k) => {
+          if (k === i) return;
+          const R = 0.75 * (want[i] + want[k]);
+          tmp.subVectors(sp.p, out[k].p);
+          const dist = tmp.length();
+          if (dist >= R || dist < 1e-6) return;
+          m.addScaledVector(tmp, ((R - dist) / dist) * 0.22);
+        });
         m.addScaledVector(sp.n, -m.dot(sp.n));
         const lim = want[i] * 0.3;
         if (m.length() > lim) m.setLength(lim);
@@ -508,16 +576,12 @@ class Builder {
     }
     // Local gap: mean distance to the 3 nearest neighbours, so round things can be sized to touch.
     const d: number[] = [];
-    for (const sp of out) {
-      const cx = Math.floor(sp.p.x / cell), cy = Math.floor(sp.p.y / cell), cz = Math.floor(sp.p.z / cell);
-      const r = Math.ceil((sp.gap * 2.2) / cell);
+    for (let i = 0; i < out.length; i++) {
+      const sp = out[i];
       d.length = 0;
-      for (let dx = -r; dx <= r; dx++)
-        for (let dy = -r; dy <= r; dy++)
-          for (let dz = -r; dz <= r; dz++) {
-            const list = grid.get(keyOf(cx + dx, cy + dy, cz + dz));
-            if (list) for (const q of list) if (q !== sp) d.push(q.p.distanceTo(sp.p));
-          }
+      around(home[i], sp.gap * 2.2, (k) => {
+        if (k !== i) d.push(out[k].p.distanceTo(sp.p));
+      });
       d.sort((a, b) => a - b);
       if (d.length >= 3) sp.gap = Math.min((d[0] + d[1] + d[2]) / 3, sp.gap * 2);
       if (d.length) sp.nearest = Math.min(d[0], sp.gap * 2);
@@ -584,7 +648,7 @@ function tubeAlong(b: Builder, pts: THREE.Vector3[], radius: (t: number) => numb
 function buildCrest(b: Builder) {
   const { rng, pal } = b;
   const L = 7;
-  const R = 1.0;
+  const R = 0.58;
   const NA = 220;
   const ph = rng() * 6.28, ph2 = rng() * 6.28;
   const pts: THREE.Vector3[] = [];
@@ -622,8 +686,11 @@ function buildCrest(b: Builder) {
   /** Arclength and angle around the tube of a point in space. */
   const q = new THREE.Vector3();
   const coords = (p: THREE.Vector3) => {
+    // The axis runs along x (x is linear in the index): the nearest sample lies within a few
+    // radii of the one at the same x. Even indices only, as the full search this replaces.
+    const guess = 2 * Math.round(((p.x / L + 0.5) * NA) / 2);
     let bi = 0, bd = Infinity;
-    for (let i = 0; i <= NA; i += 2) {
+    for (let i = Math.max(0, guess - 28); i <= Math.min(NA, guess + 28); i += 2) {
       const d = pts[i].distanceToSquared(p);
       if (d < bd) (bd = d), (bi = i);
     }
@@ -633,7 +700,7 @@ function buildCrest(b: Builder) {
   };
 
   // Cells: five cushions around, each ring of them shifted by 2/5 of a cell like courses of bricks.
-  const AROUND = 5, SHEAR = 2;
+  const AROUND = 3, SHEAR = 1;
   const D = rng.range(2.0, 2.15);
   const off = rng() * D;
   const dTh = (Math.PI * 2) / AROUND;
@@ -654,9 +721,12 @@ function buildCrest(b: Builder) {
     return { ak, thj, u, v, e: live ? Math.pow(Math.pow(Math.abs(u / Au), SQ) + Math.pow(Math.abs(v / Av), SQ), 1 / SQ) : 9, live };
   };
   const taper = (a: number) => Math.min(1, Math.sin((Math.PI * a) / total) * 6);
-  const HUMP = 0.34;
+  const HUMP = 0.6;
   // Mounds: a cap of pearls on top (e < CAP), a skirt of stems down the flank, valleys between.
   const CAP = 0.68, FOOT = 1.3;
+  // The collared stems only go part of the way down the flank (they used to reach the foot):
+  // the rest of the slope and the valleys belong to the small white ball-tipped stalks.
+  const SKIRT = 1.08;
   // Puffy cushion: flat-topped, dropping steeply at its edge.
   const dome = (e: number) => (e >= FOOT ? 0 : e <= 0.3 ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (e - 0.3)) / (FOOT - 0.3)));
   const lump = b.lumps(1.1, 0.02);
@@ -665,7 +735,8 @@ function buildCrest(b: Builder) {
     return HUMP * dome(cellAt(c.a, c.th).e) + lump(p);
   };
   const white = new THREE.Color(1, 1, 1);
-  const bodyTone = lerpColor(pal.p2, white, 0.3).multiplyScalar(0.62);
+  // Nearly as pale as the beads: what shows between them reads as more of the same milky mass.
+  const bodyTone = lerpColor(pal.p2, white, 0.78).multiplyScalar(0.95);
   b.pushBody(
     buildTube(pts, pts.map((_, i) => R * taper(arc[i])), {
       radial: 112,
@@ -717,13 +788,13 @@ function buildCrest(b: Builder) {
         if (cum[m] > want) m = 0;
         while (m < M - 1 && cum[m + 1] < want) m++;
         const phi = ((m + (want - cum[m]) / (cum[m + 1] - cum[m])) / M) * Math.PI * 2;
-        // Point of the unit contour (e = 1); the root is at CAP of the way, the cup at FOOT.
+        // Point of the unit contour (e = 1); the root is at CAP of the way, the cup at SKIRT.
         const u = Au * sq(Math.cos(phi)), v = Av * sq(Math.sin(phi));
         const tier = i % 2;
         // One ring of roots; the stems widen as the fan opens (see trumpet()), so they stay in
         // contact like pleats all the way down. Every other one stops short and rides higher.
         const from = CAP;
-        const reach = (tier ? 0.9 : 1.0) * FOOT * rng.range(0.97, 1.03);
+        const reach = (tier ? 0.93 : 1.0) * SKIRT * rng.range(0.97, 1.03);
         surface(ak + u * from, thj + (v * from) / R, s0);
         surface(ak + u * reach, thj + (v * reach) / R, s1);
         outDir.subVectors(s1, s0);
@@ -737,31 +808,38 @@ function buildCrest(b: Builder) {
         // above the first so its cups clear their shafts.
         const el = 0.16 + (tier ? 0.22 : 0);
         dir.copy(outDir).multiplyScalar(Math.cos(el)).addScaledVector(nrm, Math.sin(el));
-        const w = 0.25 * (tier ? 0.94 : 1) * rng.range(0.96, 1.04) * size;
+        // (Cups a little smaller than when the stems ran to the foot: the fan has less room to open.)
+        const w = 0.22 * (tier ? 0.94 : 1) * rng.range(0.96, 1.04) * size;
         const base = b.vary(lerpColor(pal.p2, white, 0.55), 0.012);
-        const tip = b.vary(lerpColor(pal.p3, pal.p4, rng.range(0, 0.3)), 0.03);
+        // Lavender outside (the plum is inside the bell, see `inside` below).
+        const tip = b.vary(lerpColor(pal.p3, pal.p4, 0.4 * rng.range(0, 0.3)), 0.03);
         // The choreography lifts the stem about its root, away from the body.
         swing.copy(nrm).multiplyScalar(Math.cos(el)).addScaledVector(outDir, -Math.sin(el)).multiplyScalar(len * 0.36);
         const ridge = coords(s3.copy(s0).addScaledVector(outDir, len));
         const phase = (ridge.a / WAVELENGTH) * Math.PI * 2 + 2 * ridge.th;
-        b.add('trumpet', s0.clone().addScaledVector(nrm, 0.02), jitterDir(dir, 0.012, rng), outDir, w, len * size, base, tip, 1, 0, { swing, phase, current: 0.2 });
+        // Inside the bell: dark aubergine (the film's cups are near black inside).
+        // (No random draw here: the layout must stay the one the physics was tuned on.)
+        const inside = new THREE.Color(pal.p4.r * 0.45, pal.p4.g * 0.65, pal.p4.b * 0.6);
+        b.add('trumpet', s0.clone().addScaledVector(nrm, 0.02), jitterDir(dir, 0.012, rng), outDir, w, len * size, base, tip, 1, 0, { swing, phase, current: 0.2 }, inside);
       }
     }
   }
 
-  // --- short white stems wherever the body would still show: between the facing rows of cups,
-  // under the fans, at the corners where three cushions meet ---
-  const fs = 0.058 / Math.sqrt(b.p.density);
+  // --- small white ball-tipped stalks wherever the body would still show: down the flanks below
+  // the cups, between the facing rows, at the corners where three cushions meet ---
+  const fs = 0.062 / Math.sqrt(b.p.density);
   const filler = b.scatter(body, (p) => {
     const c = coords(p);
     if (c.a < END * 0.6 || c.a > total - END * 0.6) return 0;
-    // Only where no cup hangs: a cup lowered onto a bristle would show it through its floor.
-    return cellAt(c.a, c.th).e < FOOT + 0.16 ? 0 : fs;
+    // Only where no cup hangs: a cup lowered onto a stalk would show it through its floor.
+    return cellAt(c.a, c.th).e < SKIRT + 0.25 ? 0 : fs;
   }, fs);
-  for (const { p, n, gap } of filler) {
-    const tone = b.vary(lerpColor(pal.p2, white, 0.35), 0.012);
-    const len = rng.range(0.07, 0.12) * size;
-    b.add('bristle', p.clone().addScaledVector(n, -0.01), jitterDir(n, 0.18, rng), anyPerpendicular(n, rng), Math.min(gap, fs * 1.2) * 0.86, len, tone.clone().multiplyScalar(0.8), tone.clone().lerp(white, 0.5), 1, 0, { swing: new THREE.Vector3(), phase: 0, current: 0.5 });
+  for (const { p, n, gap, nearest } of filler) {
+    const tone = b.vary(lerpColor(pal.p2, white, 0.5), 0.012);
+    // Ball as wide as the gap allows (they touch like a heap of pins), stalk 2.6 balls tall.
+    // (Smaller than the distance to the nearest root: the heads must clear each other even leaning.)
+    const w = Math.min(gap * 0.9, nearest * 0.84, fs * 1.2) * rng.range(0.92, 1);
+    b.addUniform('clubShort', p.clone().addScaledVector(n, -0.012), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, tone.clone().multiplyScalar(0.82), lerpColor(pal.p1, white, 0.6), 1, 0);
   }
 
   // --- pearls: glassy beads heaped on the cushions ---
@@ -773,6 +851,19 @@ function buildCrest(b: Builder) {
     if (cell.e > CAP + 0.04) return 0;
     return sp * (0.78 + 0.75 * grain(p));
   }, sp * 0.78);
+  // The same beads, in a single looser layer, carpet the foot of the flanks and the valleys
+  // under the cups: the ball-tipped stalks stand out of them and the body never shows.
+  const low = b.scatter(body, (p) => {
+    const c = coords(p);
+    if (c.a < END * 0.6 || c.a > total - END * 0.6) return 0;
+    // (Not under the cups themselves: those dip as they sway, and beads don't give way.)
+    return cellAt(c.a, c.th).e < SKIRT + 0.13 ? 0 : sp * (1.0 + 0.5 * grain(p));
+  }, sp);
+  for (const { p, n, gap } of low) {
+    const tone = b.vary(lerpColor(lerpColor(pal.p1, white, 0.3), pal.p2, 0.25 * grain(p)), 0.01);
+    const w = gap * rng.range(1.15, 1.3);
+    b.addUniform('pearl', p.clone().addScaledVector(n, -w * 0.25), n, anyPerpendicular(n, rng), w, tone, tone.clone().lerp(white, 0.5), 1);
+  }
   const tan = new THREE.Vector3();
   for (const { p, n, gap } of found) {
     const tone = b.vary(lerpColor(lerpColor(pal.p1, white, 0.4), pal.p2, 0.15 * grain(p)), 0.01);
@@ -788,6 +879,8 @@ function buildCrest(b: Builder) {
   }
 }
 
+const PALE_TEAL = new THREE.Color(0.8, 0.93, 0.9);
+
 /** Columns or a blob bristling with open straws in waving colour bands (orange/teal shot). */
 function buildStraws(b: Builder) {
   const { rng, pal } = b;
@@ -795,87 +888,171 @@ function buildStraws(b: Builder) {
   const columns = createRng(b.p.seed ^ 0x2c1b3c6d)() < 0.7;
   const size = b.p.elementSize;
   if (columns) {
-    // Folded sheets standing side by side, open at the top (film 0:55): hollow, flaring, leaning
-    // columns of uneven section and height. Straws grow straight out of the outer wall, splay over
-    // the thick rounded lip (the fringe) and line a band of the inner wall below the rim.
+    // One large sheet standing on its edge, folded back and forth on itself like a ribbon of
+    // pasta (film 0:55), open at the top: the folds lean, flare and are of uneven depth. Straws
+    // grow straight out of both faces and splay over the thick rounded rim (the fringe). The gait
+    // (motion.ts) runs a wave of compression across the folds, which close up and open out.
     const flip = b.p.seed % 2 === 0 ? -1 : 1;
-    const defs = [
-      { x: -1.75, z: -0.1, ax: 1.0, az: 0.62, top: 0.55, notch: 0 },
-      { x: -0.3, z: 0.55, ax: 0.45, az: 0.5, top: 0.5, notch: 0.75 },
-      { x: 0.35, z: -0.95, ax: 0.5, az: 0.5, top: 1.1, notch: 0.9 },
-      { x: 1.0, z: 0.3, ax: 0.6, az: 0.55, top: 0.55, notch: 0 },
-      { x: 2.25, z: -0.3, ax: 0.52, az: 0.55, top: 0.85, notch: 0 },
-    ];
     const bottom = -2.3;
     const wall = 0.22;
-    const s = 0.078 / Math.sqrt(b.p.density);
+    const s = 0.064 / Math.sqrt(b.p.density);
     const bandPeriod = rng.range(0.58, 0.66);
     const bandPhase = rng() * 6.28;
     b.anchor.set(0, bottom, 0);
     b.coatDepth = s * 3 * size;
     // What shows between the straws is the sheet itself: deep red-orange, never black.
     const deep = new THREE.Color(pal.p1.r * 0.22, pal.p1.g * 0.1, pal.p1.b * 0.04);
-    for (const def of defs) {
-      const centre = new THREE.Vector3(def.x * 0.9 * flip + rng.range(-0.04, 0.04), 0, def.z * 0.85 + rng.range(-0.04, 0.04));
-      const ax = def.ax * rng.range(0.96, 1.04), az = def.az * rng.range(0.96, 1.04);
-      const ph = rng() * 6.28, ph2 = rng() * 6.28;
-      const topY = def.top + rng.range(-0.05, 0.05);
-      // Rim: higher at the back and on the flanks, sagging at the front; some sheets are slit.
-      const notchAt = Math.PI / 2 + rng.range(-0.25, 0.25);
-      const top = (th: number) => {
-        const dth = Math.atan2(Math.sin(th - notchAt), Math.cos(th - notchAt));
-        return topY - 0.16 * Math.sin(th) + 0.13 * Math.sin(2 * th + ph) + 0.07 * Math.sin(5 * th + ph2) - def.notch * Math.exp(-((dth / 0.55) ** 2));
-      };
-      const radius = (th: number, y: number) => {
-        const c = Math.cos(th) / ax, sn = Math.sin(th) / az;
-        const flare = 1 + 0.06 * (y - topY);
-        return (1 / Math.hypot(c, sn)) * (1 + 0.07 * Math.sin(3 * th + ph) + 0.04 * Math.sin(5 * th + ph2)) * Math.max(0.6, flare);
-      };
-      // Sheets fan out: the further from the middle, the more they lean outwards.
-      const lean = centre.x * 0.05;
-      const shift = (y: number): [number, number] => [lean * (y - bottom), 0];
-      const col = buildColumn({ centre, radius, top, bottom, wall, shift, outer: deep, inner: deep });
-      b.pushBody(col.full);
-      const growGeo = mergeGeometries([col.outer, col.inner]);
-      const pts = b.scatter(growGeo, () => s, s);
-      growGeo.dispose();
-      for (const { p, n, gap, nearest } of pts) {
-        const [sx] = shift(p.y);
-        const rx = p.x - centre.x - sx, rz = p.z - centre.z;
-        const th = Math.atan2(rz, rx);
-        const rimY = top(th);
-        const out = n.x * rx + n.z * rz;
-        const inside = out < 0 && n.y < 0.5;
-        if (inside && p.y < rimY - 1.7) continue;
-        // 0 on the wall, 1 on the lip.
-        const rim = THREE.MathUtils.smoothstep(p.y, rimY - 0.12, rimY + 0.04);
-        // Straight out of the wall (open ends towards the viewer); over the lip the surface normal
-        // turns from outwards to upwards to inwards, which splays the fringe in every direction.
-        // They tilt upwards, so a camera looking down sees their open ends as rings.
-        const dir = n.clone().addScaledVector(UP, inside ? 1.0 : 0.3 + 0.45 * rim).normalize();
-        // Narrow teal rings, zigzagging around the column, on orange; the rim stays orange.
-        const zig = Math.abs((((th * 3) / Math.PI + ph) % 2 + 2) % 2 - 1);
-        const v = ((p.y - topY) / bandPeriod) * 6.2832 + bandPhase + 2.2 * zig + 0.5 * b.fbm(p, 0.8, 2);
-        const k = THREE.MathUtils.smoothstep(Math.sin(v), 0.4, 0.6);
-        const below = rimY - p.y;
-        const teal = k > 0.5 && below > 0.3 && !inside;
-        const zone = b.vary(teal ? pal.p2 : pal.p1, 0.05);
-        // Lit ends go creamy yellow, like dried pasta; most of all along the rim and inside it.
-        const cream = 1 - THREE.MathUtils.smoothstep(below, 0.0, inside ? 0.9 : 0.55);
-        const base = lerpColor(zone, pal.p3, 0.6 * cream);
-        const tip = teal ? lerpColor(zone, pal.p3, 0.25) : lerpColor(zone, pal.p3, 0.45 + 0.5 * cream);
-        // The soft box is close above: its light falls off towards the foot (the shadows of the
-        // folds themselves come from the bake's far field).
-        const sky = 1 - 0.5 * THREE.MathUtils.smoothstep(below, 0.2, 2.2);
-        base.multiplyScalar(sky);
-        tip.multiplyScalar(sky);
-        // Inside the fold there is only so much room before the facing wall's straws.
-        const room = inside ? Math.max(s, (Math.hypot(rx, rz) - s * 0.5) * 1.25) : 1;
-        const len = Math.min(room, s * (rng.range(1.5, 2.0) + 0.9 * rim) * size);
-        // Tilted straws stand closer than their roots (by the cosine of the tilt): thin them to fit.
-        const fit = Math.max(0.6, dir.dot(n));
-        b.add('straw', p.clone().addScaledVector(n, -s * 0.25), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), Math.min(nearest * 0.93, gap * 0.9) * fit * rng.range(0.95, 1), len, base, tip, 1.0, rng.range(-0.05, 0.05));
+
+    // Centreline in plan: straight runs across (z) joined by half-turns, each fold with its own
+    // depth and width, the whole on a gentle arc; then smoothed and resampled evenly.
+    const FOLDS = 5;
+    const raw: [number, number][] = [];
+    const widths: number[] = [], depths: number[] = [];
+    for (let i = 0; i < FOLDS; i++) widths.push(rng.range(1.0, 1.22));
+    for (let i = 0; i <= FOLDS; i++) depths.push(rng.range(0.78, 1.15) * (i === 0 || i === FOLDS ? 0.8 : 1));
+    const span = widths.reduce((a, w) => a + w, 0);
+    let x = -span / 2;
+    for (let i = 0; i <= FOLDS; i++) {
+      const dir = i % 2 ? -1 : 1;
+      // The run at x, from one side to the other (the first and last ones stop short: free edges).
+      const from = i === 0 ? 0.15 * dir : -dir * (depths[i] - widths[i - 1] / 2);
+      const to = i === FOLDS ? -0.1 * dir : dir * (depths[i] - widths[i] / 2);
+      for (let k = 0; k <= 8; k++) raw.push([x, from + ((to - from) * k) / 8]);
+      if (i === FOLDS) break;
+      const r = widths[i] / 2;
+      for (let k = 1; k < 12; k++) {
+        const a = (k / 12) * Math.PI;
+        raw.push([x + r - r * Math.cos(a), to + dir * r * Math.sin(a)]);
       }
+      x += widths[i];
+    }
+    const bow = rng.range(0.05, 0.09) * flip, ph0 = rng() * 6.28;
+    for (const q of raw) {
+      q[1] += bow * q[0] * q[0] + 0.07 * Math.sin(q[0] * 1.9 + ph0);
+      q[0] = q[0] * flip + 0.06 * Math.sin(q[1] * 2.3 + ph0);
+    }
+    for (let it = 0; it < 3; it++)
+      for (let k = 1; k < raw.length - 1; k++) {
+        raw[k][0] = 0.5 * raw[k][0] + 0.25 * (raw[k - 1][0] + raw[k + 1][0]);
+        raw[k][1] = 0.5 * raw[k][1] + 0.25 * (raw[k - 1][1] + raw[k + 1][1]);
+      }
+    const acc = [0];
+    for (let k = 1; k < raw.length; k++) acc.push(acc[k - 1] + Math.hypot(raw[k][0] - raw[k - 1][0], raw[k][1] - raw[k - 1][1]));
+    const M = 200;
+    const line: [number, number][] = [];
+    for (let j = 0, k = 0; j <= M; j++) {
+      const want = (j / M) * acc[acc.length - 1];
+      while (k < raw.length - 2 && acc[k + 1] < want) k++;
+      const f = (want - acc[k]) / (acc[k + 1] - acc[k] || 1);
+      line.push([raw[k][0] + (raw[k + 1][0] - raw[k][0]) * f, raw[k][1] + (raw[k + 1][1] - raw[k][1]) * f]);
+    }
+    // Rim: uneven, sagging towards the free edges, with one deep notch.
+    const ph = rng() * 6.28, ph2 = rng() * 6.28;
+    const topY = rng.range(0.62, 0.74);
+    const notchAt = rng.range(0.3, 0.7);
+    const top = (u: number) =>
+      topY + 0.22 * Math.sin(u * 9.5 + ph) + 0.1 * Math.sin(u * 23 + ph2) - 0.35 * Math.exp(-((Math.min(u, 1 - u) / 0.06) ** 2)) - 0.5 * Math.exp(-(((u - notchAt) / 0.035) ** 2));
+    // The folds open out towards the top (the whole plan grows with height) and lean a little.
+    const H0 = topY - bottom;
+    const grow = (y: number) => 0.86 + 0.2 * ((y - bottom) / H0);
+    const lean = rng.range(-0.04, 0.04);
+    const place = (px: number, pz: number, y: number, out: THREE.Vector3) => out.set(px * grow(y), y, pz * grow(y) + lean * (y - bottom));
+    // The sheet itself goes on below the coat (bare: nothing down there is seen but through the
+    // gaps between the folds, where the backdrop used to show under its lower edge).
+    const sheet = buildSheet({ line, top, bottom: bottom - 1.2, wall, place, color: deep, rows: 60 });
+    b.pushBody(sheet);
+
+    // Free room in front of each face, at every point of the centreline: the distance to the
+    // part of the sheet that faces it across the fold.
+    const room: [number, number][] = [];
+    // Curvature of the centreline, positive when the sheet turns towards its front face (side 0).
+    const bendAt: number[] = [];
+    for (let j = 0; j <= M; j++) {
+      const j0 = Math.max(0, j - 5), j1 = Math.min(M, j + 5);
+      const ax = line[j][0] - line[j0][0], az = line[j][1] - line[j0][1], bx = line[j1][0] - line[j][0], bz = line[j1][1] - line[j][1];
+      const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
+      // Turning angle per unit length; the normal is (−tz, tx), so a left turn faces side 0.
+      bendAt.push(j0 === j || j1 === j ? 0 : (2 * Math.asin(THREE.MathUtils.clamp((ax * bz - az * bx) / (la * lb), -1, 1))) / (la + lb));
+    }
+    for (let j = 0; j <= M; j++) {
+      const a = line[Math.max(0, j - 1)], c = line[Math.min(M, j + 1)];
+      const tl = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
+      const nx = -(c[1] - a[1]) / tl, nz = (c[0] - a[0]) / tl;
+      const free: [number, number] = [9, 9];
+      for (let k = 0; k <= M; k++) {
+        if (Math.abs(k - j) < 14) continue;
+        const dx = line[k][0] - line[j][0], dz = line[k][1] - line[j][1];
+        const along = dx * nx + dz * nz;
+        const across = Math.abs(dx * -nz + dz * nx);
+        if (across > 0.3) continue;
+        if (along > 0) free[0] = Math.min(free[0], along);
+        else free[1] = Math.min(free[1], -along);
+      }
+      room.push(free);
+    }
+
+    const pts = b.scatter(sheet, () => s, s);
+    for (const { p, n, gap, nearest } of pts) {
+      // Where on the sheet: nearest point of the centreline, at this height's scale.
+      const k = grow(p.y), qx = p.x / k, qz = (p.z - lean * (p.y - bottom)) / k;
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j <= M; j++) {
+        const d = (line[j][0] - qx) ** 2 + (line[j][1] - qz) ** 2;
+        if (d < bd) (bd = d), (bj = j);
+      }
+      const u = bj / M;
+      const rimY = top(u);
+      const below = rimY - p.y;
+      const a = line[Math.max(0, bj - 1)], c = line[Math.min(M, bj + 1)];
+      const side = (qx - line[bj][0]) * -(c[1] - a[1]) + (qz - line[bj][1]) * (c[0] - a[0]) > 0 ? 0 : 1;
+      const free = room[bj][side] * k - wall;
+      const enclosed = free < 2.5;
+      // Deep down between two facing walls nothing shows: no straws there (they are most of the cost).
+      if (p.y < bottom || (enclosed && below > 1.8 && n.z < 0.35)) continue;
+      // 0 on the wall, 1 on the rim.
+      const rim = THREE.MathUtils.smoothstep(p.y, rimY - 0.12, rimY + 0.04);
+      // Straight out of the wall (open ends towards the viewer); over the rim the surface normal
+      // turns from one face to the other through the vertical, which splays the fringe.
+      // They tilt upwards, so a camera looking down sees their open ends as rings.
+      const dir = n.clone().addScaledVector(UP, enclosed ? 0.55 + 0.3 * rim : 0.3 + 0.45 * rim).normalize();
+      // Narrow teal rings, zigzagging along the sheet, on orange; the rim stays orange.
+      const zig = Math.abs((((u * FOLDS * 3.2 + ph) % 2) + 2) % 2 - 1);
+      const v = ((p.y - topY) / bandPeriod) * 6.2832 + bandPhase + 2.2 * zig + 0.5 * b.fbm(p, 0.8, 2);
+      const kk = THREE.MathUtils.smoothstep(Math.sin(v), 0.4, 0.6);
+      const teal = kk > 0.5 && below > 0.3;
+      const zone = b.vary(teal ? pal.p2 : pal.p1, 0.05);
+      // Lit ends go creamy yellow, like dried pasta; most of all along the rim.
+      const cream = 1 - THREE.MathUtils.smoothstep(below, 0.0, 0.6);
+      // (Kept light orange: with more of the cream the lit straws went pale yellow, almost white,
+      // where the film's stay orange.)
+      const base = lerpColor(zone, pal.p3, 0.3 * cream);
+      // Teal straws pale towards a blue-green white at the tip (mixing in the cream turned them olive).
+      const tip = teal ? lerpColor(zone, PALE_TEAL, 0.3) : lerpColor(zone, pal.p3, 0.27 + 0.3 * cream);
+      // The bore: light that reaches its bottom has crossed the wall, deep red-brown for the
+      // orange straws, dark blue-green for the teal ones.
+      const bore = teal ? zone.clone().multiplyScalar(0.22) : new THREE.Color(zone.r * 0.32, zone.g * 0.13, zone.b * 0.08);
+      // The soft box is close above: its light falls off towards the foot (the shadows of the
+      // folds themselves come from the bake's far field).
+      const sky = 1 - 0.5 * THREE.MathUtils.smoothstep(below, 0.2, 2.2);
+      base.multiplyScalar(sky);
+      tip.multiplyScalar(sky);
+      // Between two walls there is only so much room, and the folds close up as they move:
+      // each side takes a third of the gap at most.
+      // In the hollow of a turn the straws point at each other's tips: there they are shorter
+      // and thinner, by how much the wall closes in over their length.
+      const hollow = Math.max(0, (side === 0 ? bendAt[bj] : -bendAt[bj]) / k) * (1 - rim);
+      const closing = hollow / Math.max(0.2, 1 - hollow * wall * 0.5);
+      // Lengths are mixed: mostly the bulk, some stubs, a few that stand out of the pack.
+      const pick = rng();
+      // (Long ones only on the rim: inside a fold they would cross the facing wall's and be pruned.)
+      const mix = pick < 0.16 ? rng.range(0.55, 0.75) : pick > 0.9 && rim > 0.5 ? rng.range(1.2, 1.4) : 1;
+      const len = Math.min(Math.max(s * 0.9, free * 0.33), 0.3 / Math.max(closing, 1e-3), s * (rng.range(1.5, 2.0) + 0.9 * rim) * mix * size) * Math.min(1, mix);
+      // Tilted straws stand closer than their roots (by the cosine of the tilt): thin them to fit.
+      const fit = Math.max(0.6, dir.dot(n)) * Math.max(0.62, 1 - len * closing);
+      // Deep between two facing walls the straws are hardly seen: they stand still (no physics).
+      b.still = enclosed && below > 0.4;
+      b.add('straw', p.clone().addScaledVector(n, -s * 0.25), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), Math.min(nearest * 0.93, gap * 0.9) * fit * rng.range(0.95, 1), len, base, tip, 1.0, rng.range(-0.05, 0.05), undefined, bore);
+      b.still = false;
     }
     return;
   }
@@ -901,19 +1078,135 @@ function buildStraws(b: Builder) {
   }
 }
 
+/**
+ * Lobes for buildLobes: a core ball with buds growing out of it, each a short chain of shrinking
+ * balls that wanders off its first direction — knobs, arms and shoulders instead of a sphere.
+ * `reach` stretches the chains (the creature's "relief" slider feeds it).
+ */
+function growLobes(b: Builder, core: number, buds: number, o: { size?: [number, number]; chain?: [number, number]; reach?: number; flat?: number } = {}): Lobe[] {
+  const { rng } = b;
+  const reach = (o.reach ?? 1) * (0.55 + 0.26 * b.p.lumpiness);
+  const lobes: Lobe[] = [{ c: new THREE.Vector3(), r: core }];
+  const dirs: THREE.Vector3[] = [];
+  for (let i = 0; i < buds; i++) {
+    let d = new THREE.Vector3();
+    for (let tries = 0; tries < 30; tries++) {
+      d = new THREE.Vector3(rng.range(-1, 1), rng.range(-1, 1) * (1 - (o.flat ?? 0)), rng.range(-1, 1)).normalize();
+      if (dirs.every((e) => e.dot(d) < 0.55)) break;
+    }
+    dirs.push(d.clone());
+    let r = core * rng.range(...(o.size ?? [0.45, 0.7]));
+    const c = d.clone().multiplyScalar(core * 0.8);
+    const n = rng.int(...(o.chain ?? [1, 3]));
+    for (let k = 0; k < n; k++) {
+      lobes.push({ c: c.clone(), r });
+      d = jitterDir(d, 0.45, rng);
+      c.addScaledVector(d, r * 0.95 * reach);
+      r *= rng.range(0.7, 0.85);
+    }
+  }
+  return lobes;
+}
+
+/**
+ * Cobalt body of budding lobes, every bud a rosette of fat milky fingers with round tips — white,
+ * some washed with lavender or pale green — and here and there a patch of open yellow-green
+ * tubes; the blue shows where the fingers part (the anemone at 0:28 in the film).
+ */
+const _open = new THREE.Vector3();
+/**
+ * 1 on the open, convex parts of a lobed body, down to 0.4 in the valleys between lobes, where
+ * elements `h` long from both sides would converge: there they must stand shorter and thinner.
+ */
+function openness(lobes: Lobe[], p: THREE.Vector3, n: THREE.Vector3, h: number): number {
+  const q = _open.copy(p).addScaledVector(n, h);
+  return 1 - THREE.MathUtils.clamp((lobeField(lobes, q.x, q.y, q.z) - 0.24) * 1.8, 0, 0.6);
+}
+
+function buildAnemone(b: Builder) {
+  const { rng, pal } = b;
+  const lobes = growLobes(b, rng.range(0.6, 0.68), rng.int(6, 8), { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 });
+  const blue = pal.p3;
+  b.pushBody(buildLobes(lobes, b.lumps(1.3, 0.05), (_p, out) => out.copy(blue).multiplyScalar(0.55)));
+  const body = mergeGeometries(b.body);
+  const s = 0.108 / Math.sqrt(b.p.density);
+  // (Fat fingers: their length follows the slider at half strength, or they turn into bristles.)
+  const size = 0.7 + 0.2 * b.p.elementSize;
+  const patch = (p: THREE.Vector3) => b.fbm(p, 0.8, 6);
+  // Girth comes in zones (thin fingers here, fat ones there), length varies from one finger to
+  // the next, and hollow tubes are mixed in everywhere, thicker in their own patches.
+  const girth = (p: THREE.Vector3) => 1 + 0.32 * b.fbm(p, 0.6, 17);
+  // In the valleys between buds the fingers of both sides converge: there they stand closer, thinner
+  // and shorter, so the coat stays dense without crossing.
+  const openAt = (p: THREE.Vector3, n: THREE.Vector3) => openness(lobes, p, n, s * 3.5 * size);
+  const pts = b.scatter(body, (p, n) => s * girth(p) * (0.55 + 0.45 * openAt(p, n)), s * 0.37);
+  b.coatDepth = s * 4 * size;
+  const white = new THREE.Color(1, 1, 1);
+  const lavender = new THREE.Color('#cdc4ea');
+  const yellow = new THREE.Color('#d9d27a');
+  // The film's fingers are milky white with a rosy glow from within: the flesh colour below is
+  // what light is filtered by as it crosses a finger, not a paint.
+  const flesh = new THREE.Color('#f2b0c2');
+  // (Their inner colour — what the light takes on inside: rose for most, lilac or leaf green in the tinted zones.)
+  const lilac = new THREE.Color('#b9aee8');
+  const leaf = new THREE.Color('#c4d890');
+  const green = lerpColor(pal.p2, white, 0.25);
+  for (const { p, n, nearest } of pts) {
+    const g = patch(p);
+    const open = openAt(p, n);
+    const local = s * girth(p);
+    const w = Math.min(local * (0.55 + 0.45 * open) * 1.15, nearest) * 0.98;
+    // On a convex bud the fingers splay: at their tips they stand further apart than at their
+    // roots, by 1 + length / radius of curvature — which for the body's field is f^-1/4 at the
+    // tip. They swell towards the tip by that much (the primitive is about half as wide at the
+    // root), so the pack closes over the body without the heads pressing on each other.
+    // Three lengths mixed: stubs, the bulk, and a few long ones that stand out of the pack.
+    const pick = rng();
+    const rel = (pick < 0.18 ? rng.range(1.7, 2.3) : pick < 0.88 ? rng.range(2.8, 3.8) : rng.range(4.2, 5)) * (0.9 + 0.2 * b.n3(p, 1.1, 9));
+    const reach = local * rel * (0.6 + 0.4 * open) * size * 1.55;
+    const tipAt = _open.copy(p).addScaledVector(n, reach);
+    const splay = THREE.MathUtils.clamp(Math.pow(Math.max(lobeField(lobes, tipAt.x, tipAt.y, tipAt.z), 0.02), -0.25), 1, 1.85);
+    const fat = w * Math.min(splay, 1.32) * 0.9;
+    const root = p.clone().addScaledVector(n, -s * 0.15);
+    const dir = jitterDir(n, 0.1 * open, rng);
+    // Tints come in soft zones: green around the tube patches, lavender elsewhere, most stay white.
+    const tintG = THREE.MathUtils.smoothstep(g, 0.15, 0.45) * rng.range(0.3, 0.9);
+    const tintL = THREE.MathUtils.smoothstep(b.fbm(p, 0.9, 31), 0.1, 0.5) * rng.range(0.2, 0.7);
+    const tone = b.vary(lerpColor(lerpColor(pal.p1, lavender, tintL * 0.38), green, tintG * 0.38), 0.015);
+    if (rng.chance(g > 0.42 ? 0.7 : 0.1)) {
+      // Open tubes: yellow-green in their patches, pale like their neighbours elsewhere; dark inside.
+      const base = b.vary(g > 0.3 ? lerpColor(pal.p2, yellow, rng.range(0.2, 0.7)) : lerpColor(tone, green, 0.5), 0.03);
+      b.add('straw', root, dir, anyPerpendicular(n, rng), w * 1.0, w * Math.min(rel, 3.2) * 0.75 * (0.6 + 0.4 * open) * size, base.clone().multiplyScalar(0.75), lerpColor(base, white, 0.25), 0.8, 0, undefined, base.clone().multiplyScalar(0.3));
+      continue;
+    }
+    // The proportion nearest to the wanted length, scaled the rest of the way.
+    const want = Math.max(1.6, reach / fat);
+    const kind = want < 2.8 ? 'fingerS' : want < 3.95 ? 'finger' : 'fingerL';
+    const girth2 = fat * rng.range(0.92, 1);
+    // One milky tone from root to tip: the colour comes from the light crossing the finger (`inner`).
+    const milk = lerpColor(tone, white, 0.15).multiplyScalar(0.84);
+    b.add(kind, root, dir, anyPerpendicular(n, rng), girth2, (girth2 * want) / FINGER[kind], milk, milk, 1, rng.range(-0.09, 0.09) * open, undefined, lerpColor(lerpColor(flesh, lilac, tintL * 1.3), leaf, tintG * 1.2));
+  }
+}
+
 /** Spiralling tube paved with pastel beads, its outer edge lined with ball-tipped tentacles. */
 function buildHelix(b: Builder) {
   const { rng, pal } = b;
   const turns = rng.range(1.1, 1.7);
   const R = rng.range(1.0, 1.35);
   const pitch = rng.range(1.9, 2.6);
+  const wob = rng.range(0.06, 0.14), wobPhase = rng() * 6.28, lean = rng.range(-0.6, 0.6);
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 140; i++) {
     const t = i / 140;
     const a = t * turns * Math.PI * 2;
-    pts.push(new THREE.Vector3(Math.cos(a) * R, (t - 0.5) * turns * pitch, Math.sin(a) * R));
+    // A conch rather than a spring: the coil tightens towards the top and its axis wanders.
+    const Rt = R * (1.2 - 0.55 * t) * (1 + wob * Math.sin(t * 9 + wobPhase));
+    pts.push(new THREE.Vector3(Math.cos(a) * Rt + lean * (t - 0.5), (t - 0.5) * turns * pitch, Math.sin(a) * Rt));
   }
-  tubeAlong(b, pts, (t) => 0.5 * (0.85 + 0.2 * Math.sin(t * 17)), lerpColor(pal.p2, pal.p4, 0.3), 0.08);
+  // The tube swells in the middle, pinches now and then, and tapers to both ends.
+  const girth = (t: number) => 0.5 * (0.8 + 0.28 * Math.sin(t * 17) + 0.12 * Math.sin(t * 41 + wobPhase)) * (0.45 + 0.75 * Math.sin(Math.PI * Math.pow(t, 0.8)) ** 0.6);
+  tubeAlong(b, pts, girth, lerpColor(pal.p2, pal.p4, 0.3), 0.08);
   const body = mergeGeometries(b.body);
   const s = 0.06 / Math.sqrt(b.p.density);
   const size = b.p.elementSize;
@@ -931,7 +1224,8 @@ function buildHelix(b: Builder) {
     if (e > 0.78) {
       const tip = b.vary(lerpColor(pal.p1, pal.p3, 0.35), 0.03);
       const dir = jitterDir(n.clone().addScaledVector(UP, rng.range(-0.3, 0.3)).normalize(), 0.15, rng);
-      b.addUniform('clubLong', p, dir, UP, s * rng.range(1.1, 1.35) * size, b.vary(lerpColor(pal.p4, pal.p1, 0.5), 0.03), tip, 1, rng.range(-0.25, 0.25));
+      // Tentacles of mixed sizes, a third of them short.
+      b.addUniform(rng.chance(0.3) ? 'clubShort' : 'clubLong', p, dir, UP, s * rng.range(0.95, 1.5) * size, b.vary(lerpColor(pal.p4, pal.p1, 0.5), 0.03), tip, 1, rng.range(-0.25, 0.25));
     } else if (e < -0.8 && rng.chance(0.7)) {
       b.addUniform('clubShort', p, jitterDir(n, 0.2, rng), UP, s * rng.range(1.0, 1.25) * size, b.vary(zc, 0.03), b.vary(lerpColor(zc, pal.p1, 0.4), 0.03), 1);
     } else {
@@ -944,41 +1238,37 @@ function buildHelix(b: Builder) {
 /** Furry spheres of white bristles with glossy blue coins stuck in, and green straw patches. */
 function buildPompom(b: Builder) {
   const { rng, pal } = b;
-  const n = rng.int(1, 3);
-  const centres: { c: THREE.Vector3; r: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const r = i === 0 ? rng.range(1.0, 1.25) : rng.range(0.55, 0.85);
-    const c = i === 0 ? new THREE.Vector3() : new THREE.Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-0.6, 0.6)).normalize().multiplyScalar(centres[0].r + r * 0.9);
-    centres.push({ c, r });
-    const g = buildBlob(r, b.lumps(1.2, 0.08), (_p, out) => out.copy(pal.p1).multiplyScalar(0.6));
-    g.translate(c.x, c.y, c.z);
-    b.pushBody(g);
-  }
+  // A core with buds and short arms rather than a ball (the film's furry lobes).
+  const lobes = growLobes(b, rng.range(0.85, 1.05), rng.int(3, 5), { size: [0.5, 0.8], chain: [1, 3], reach: 1.2 });
+  b.pushBody(buildLobes(lobes, b.lumps(1.2, 0.08), (_p, out) => out.copy(pal.p1).multiplyScalar(0.6)));
   const body = mergeGeometries(b.body);
-  const s = 0.05 / Math.sqrt(b.p.density);
+  const s = 0.058 / Math.sqrt(b.p.density);
   const size = b.p.elementSize;
   const patch = (p: THREE.Vector3) => b.fbm(p, 0.95, 6);
   const pts = b.scatter(body, (p) => (patch(p) > 0.3 ? s * 1.3 : s), s);
   b.coatDepth = s * 8 * size;
   const white = pal.p1;
   for (const { p, n: nn } of pts) {
+    const open = openness(lobes, p, nn, s * 8 * size);
     if (patch(p) > 0.3) {
       const base = b.vary(pal.p2, 0.04);
-      b.add('straw', p, jitterDir(nn, 0.2, rng), anyPerpendicular(nn, rng), s * 1.2, s * rng.range(2, 3.2) * size, base.clone().multiplyScalar(0.8), lerpColor(base, white, 0.3), 0.8);
+      b.add('straw', p, jitterDir(nn, 0.08, rng), anyPerpendicular(nn, rng), s * 1.08, s * rng.range(1.6, 3.2) * open * (0.5 + 0.5 * size), base.clone().multiplyScalar(0.8), lerpColor(base, white, 0.3), 0.8);
     } else {
-      const len = s * rng.range(6.5, 10) * (0.8 + 0.25 * b.n3(p, 1.4, 3)) * size;
+      // Fur of mixed lengths: an undercoat of short bristles, the bulk, and long guard hairs.
+      const pick = rng();
+      const len = s * (pick < 0.2 ? rng.range(3.5, 5.5) : pick < 0.9 ? rng.range(5.5, 8.5) : rng.range(9, 10.5)) * (0.8 + 0.25 * b.n3(p, 1.4, 3)) * open * (0.4 + 0.6 * size);
       const base = b.vary(white, 0.02);
-      b.add('bristle', p, jitterDir(nn, 0.1, rng), anyPerpendicular(nn, rng), s * rng.range(0.55, 0.7), len, base.clone().multiplyScalar(0.92), base, 0.9, rng.range(-0.08, 0.08));
+      b.add('bristle', p, jitterDir(nn, 0.07 * open, rng), anyPerpendicular(nn, rng), s * rng.range(0.55, 0.7) * (0.6 + 0.4 * open), len, base.clone().multiplyScalar(0.92), base, 0.9, rng.range(-0.05, 0.05));
     }
   }
-  // Coins stuck edge-on into the fur, as in the blue-disc shot.
-  const coins = b.scatter(body, () => s * 7, s * 7, 120);
-  for (const { p, n: nn } of coins) {
+  // Blue discs standing on stalks in the fur (the film's blue-disc shot): rooted on the body, they
+  // sway with the coat and part it instead of floating in it.
+  const discs = b.scatter(body, () => s * 7, s * 7, 120);
+  for (const { p, n: nn } of discs) {
     if (!rng.chance(0.75)) continue;
-    const size2 = s * rng.range(4.5, 7.5);
-    const face = anyPerpendicular(nn, rng);
-    const pos = p.clone().addScaledVector(nn, s * rng.range(3, 6) * size);
-    b.addUniform('coin', pos, jitterDir(face, 0.5, rng), nn, size2, b.vary(pal.p3, 0.04), b.vary(lerpColor(pal.p3, pal.p4, 0.4), 0.04), 0.5);
+    const open = openness(lobes, p, nn, s * 8 * size);
+    const d = s * rng.range(3.2, 5.2) * (0.5 + 0.5 * open);
+    b.addUniform('paddle', p, jitterDir(nn, 0.25 * open, rng), anyPerpendicular(nn, rng), d * (0.7 + 0.3 * size), b.vary(lerpColor(pal.p3, pal.p4, 0.4), 0.04), b.vary(pal.p3, 0.04), 0.5, rng.range(-0.1, 0.1));
   }
 }
 
@@ -1048,8 +1338,11 @@ function buildDendrite(b: Builder) {
   b.coatDepth = 0.15;
 }
 
+// Retired (too many open problems: see docs/PIXEL-PERFECT.md); the builder is kept for reference.
+void buildCrest;
+
 const BUILDERS: Record<Archetype, (b: Builder) => void> = {
-  crest: buildCrest,
+  anemone: buildAnemone,
   straws: buildStraws,
   helix: buildHelix,
   pompom: buildPompom,
@@ -1068,8 +1361,16 @@ export function resolveArchetype(p: CreatureParams): { archetype: Archetype; pal
 export function generateCreature(p: CreatureParams): Creature {
   const { archetype, paletteName } = resolveArchetype(p);
   const pal = getPalette(paletteName);
+  const timings: Record<string, number> = {};
+  let mark = performance.now();
+  const lap = (name: string) => {
+    const now = performance.now();
+    timings[name] = Math.round(now - mark);
+    mark = now;
+  };
   const b = new Builder(p, pal, createRng(p.seed));
   BUILDERS[archetype](b);
+  lap('build');
 
   const group = new THREE.Group();
   const disposables: THREE.BufferGeometry[] = [];
@@ -1089,8 +1390,11 @@ export function generateCreature(p: CreatureParams): Creature {
 
   const counts: Creature['counts'] = {};
   for (const [kind, batch] of b.batches) counts[kind] = { placed: batch.matrices.length, kept: 0 };
+  lap('body');
   pruneFlexible(b.batches);
+  lap('prune');
   const statics = fitRigid(b.batches);
+  lap('fit');
   for (const [kind, batch] of b.batches) counts[kind].kept = batch.matrices.length;
   // Precomputed lighting: sky visibility and one bounce of colour for every element (bake.ts).
   const bakeItems: BakeItem[] = [];
@@ -1115,6 +1419,7 @@ export function generateCreature(p: CreatureParams): Creature {
     });
   }
   const baked = bakeLighting(bakeItems);
+  lap('bake');
 
   const physicsElements: PhysicsElement[] = [];
   const offsetAttrs: THREE.InstancedBufferAttribute[] = [];
@@ -1125,11 +1430,12 @@ export function generateCreature(p: CreatureParams): Creature {
     geo.setAttribute('iOffset', offsets);
     const batchIndex = offsetAttrs.length;
     offsetAttrs.push(offsets);
-    for (const e of batch.elements) physicsElements.push({ ...e, batch: batchIndex });
+    for (const e of batch.elements) if (!e.still) physicsElements.push({ ...e, batch: batchIndex });
     const baseBend = new Float32Array(batch.matrices.length * 4);
     for (let i = 0; i < batch.matrices.length; i++) baseBend.set([batch.base[i * 3], batch.base[i * 3 + 1], batch.base[i * 3 + 2], batch.bend[i]], i * 4);
     geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(baseBend, 4));
     geo.setAttribute('iTip', new THREE.InstancedBufferAttribute(new Float32Array(batch.tip), 3));
+    geo.setAttribute('iDeep', new THREE.InstancedBufferAttribute(new Float32Array(batch.deep), 3));
     const b0 = bakeStart.get(kind)!, bn = batch.matrices.length;
     // Sky visibility (root, tip) and translucency share one attribute: WebGL allows 16 in all.
     const vis = new Float32Array(bn * 3), bounce = new Float32Array(bn * 3);
@@ -1149,6 +1455,9 @@ export function generateCreature(p: CreatureParams): Creature {
     mesh.computeBoundingSphere();
     mesh.frustumCulled = false;
     addMesh(mesh, set);
+    // Glass beads let the light through: four hard little shadows per bead (one per key sample)
+    // only dappled the stems below. Their mutual occlusion is closed-form in the shader (heap).
+    if (kind === 'pearl') mesh.castShadow = false;
   }
 
   const box = new THREE.Box3().setFromObject(group);
@@ -1164,8 +1473,17 @@ export function generateCreature(p: CreatureParams): Creature {
     reach = Math.max(reach, corner.distanceTo(b.anchor));
   }
 
+  lap('meshes');
+  // The coat is settled in the wave field it will live in (anchor, reach and size are this
+  // creature's, not the previous one's), with the gait still: motion.ts brings it in gently.
+  waves.uAnchor.value.copy(b.anchor);
+  waves.uReach.value = reach * 0.8;
+  waves.uSize.value = maxDim;
+  waves.uGaitAmp.value.set(0, 0, 0);
   const physics = new CoatPhysics(physicsElements, offsetAttrs, statics);
+  lap('physics');
   physics.relax(1.5);
+  lap('relax');
 
   return {
     group,
@@ -1179,6 +1497,7 @@ export function generateCreature(p: CreatureParams): Creature {
     anchor: b.anchor.clone(),
     reach: reach * 0.8,
     size: maxDim,
+    timings,
     dispose: () => disposables.forEach((g) => g.dispose()),
   };
 }

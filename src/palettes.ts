@@ -18,9 +18,9 @@ export interface Palette {
 type Hex = { p1: string; p2: string; p3: string; p4: string; bg: string; bgEdge: string };
 
 const DEFS: Record<string, Hex> = {
-  lavande: { p1: '#ebe9e6', p2: '#dbe8df', p3: '#b3a9cf', p4: '#4a3352', bg: '#dcdee0', bgEdge: '#b3b7bc' },
+  lavande: { p1: '#ebe9e6', p2: '#dde8d8', p3: '#b0add3', p4: '#4a3352', bg: '#dcdee0', bgEdge: '#b3b7bc' },
   corail: { p1: '#ff9e66', p2: '#f2674f', p3: '#ffd6a6', p4: '#2c3242', bg: '#16181c', bgEdge: '#040507' },
-  orange: { p1: '#f39a2e', p2: '#5f9482', p3: '#ffdf9a', p4: '#2a2622', bg: '#c9cfd2', bgEdge: '#9ea6a8' },
+  orange: { p1: '#f18d36', p2: '#5f9482', p3: '#ffd49c', p4: '#2a2622', bg: '#c9cfd2', bgEdge: '#9ea6a8' },
   pastel: { p1: '#efeaf2', p2: '#78c9a2', p3: '#a487dd', p4: '#e3d76e', bg: '#141618', bgEdge: '#030405' },
   cobalt: { p1: '#f3efe9', p2: '#b4d487', p3: '#1d3fd8', p4: '#0c1a5e', bg: '#e3e5e7', bgEdge: '#bec2c7' },
   peche: { p1: '#f5ece2', p2: '#f2b199', p3: '#7458c6', p4: '#c4523f', bg: '#dfe0e2', bgEdge: '#b8bcc0' },

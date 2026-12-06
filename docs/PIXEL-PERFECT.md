@@ -41,7 +41,248 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-05, fourth session)
+## Where things stand (2026-12-06, seventh session)
+
+The owner's GUI state is now the default (helix, orange, density 1.45, element length 1.5, relief
+1.75, their render / SSS / motion values); shots pin the creature parameters they were fitted with.
+`crest` is retired (builder kept, `void buildCrest`; frame still in `public/ref`); its place is
+taken by `anemone` (film at 0:28, `#ref=anemone`, frame `public/ref/anemone.png`).
+
+| shot | mean abs diff RGB | penetration (median / p95 / max over 240 steps) | physics |
+|---|---|---|---|
+| straws (density 1) | 52.3 / 48.9 / 45.5 | 0.0007 / 0.0027 / 0.0041 | ≈12.7 ms, 5622 simulated of 7575 drawn |
+| anemone | 54.1 / 54.7 / 56.0 | 0.0004 / 0.0008 / 0.030 (3 steps of 300 above 0.004: heads of long fingers meeting) | ≈7 ms, 1181 elements |
+
+Other archetypes at the owner's defaults: helix 0.0005 / 0.0008 / 0.003, ≈8 ms; pompom
+0.0018 / 0.0064 / 0.0071, ≈23 ms (over target on both counts).
+
+What changed:
+
+- **Bodies**: `buildLobes` (geometry.ts) makes a body of blended balls (metaballs, outermost
+  crossing along each ray from the origin); `growLobes` grows buds and short arms from a core.
+  Used by anemone and pompom. `openness()` is 1 on convex parts and falls to 0.4 in the valleys
+  between lobes, where elements must be shorter / thinner / closer. Helix is a conch (coil
+  tightening upwards, wandering axis, tube tapering and pinching).
+- **Variety in the coats**: three lengths mixed (stubs, bulk, a few long), girth in zones, hollow
+  tubes mixed with solid fingers (anemone); mixed bristle lengths (pompom); short and long clubs
+  mixed (helix); stubs and long rim straws (straws).
+- **Anemone material**: `finger` primitives in three proportions (round tip at any length), one
+  milky tone from root to tip. Colour is never painted: the first attempt (rose base → white tip,
+  shadows tinted through the baked per-vertex visibility) looked like paint and showed straight
+  white/pink boundaries — the owner rejected it. So was the second (an analytic chord through a
+  cylinder plus a Fresnel rim: "pas naturel"). Third, current: `inner` gives the material a
+  **scatter colour apart from its surface colour** (the instance's deep colour), as film
+  renderers do. `sssBody` replaces the albedo in every transport term that already existed —
+  terminator profile, transmission, and the far-travelled-light filter. Three things had to go
+  for these thick elements, each of which drew a **pale band with a sharp edge** that came and
+  went as the fingers swayed: (1) the translucent-shadow-map glow (`glowThrough`: thickness
+  bracketed in a few steps of the shadow map — the owner singled it out on the term-by-term
+  sheet), now off when `inner` is set; (2) a filter keyed to the light arriving, which turned
+  every cast-shadow edge into a white/tinted boundary — the filter now follows the height along
+  the element (`vCav.z`) and its baked occlusion, both continuous; (3) tinted light under cast
+  shadows — what leaks under a shadow now keeps the surface colour and is much stronger (0.8),
+  so a neighbour's shadow fades out instead of drawing a line.
+  The owner then found the fingers too white and missed the film's rim: the albedo is lower
+  (0.84), the filter has a floor in full light and is stronger face-on than along the silhouette,
+  and a pale rim is added at grazing angles. Both are sliders ("teinte interne", "liseré":
+  `sss.uInnerTint` 0.65, `sss.uInnerRim` 1.2) — a matter of taste, to be set by the owner.
+- **Anemone packing**: fingers swell towards the tip by the splay of the bud they stand on
+  (f^-1/4 of the body's field at the tip = 1 + length / radius of curvature), so the heads close
+  over the body without pressing on each other.
+- **Pompom discs** are `paddle` elements (disc on a stalk rooted on the body, simulated) instead
+  of static spheres floating in the fur.
+- **Physics cost**: contact passes stop as soon as one finds less than `physicsSettings.converged`
+  (8e-4) to push apart; `still` elements are drawn and pruned but not simulated (straws deep
+  inside closed folds, `enclosed && below > 0.4`); the extra passes for mid-sized coats now apply
+  under 3000 elements (`midIterations` 8). Straws are denser than before (spacing 0.064, was 0.078)
+  for about the same cost.
+
+Open gaps:
+
+- **Anemone is far from the film** (the owner: "on est très loin du film", mainly translucency).
+  The owner said the scatter-colour version is on the right track; the band fix has not been
+  judged in motion by them yet (three instants checked here, no band). Still off: fingers
+  straight and alike (the film's are sinuous, of very unequal girth), shadows greyer than the film's,
+  blue showing in the valleys, framing and grade not fitted (`tools/fitgrade.py`). The
+  screen-space diffusion (post.ts) still spreads all channels alike on white.
+- **Still straws** are not seen by `maxPenetration`; a simulated straw can lean into one. Not
+  checked visually in the folds.
+- **Pompom**: penetration p95 0.006 and ≈23 ms at the owner's density; the body shows through
+  in the valleys.
+- At the owner's density (1.45) straws was 27 ms before this session; not re-measured after it.
+- `tools/cmp.sh crest` no longer has a shot to capture.
+
+## Earlier: sixth session
+
+### Sixth session: owner's five remarks (artefact, generation time, crest, locomotion, straws)
+
+| | crest | straws |
+|---|---|---|
+| mean abs diff RGB | `[53.4, 55.7, 53.3]` (was `[47.8, 50.2, 47.1]`) | `[54.1, 48.8, 44.7]` (was `[61.5, 55.3, 45.7]`) |
+| tones 10/30/50/70/90/98 | `[93, 170, 183, 201, 227, 238]` | `[15, 55, 101, 155, 185, 214]` |
+| penetration p95 / max | 0.0007 / 0.0018 | ≈0.001, isolated peaks to 0.007 |
+| elements | 306 trumpets, 753 ball stalks, 6906 pearls | 5649 straws |
+| generation | ≈2.0 s (was ≈5.3 s; 10.4 s → ≈2.5 s with density/length/relief at their maximum) | ≈2.1 s |
+
+Crest moved *away* from the film frame on purpose: the owner asked for shorter collared stems
+and room for small white ball-tipped stalks, which the frame does not show.
+
+- **White patches with a black rim** (owner's screenshot, dendrite close-up): a negative colour.
+  `1 − uCrease·crease` goes below zero when the "traits de contact" slider is above 1 (it went
+  to 1.5); the subsurface blur spreads the negative value and the Neutral tone mapping turns a
+  negative orange into a bluish white, black where it crosses zero. Reproduced only by forcing
+  `crease = 1.5` (a debug view of negative pixels showed nothing at any other slider extreme);
+  the owner's exact settings were not recovered, so this is the likely cause, not a proven one.
+  Fixed by clamping both shade terms, the composite and the material output to ≥ 0; slider now 0..1.
+- **Generation time**: `creature.timings` gives the milliseconds per stage. Scatter uses a dense
+  head/next grid instead of a string-keyed map and turns candidates down before calling the
+  spacing function; crest's `coords` searches locally; `fitRigid` visits the capsule's own box;
+  the bake has a second grid for small elements and keeps its 40 nearest by insertion; `relax`
+  stops when nothing moves or overlaps. Same counts as before for the same seed.
+- **Start-up overlaps**: the coat used to be relaxed in the previous creature's wave field
+  (`uAnchor/uReach/uSize` were set afterwards) and the gait came on at once: 0.03 of
+  penetration for the first 1.5 s. The uniforms are now set before `relax`, and the gait,
+  current and drag ease in over 2.5 s.
+- **Locomotion** (`src/motion.ts`): the gait has its own clock (`motion.cadence`, strides per
+  second, `waves.uGaitPhase`) — it used to run on the ambient waves' speed. Larger amplitudes,
+  burst-and-coast effort (the creature runs ahead in the frame and the operator catches up),
+  faster wander, heave; more and larger motes, tinted against the backdrop, plus far flakes.
+  Shots keep the amplitude their cameras were fitted with (`motion.gait = 0.67`).
+- **Crest**: stems stop at `SKIRT = 1.08` (was the foot, 1.3), cups 0.22 wide; the bristles are
+  replaced by `clubShort` ball stalks from `SKIRT + 0.25`, a single layer of pearls carpets the
+  valleys from `SKIRT + 0.13`, the body is nearly as pale as the pearls. `SWAY_ROOM` keeps
+  rigid beads clear of the stems' swing.
+- **Straws**: one sheet folded in a meander (`buildSheet` in `src/geometry.ts`, five folds),
+  straws on both faces and over the rim, shorter and thinner in the hollow of the turns. The
+  upright gait is a wave of compression across the folds. Camera raised by 0.43. Straws stay
+  light orange (less cream in base/tip, `uSssPale` 0.3 → 0.16) after the owner found them
+  turning pale yellow.
+
+Gaps / to do next:
+- Physics cost rose with the ball stalks (crest ≈ 9–14 ms per step measured in a hidden tab,
+  5.3 before; straws ≈ 15 ms): measure in the foreground and trim if frames drop.
+- Straws: isolated penetration peaks (0.004–0.007) during bursts; the rim's ridge shows bare
+  between the splayed straws; camera not refitted on the film frame for the new shape.
+- Crest: pops per second not re-measured since the ball stalks; the ball stalks read as a
+  regular grid of dots from afar (vary sizes).
+- The owner has not yet judged the milky look restored last session, nor this session's motion.
+
+## Earlier: fifth session (2026-12-05)
+
+### Fifth session: render pass by the technical artist, soft contacts, locomotion
+
+Numbers at the end of the session (both shots, gait on, `travel` 0 as always in shot mode):
+
+| | crest | straws |
+| --- | --- | --- |
+| tones 10/30/50/70/90/98 (film) | `[74,128,183,200,224,238]` (`[42,113,148,194,222,241]`) | `[19,50,92,153,186,218]` (`[11,52,133,184,202,214]`) |
+| mean abs diff RGB | `[66.9, 68.2, 62.6]` (was `[75, 78, 67]`) | `[62.2, 56.0, 47.4]` (unchanged) |
+| purple / orange hue, sat, value (film) | 254.6°, 0.34, 0.50 (254.2°, 0.34, 0.41) | 28.4°, 0.74, 0.53 (29.7°, 0.65, 0.66) |
+| penetration over 5–6 s after 2 s: p95 / max | 0.0007 / 0.0047 (old code, same run: 0.0003 / 0.0072) | 0.0025 / 0.0045 (old: 0.0016 / 0.0027) |
+| pops per second, p99.9, max, rms (`tools/jerk.js`) | 594, 0.042, 0.23, 0.0034 (old: 1 383, 0.125, 0.74, 0.0100) | 1 091, 0.023, 0.18, 0.0025 (old: 3 989, 0.042, 0.73, 0.0046) |
+| physics per step, background tab | 9.7 ms (old 7.0) | 16.0 ms (old 11.4) |
+
+Straws penetration is above the 0.003 target at its peaks since the gait: lower the upright gait
+(`amp` in `motion.ts`, or `motion.gait`) or give the straws 6 passes (p95 0.0015, + 30 % time).
+Frame rate was not measured (pane hidden all session).
+
+**Rendering** (all in `src/flesh.ts` fragment side, `src/post.ts`, `src/primitives.ts`):
+
+- **Subsurface blur that knows the elements** (`SubsurfacePass`): the G-buffer alpha carries an
+  element id (1..31, hash of the instance root; `GBUFFER_IDS`) plus the baked visibility; the
+  blur hardly crosses from one element to the next (`uCross` 0.12) and is bounded on screen
+  (`uMaxSpread`). This, not the depth of field, was what smeared pearls and cups in close-up
+  (0.03 world units is 29–50 px there).
+- **Contact shadows and crease lines in screen space** (composite of `BitmaskGIPass`, full
+  resolution): 8 depth steps towards the key plus an unsharp mask of depth. `render.contact`
+  0.6, `contactLength` 0.12, `crease` 0.6, `creaseRadius` 0.012, `giOcc` 0.7.
+- **Closed-form cavity occlusion** (`cavityLight`): `aShade` is now a vec3 (shade, cavity depth,
+  lip); the sky seen from the bottom of a tube is `1 − h/√(h²+4)`. Dark bores for the straws,
+  plum throat and thick rounded lip for the cups, heap occlusion and a shell profile for the
+  pearls, which no longer cast shadows (their four hard shadows spotted the stems). Material
+  options `cavity`, `deepInside`, `deepTip`, `lip`, `heap`.
+- **Colour hygiene of the subsurface term** (`sssSetup`, `sssReach`, `sssChroma`, `sssGlow`): the
+  fixed red-biased extinction made whites beige; reach and tint now derive from the albedo.
+  `uSssDeep` 1.3 → 0.5, new `uSssPale` 0.3.
+- **Depth of field rewritten** (`DofPass`): area-weighted scatter-as-gather, the sharp no longer
+  bleeds onto the blurred, near field composited, highlights clamped (`uHighlight` 1.6).
+- **Per-shot ASC-CDL grade** (`FinishShader`, `gradeSlope*/Offset*/Power*` in `shots.ts`), fitted
+  by `tools/fitgrade.py` from `tools/families.py` populations, on a capture with a neutral grade.
+- Tried and dropped: wider or cross-element subsurface (mush again), shadow radius 8 for the
+  pearls, a back key on the crest (yellow stems), grading by histogram matching (tinted the
+  backdrop), `uSssPale` 0.6. The 3D occupancy volume was not built.
+
+**Contacts** (`src/physics.ts`; measure with `tools/jerk.js`: load it in the page, `creatureJerk(6)`):
+
+- A **cushion** before the hard contact (`cushion()`, once per frame): a spring that starts from
+  nothing at `skin` × radii and only counts compression beyond the rest pose, and a squeeze film
+  that takes `film` of the approach speed along the normal (sliding is free).
+- **Plastic contacts** (`settle()`): what the solver moved a tip by no longer turns into velocity
+  beyond stopping the approach. Before, a tip pushed out of an overlap was flung about sixteen
+  times the depth (Verlet, damping 0.94).
+- Contacts next to the roots **fade in** over `rootFade` (0.02 in s² + u²) instead of switching on
+  at five-fold leverage. `maxPenetration` counts them by that weight; `maxRootPenetration` is the
+  raw depth in that band (0.016–0.037), which continues the region the solver ignores by design.
+- Nearly **parallel** capsules take their contact towards the tips (`PARALLEL`), where the closest
+  pair of points used to jump from end to end.
+- `substep` is split into `cushion` / `solve` / `settle`: as one function it ran twice as slow
+  (too big for the JIT), and `Math.hypot` in a hot loop costs as much again.
+
+**Locomotion** (`src/motion.ts`, GUI folder "Déplacement", `creatureDebug.motion`):
+
+- **Gait**: one wave from head to tail added to the wave field (`gaitField` in `flesh.ts`,
+  mirrored in `waveDisp` of `physics.ts`). Heading = principal axis of the body; long bodies
+  undulate, compact ones squeeze and stretch, creatures on a foot lean and whip. The physics
+  tilts each element (and its floor) with the sheared surface; the shader follows because it
+  aims the drawn element at the simulated tip. Phase is a function of the wave clock, so
+  stepping by hand moves it too.
+- **Travel** as a treadmill: the creature stays near the origin (lights, shadow maps and bake
+  stay valid) on a rig that carries its attitude (wandering yaw, bank, pitch, recoil) and its
+  lead on the camera, which follows with `lag`; the water streams back over the coat
+  (`physicsSettings.flow`, `drag`), and out-of-focus motes drift by (`motion.motes`).
+- Shot mode sets `travel`, `wander` and `motes` to 0: the frame stays fixed, the gait stays.
+  When stepping by hand for a capture, also call `locomotion.update(1/60, camera)`.
+
+**Crest recomposed, milky look restored** (end of the fifth session; supersedes the crest column
+of the table above and the layout figures of the "mound pass"):
+
+- The film's tube is thin for its mounds: a band about one cap-length thick with two courses in
+  view. `buildCrest` now has `R` 0.58 (was 1), **3 mounds around** (`AROUND` 3, `SHEAR` 1; was
+  5 / 2), `Av` 0.46, `HUMP` 0.6 (relative to R), paler body (`lerp(p2, white, 0.6) × 0.85`: what
+  shows between stems reads as stem, not olive), cups darker (`deepTip` 0.8, `gradRange`
+  `[0.3, 0.8]`). Counts: 306 stems (of 306), 618 bristles, 5 222 pearls.
+- **Camera fitted, not guessed**: a search in the page over the angle around the tube axis, the
+  offset along it, the distance and a lift, scoring each view by mean abs diff against the film
+  frame at 160 × 90 (≈ 37 ms a view, 500 views in 20 s). Result `[1.85, −0.851, 4.707]` →
+  `[0.024, −0.079, 0.306]`. The global optimum sat at the tapered end of the tube (bare body);
+  the one kept is the best away from the ends. The search hit its largest distance (4.8): the
+  film is probably a little closer, with larger elements.
+- Crest now: tones `[49,146,178,199,221,234]` (film `[42,113,148,194,222,241]`), purple 258.5°,
+  0.42, 0.34 (film 254.2°, 0.34, 0.41), **mean abs diff `[47.8, 50.2, 47.1]`** (was
+  `[66.9, 68.2, 62.6]`); penetration over 6 s: p95 0.0002, max 0.0011; 264 pops per second, max
+  0.13; physics ≈ 5.3 ms. Straws: `[61.5, 55.3, 45.7]`.
+- **Milky look** (owner, same day: "on a perdu un peu l'aspect laiteux"): the element-aware
+  subsurface blur at `uCross` 0.12 and the contact / crease lines at 0.6 had made everything
+  crisp. Defaults are now `uCross` 0.5, `uMaxSpread` 0.026, `contact` 0.3, `crease` 0.3, `giOcc`
+  0.35, and the first two are in the GUI ("SSS entre éléments (laiteux)", "SSS étalement max").
+  `sssRadius` 0.05 on top of that is mush again. A/B sheet: `captures/milk-sheet.png`.
+
+Biggest gaps now, in order:
+1. **Crest scale and mid-tones**: elements a little small in frame (bring the camera in and
+   re-fit, or thicken stems and cups); p30 146 against 113: the stems' shadowed sides are too
+   light; ridges of cups should be thicker and more ruffled, valleys still show some body.
+   (Was: **Crest composition and coverage**, now largely done: olive body visible between the stems (the film shows
+   none), one mound and a half in frame instead of three; the top-right backdrop is dark in the
+   film (framing). The pixel diff will not mean much before this.)
+2. **Pearls**: still opaque matt beads, spaced out; the film's are a tight heap of milky glass.
+   Next: a thickness pass (back − front depth of the pearls) for transmission, denser placement.
+3. **Cups**: dark purple is 3 % of the frame against 10 %; push `deepTip` / `deepInside`, ruffle
+   the lips (geometry: re-check penetration).
+4. **Straws mid-tones** (92 against 133) and saturation; greens too blue (133° against 107°);
+   straws thicker and fewer than the film's.
+5. **Free mode**: the crest tube ends in a flat cut, which shows now that it swims.
+6. Remaining pops are mostly crest bristles against pearls (rigid spheres do not tilt with the gait).
+
 
 ### Rendering (all shots)
 

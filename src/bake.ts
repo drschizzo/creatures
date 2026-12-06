@@ -69,17 +69,24 @@ export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
     mid[i * 3] = e.ax + e.dx * 0.5;
     mid[i * 3 + 1] = e.ay + e.dy * 0.5;
     mid[i * 3 + 2] = e.az + e.dz * 0.5;
-    reach[i] = Math.hypot(e.dx, e.dy, e.dz) * 0.5 + Math.max(e.r0, e.r1);
+    reach[i] = Math.sqrt(e.dx * e.dx + e.dy * e.dy + e.dz * e.dz) * 0.5 + Math.max(e.r0, e.r1);
     maxReach = Math.max(maxReach, reach[i]);
   }
-  const cell = Math.max(maxReach * 1.2, 1e-3);
-  const grid = new Map<number, number[]>();
-  const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+  // Two grids: a creature is typically a few hundred long stems and thousands of small beads.
+  // One grid sized for the longest stem puts hundreds of beads in every cell, and each bead then
+  // looks through thousands of others to find its neighbours. The small elements get a grid of
+  // their own, sized for them.
+  const SMALL = Math.min(0.08, maxReach);
+  const cells = [Math.max(maxReach * 1.2, 1e-3), Math.max(SMALL * 2, 1e-3)];
+  const reaches = [maxReach, SMALL];
+  const grids = [new Map<number, number[]>(), new Map<number, number[]>()];
+  const key = (x: number, y: number, z: number) => ((x + 32768) * 65536 + (y + 32768)) * 65536 + (z + 32768);
   for (let i = 0; i < n; i++) {
-    const k = key(Math.floor(mid[i * 3] / cell), Math.floor(mid[i * 3 + 1] / cell), Math.floor(mid[i * 3 + 2] / cell));
-    const l = grid.get(k);
+    const g = reach[i] <= SMALL ? 1 : 0;
+    const k = key(Math.floor(mid[i * 3] / cells[g]), Math.floor(mid[i * 3 + 1] / cells[g]), Math.floor(mid[i * 3 + 2] / cells[g]));
+    const l = grids[g].get(k);
     if (l) l.push(i);
-    else grid.set(k, [i]);
+    else grids[g].set(k, [i]);
   }
 
   // Far field: coarse occupancy grid (count and summed colour per cell).
@@ -109,13 +116,13 @@ export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
   const dirs = hemisphere(rays);
   const hit = new Int32Array(n * 2 * rays).fill(-1);
   const hitW = new Float32Array(n * 2 * rays);
-  const cand: number[] = [];
-  const candD: number[] = [];
-  const order: number[] = [];
+  // The MAX_CANDIDATES nearest, kept sorted as they are found.
+  const cand = new Int32Array(MAX_CANDIDATES);
+  const candD = new Float64Array(MAX_CANDIDATES);
 
   for (let i = 0; i < n; i++) {
     const e = items[i];
-    const len = Math.hypot(e.dx, e.dy, e.dz);
+    const len = Math.sqrt(e.dx * e.dx + e.dy * e.dy + e.dz * e.dz);
     const size = Math.max(len, 2 * Math.max(e.r0, e.r1));
     // How far a blocker matters: a few times the element's own size.
     const maxD = Math.min(Math.max(size * 2.5, 0.25), 1.6);
@@ -134,30 +141,37 @@ export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
     const cs = Math.cos(spin), sn = Math.sin(spin);
 
     // Candidates: the nearest elements within reach.
-    cand.length = 0;
-    candD.length = 0;
-    const cx = Math.floor(mid[i * 3] / cell), cy = Math.floor(mid[i * 3 + 1] / cell), cz = Math.floor(mid[i * 3 + 2] / cell);
-    const span = Math.ceil((maxD + reach[i]) / cell);
-    for (let gx = -span; gx <= span; gx++)
-      for (let gy = -span; gy <= span; gy++)
-        for (let gz = -span; gz <= span; gz++) {
-          const l = grid.get(key(cx + gx, cy + gy, cz + gz));
-          if (!l) continue;
-          for (const j of l) {
-            if (j === i) continue;
-            const d = Math.hypot(mid[j * 3] - mid[i * 3], mid[j * 3 + 1] - mid[i * 3 + 1], mid[j * 3 + 2] - mid[i * 3 + 2]) - reach[j] - reach[i];
-            if (d < maxD) {
-              cand.push(j);
-              candD.push(d);
+    let nc = 0;
+    const mx = mid[i * 3], my = mid[i * 3 + 1], mz = mid[i * 3 + 2];
+    for (let g = 0; g < 2; g++) {
+      const grid = grids[g], cell = cells[g];
+      if (!grid.size) continue;
+      const cx = Math.floor(mx / cell), cy = Math.floor(my / cell), cz = Math.floor(mz / cell);
+      // Midpoints further than this cannot be within maxD, surface to surface.
+      const span = Math.ceil((maxD + reach[i] + reaches[g]) / cell);
+      for (let gx = -span; gx <= span; gx++)
+        for (let gy = -span; gy <= span; gy++)
+          for (let gz = -span; gz <= span; gz++) {
+            const l = grid.get(key(cx + gx, cy + gy, cz + gz));
+            if (!l) continue;
+            for (let q = 0; q < l.length; q++) {
+              const j = l[q];
+              if (j === i) continue;
+              const ex = mid[j * 3] - mx, ey = mid[j * 3 + 1] - my, ez = mid[j * 3 + 2] - mz;
+              const lim = (nc === MAX_CANDIDATES ? candD[nc - 1] : maxD) + reach[j] + reach[i];
+              const d2 = ex * ex + ey * ey + ez * ez;
+              if (lim <= 0 || d2 >= lim * lim) continue;
+              const d = Math.sqrt(d2) - reach[j] - reach[i];
+              let at = nc < MAX_CANDIDATES ? nc++ : nc - 1;
+              while (at > 0 && candD[at - 1] > d) {
+                cand[at] = cand[at - 1];
+                candD[at] = candD[at - 1];
+                at--;
+              }
+              cand[at] = j;
+              candD[at] = d;
             }
           }
-        }
-    let list = cand;
-    if (cand.length > MAX_CANDIDATES) {
-      order.length = cand.length;
-      for (let q = 0; q < cand.length; q++) order[q] = q;
-      order.sort((a, b) => candD[a] - candD[b]);
-      list = order.slice(0, MAX_CANDIDATES).map((q) => cand[q]);
     }
 
     for (let sIdx = 0; sIdx < 2; sIdx++) {
@@ -175,8 +189,8 @@ export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
         // Ray segment, starting on the element's own surface.
         const ox = px + rx * rOwn, oy = py + ry * rOwn, oz = pz + rz * rOwn;
         let best = 0, bestJ = -1, bestU = 0;
-        for (let c = 0; c < list.length; c++) {
-          const j = list[c];
+        for (let c = 0; c < nc; c++) {
+          const j = cand[c];
           const o = items[j];
           // Closest points between the ray segment (o + t·r·maxD) and the blocker's axis.
           const d1x = rx * maxD, d1y = ry * maxD, d1z = rz * maxD;

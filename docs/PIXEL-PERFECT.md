@@ -390,7 +390,14 @@ Frame rate was not measured (pane hidden all session).
   lead on the camera, which follows with `lag`; the water streams back over the coat
   (`physicsSettings.flow`, `drag`), and out-of-focus motes drift by (`motion.motes`).
 - Shot mode sets `travel`, `wander` and `motes` to 0: the frame stays fixed, the gait stays.
-  When stepping by hand for a capture, also call `locomotion.update(1/60, camera)`.
+  When stepping by hand for a capture, also call `locomotion.update(1/60)`.
+- **Motes redrawn** (2026-12-06, owner: "un peu trop basique"): no longer opaque spheres in the
+  scene blurred by the DoF gather, but `MotesPass` (`src/motes.ts`), drawn over the DoF output.
+  Each mote computes its own circle of confusion (same formula and uniforms as `DofPass`) and
+  draws a feathered fleck or disc; steep size law (dust, flecks, 4.5 % flakes), tumbling glint,
+  warm-to-cool whites, per-mote eddies, occlusion from the G-buffer depth. Additive on dark
+  backdrops, laid over on pale ones (three in four lighter than the backdrop, one darker).
+  They are no longer in the G-buffer, so GI/SSS never see them. **Not yet judged by the owner.**
 
 **Crest recomposed, milky look restored** (end of the fifth session; supersedes the crest column
 of the table above and the layout figures of the "mound pass"):

@@ -13,6 +13,7 @@ import { SHADOW_RANGE, sss, waves } from './flesh';
 import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, ScenePass, SubsurfacePass } from './post';
 import { physicsSettings, touch } from './physics';
 import { Locomotion, motion } from './motion';
+import { MotesPass } from './motes';
 import { SHOTS, type Shot } from './shots';
 import type { PathTraceView } from './pathtrace';
 
@@ -84,7 +85,6 @@ under.position.set(0, -6, 3);
 scene.add(under);
 
 // The creature rides a rig that carries its travel (attitude, lead on the camera); see motion.ts.
-const locomotion = new Locomotion(scene);
 
 // ----- backdrop ----------------------------------------------------------------------
 
@@ -123,6 +123,10 @@ const subsurface = new SubsurfacePass(camera, gbuffer.target.depthTexture!, gbuf
 composer.addPass(subsurface);
 const dof = new DofPass(camera, gbuffer.target.depthTexture!, 96);
 composer.addPass(dof);
+// Suspended particles, over the blurred image: each draws its own out-of-focus disc.
+const motes = new MotesPass(camera, gbuffer.target.depthTexture!, dof);
+composer.addPass(motes);
+const locomotion = new Locomotion(scene, motes);
 composer.addPass(new OutputPass());
 // The depth-aware passes above work from one depth sample per pixel, so they leave stair-steps and
 // stray bright pixels on silhouettes that the multisampled colour had smoothed, and these crawl
@@ -720,7 +724,7 @@ function frame(now: number) {
     creature?.physics.step(dt);
     physicsMs = physicsMs * 0.95 + (performance.now() - t0) * 0.05;
   }
-  locomotion.update(render.animate && !pathView?.active ? dt : 0, camera);
+  locomotion.update(render.animate && !pathView?.active ? dt : 0);
   finish.uniforms.uTime.value += dt;
   controls.update(dt);
   // Ease the focus towards the chosen point, like a lens racking focus.

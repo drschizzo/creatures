@@ -12,7 +12,7 @@ window.creatureJerk = function (seconds = 6, settle = 2, popAt = 0.012) {
   const step = () => {
     d.waves.uTime.value += 1 / 60;
     // The gait and the travel have their own clock (motion.ts).
-    d.locomotion.update(1 / 60, d.camera);
+    d.locomotion.update(1 / 60);
     p.step(1 / 60);
   };
   for (let i = 0; i < settle * 60; i++) step();

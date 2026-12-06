@@ -31,7 +31,7 @@ One wave field moves the body and the roots of the elements, computed identicall
 | `src/creature.ts` | The six creature types: body, scatter of elements, colours |
 | `src/primitives.ts`, `src/geometry.ts` | Element shapes (lathes) and bodies (tubes, blended balls, sheets) |
 | `src/physics.ts` | Coat dynamics: guides, followers, contacts |
-| `src/motion.ts` | Gait, travel, suspended particles |
+| `src/motion.ts`, `src/motes.ts` | Gait, travel; suspended particles |
 | `src/flesh.ts` | Material: subsurface scattering, wave deformation, bend and irregularity of the elements |
 | `src/bake.ts` | Per-element baked sky visibility and colour bounce |
 | `src/post.ts` | G-buffer, screen-space GI, subsurface blur, depth of field, grain and grade |

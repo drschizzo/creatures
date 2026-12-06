@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { waves } from './flesh';
 import { physicsSettings } from './physics';
 import type { Creature } from './creature';
+import type { MotesPass } from './motes';
 
 /**
  * Locomotion: what makes a creature read as an animal going somewhere, filmed by an operator who
@@ -19,7 +20,7 @@ import type { Creature } from './creature';
  *    the lights and the shadow maps, the world is a treadmill: the creature stays near the
  *    origin, offset by how far it got ahead of the camera, and the water moves the other way.
  *  - **Motes**: particles suspended in the water, out of focus, are what the eye reads the
- *    travel against, the backdrop being a plain sweep.
+ *    travel against, the backdrop being a plain sweep (drawn by motes.ts; moved from here).
  */
 export const motion = {
   /** Amplitude of the body's gait wave (0 = ambient waves only). */
@@ -36,20 +37,12 @@ export const motion = {
   motes: 0.81,
 };
 
-const MOTES = 520;
-/** The first few are large flakes far from the lens: soft discs that give the travel its parallax. */
-const FLAKES = 40;
-const BOX = new THREE.Vector3(8, 5, 8);
 const UP = new THREE.Vector3(0, 1, 0);
 const CRUISE = 0.45;
 
 export class Locomotion {
   /** Carries the creature: attitude and offset from the centre of the frame. */
   readonly rig = new THREE.Group();
-  private readonly motes: THREE.InstancedMesh;
-  private readonly motePos = new Float32Array(MOTES * 3);
-  private readonly moteSize = new Float32Array(MOTES);
-  private readonly drift = new THREE.Vector3();
 
   // Gait of the current creature, in creature space (which is world space but for the rig).
   private readonly heading = new THREE.Vector3(1, 0, 0);
@@ -71,50 +64,9 @@ export class Locomotion {
   private readonly camVelocity = new THREE.Vector3();
   private readonly headingWorld = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
-  private readonly m = new THREE.Matrix4();
-  private readonly s = new THREE.Vector3();
-  private readonly p = new THREE.Vector3();
-  private readonly fwd = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private readonly motes: MotesPass) {
     scene.add(this.rig);
-    // Plain bright specks: the depth of field turns those away from the focal plane into soft discs.
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.motes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, MOTES);
-    this.motes.frustumCulled = false;
-    // In the G-buffer they are flat towards the camera, like the backdrop's clear colour.
-    const flat = new THREE.MeshBasicMaterial({ color: 0x7777ff, toneMapped: false });
-    // …and, in its alpha, no element and open to the sky (see GBUFFER_IDS in flesh.ts): left at 1
-    // they read as buried, and the screen-space lighting turned them into black blots.
-    flat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.9;');
-    };
-    this.motes.userData.normalMaterial = flat;
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-    for (let i = 0; i < MOTES; i++) {
-      this.motePos[i * 3] = (rnd() * 2 - 1) * BOX.x;
-      this.motePos[i * 3 + 1] = (rnd() * 2 - 1) * BOX.y;
-      this.motePos[i * 3 + 2] = (rnd() * 2 - 1) * BOX.z;
-      // Mostly dust, a few larger flakes.
-      const r = rnd();
-      this.moteSize[i] = i < FLAKES ? 0.045 + 0.06 * r : 0.011 + 0.026 * r * r * r;
-    }
-    this.tint(new THREE.Color(0.02, 0.02, 0.02));
-    scene.add(this.motes);
-  }
-
-  /** Specks read against the backdrop: bright on a dark one; on a pale one, mostly a shade darker. */
-  private tint(bg: THREE.Color) {
-    const dark = bg.r + bg.g + bg.b < 0.6;
-    const c = new THREE.Color();
-    for (let i = 0; i < MOTES; i++) {
-      if (dark) c.setRGB(1.2, 1.2, 1.15).multiplyScalar(i < FLAKES ? 0.35 : 1);
-      else if (i % 3 === 0) c.setRGB(1.5, 1.5, 1.45);
-      else c.copy(bg).multiplyScalar(i < FLAKES ? 0.9 : 0.8);
-      this.motes.setColorAt(i, c);
-    }
-    this.motes.instanceColor!.needsUpdate = true;
   }
 
   /** Puts a creature on the rig and works out how it moves from the shape of its body. */
@@ -122,7 +74,7 @@ export class Locomotion {
     if (previous) this.rig.remove(previous.group);
     if (!creature) return;
     this.rig.add(creature.group);
-    this.tint(creature.palette.bg);
+    this.motes.tint(creature.palette.bg);
     const geo = creature.body.geometry;
     geo.computeBoundingBox();
     const size = geo.boundingBox!.getSize(new THREE.Vector3());
@@ -169,7 +121,7 @@ export class Locomotion {
   }
 
   /** Advances the travel by dt (0 when the animation is paused) and places the rig and the motes. */
-  update(dt: number, camera: THREE.Camera) {
+  update(dt: number) {
     this.clock += dt;
     const t = this.clock;
     const go = Math.min(2, motion.travel / CRUISE);
@@ -223,35 +175,8 @@ export class Locomotion {
     this.rig.position.z += hand * Math.sin(0.33 * t + 4.1);
 
     // The water (and what floats in it) goes by the other way, sinking slowly.
-    this.motes.visible = motion.motes > 0;
-    if (!this.motes.visible) return;
-    this.drift.addScaledVector(this.camVelocity, -dt);
-    this.drift.y -= 0.012 * dt;
-    const shown = Math.min(MOTES, Math.round(MOTES * Math.min(1, motion.motes)));
-    this.motes.count = shown;
-    const { m, s, p, q } = this;
-    q.identity();
-    const eye = camera.position;
-    const range = eye.length() || 1;
-    const fwd = this.fwd.copy(eye).multiplyScalar(-1 / range);
-    for (let i = 0; i < shown; i++) {
-      const o = i * 3;
-      const wob = 0.05 * Math.sin(t * 0.4 + i);
-      p.set(wrap(this.motePos[o] + this.drift.x + wob, BOX.x), wrap(this.motePos[o + 1] + this.drift.y, BOX.y), wrap(this.motePos[o + 2] + this.drift.z - wob, BOX.z));
-      // None among the coat nor between the lens and the creature, where they would read as
-      // dirt on the subject; and they fade at the faces of the box instead of popping when they wrap.
-      const d = p.length();
-      const edge = Math.min(1, (BOX.x - Math.abs(p.x)) / 0.6, (BOX.y - Math.abs(p.y)) / 0.6, (BOX.z - Math.abs(p.z)) / 0.6);
-      let k = Math.min(1, Math.max(0, (d - 2.9) / 0.8)) * Math.max(0, edge) * Math.max(1, motion.motes);
-      const z = (p.x - eye.x) * fwd.x + (p.y - eye.y) * fwd.y + (p.z - eye.z) * fwd.z;
-      if (z < range) {
-        const lateral = Math.sqrt(Math.max(0, p.distanceToSquared(eye) - z * z));
-        k *= Math.min(1, Math.max(0, (lateral - (2.7 * Math.max(z, 0)) / range) / 0.6));
-      }
-      s.setScalar(this.moteSize[i] * k);
-      this.motes.setMatrixAt(i, m.compose(p, q, s));
-    }
-    this.motes.instanceMatrix.needsUpdate = true;
+    this.motes.amount = motion.motes;
+    this.motes.advance(this.camVelocity, dt);
   }
 }
 
@@ -279,9 +204,4 @@ function principalAxis(pos: THREE.BufferAttribute, centre: THREE.Vector3) {
     n++;
   }
   return { direction: d, half, across: across / Math.max(1, n) };
-}
-
-function wrap(x: number, half: number): number {
-  const w = 2 * half;
-  return ((((x + half) % w) + w) % w) - half;
 }

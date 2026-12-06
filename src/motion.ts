@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { waves } from './flesh';
+import { waves } from './waves';
 import { physicsSettings } from './physics';
 import type { Creature } from './creature';
-import type { MotesPass } from './motes';
+import type { MotesPass } from './post/motes';
 
 /**
  * Locomotion: what makes a creature read as an animal going somewhere, filmed by an operator who

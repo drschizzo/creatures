@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { waves, ribbonAt } from './flesh';
+import { waves, ribbonAt } from './waves';
 
 /**
  * Physical motion of the coat, in two levels.

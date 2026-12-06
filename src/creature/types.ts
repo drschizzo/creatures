@@ -1,0 +1,51 @@
+import * as THREE from 'three';
+import type { Palette } from '../palettes';
+import type { CoatPhysics } from '../physics';
+
+/**
+ * A creature is a hidden body coated with thousands of identical, tightly packed elements
+ * (straws, trumpets, clubs, beads, bristles, coins), placed by Poisson-disk sampling of the body
+ * surface. Colour comes from smooth fields (zones, waving bands) plus a base→tip gradient per
+ * element, which is what gives the reference film its organised, "grown" look.
+ */
+export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa'] as const;
+export type Archetype = (typeof ARCHETYPES)[number];
+
+export interface CreatureParams {
+  seed: number;
+  archetype: Archetype | 'auto';
+  palette: string; // name or 'auto'
+  density: number; // 0.5 .. 1.6, elements per area
+  elementSize: number; // 0.6 .. 1.6, length of the elements
+  lumpiness: number; // 0 .. 2, relief of the body
+}
+
+export const DEFAULT_PARAMS: CreatureParams = {
+  // The owner's choice (2026-12-06).
+  seed: 838877425,
+  archetype: 'helix',
+  palette: 'orange',
+  density: 1.45,
+  elementSize: 1.5,
+  lumpiness: 1.75,
+};
+
+export interface Creature {
+  group: THREE.Group;
+  physics: CoatPhysics;
+  archetype: Archetype;
+  paletteName: string;
+  palette: Palette;
+  /** The body mesh alone, cheap to raycast for autofocus. */
+  body: THREE.Mesh;
+  /** Elements per kind as placed by the builder and as kept after pruning / fitting (debugging). */
+  counts: Record<string, { placed: number; kept: number }>;
+  /** Typical coat thickness in world units, to put the focus on the visible surface. */
+  coatDepth: number;
+  anchor: THREE.Vector3;
+  reach: number;
+  size: number;
+  /** Milliseconds spent in each stage of the generation (profiling). */
+  timings: Record<string, number>;
+  dispose(): void;
+}

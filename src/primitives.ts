@@ -73,29 +73,6 @@ export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08): Pr
 }
 
 /**
- * Milky bubble with a small mouth: short wall, domed shoulder curling into a narrow opening and a
- * shallow, still luminous inside (the crest's "pearls").
- */
-export function pearl(segments = 14): Primitive {
-  const p: ProfilePoint[] = [];
-  const shoulder = 0.42;
-  for (let i = 0; i <= 3; i++) {
-    const y = (i / 3) * shoulder;
-    p.push({ r: 0.5, y, grad: y, shade: 1 });
-  }
-  // Dome: quarter ellipse from the wall to the mouth.
-  const mouth = 0.17;
-  for (let k = 1; k <= 7; k++) {
-    const a = (k / 7) * (Math.PI / 2);
-    p.push({ r: mouth + (0.5 - mouth) * Math.cos(a), y: shoulder + 0.5 * Math.sin(a), grad: 0.5 + 0.5 * (k / 7), shade: 1 });
-  }
-  lip(p, mouth, mouth - 0.06, shoulder + 0.5, 1, 4, 0.8);
-  p.push({ r: mouth - 0.06, y: shoulder + 0.38, grad: 1, shade: 0.65 });
-  p.push({ r: 0, y: shoulder + 0.3, grad: 1, shade: 0.45 });
-  return { geometry: lathe(p, segments), height: 1, uniform: false };
-}
-
-/**
  * Conical stem curving up into a deeply ruffled cup, like the purple-rimmed collars of the opening
  * shot. Swept along a bent spine rather than revolved about a straight axis: the stem leaves the
  * root leaning slightly towards +X (the side of the body when the element lies along it), then

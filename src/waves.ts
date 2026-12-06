@@ -1,0 +1,387 @@
+import * as THREE from 'three';
+
+/**
+ * Everything that moves the vertices, shared by every material of a creature (colour, shadow
+ * depth, G-buffer normals, depth prepass) so that shadows, AO and depth of field follow the
+ * motion: the ambient wave field, the gait, the ribbon fold, and the lean, bend and organic
+ * irregularity of the coat's elements. The CPU mirrors of the same fields live in physics.ts.
+ */
+
+/**
+ * Waves are a smooth field of travelling sines in creature space, weighted by the distance to an
+ * anchor (the foot of a tree, the centre of a floater), so that the root stays put and extremities
+ * float. Because the field is continuous, anything attached to the body (polyps, frills) moves with
+ * it. Tentacles add their own sway, phased by their root position so ripples run across them.
+ */
+export const waves = {
+  uTime: { value: 0 },
+  uWaveAmp: { value: 0.37 },
+  /** Irregularity of the elements' shapes (sideways meander, swellings): 0 = straight off the lathe. */
+  uOrganic: { value: 1 },
+  /** How much a leaning element bends instead of turning stiffly about its root (0 rigid, 1 a clamped rod). */
+  uSoft: { value: 0.6 },
+  uWaveSpeed: { value: 1.28 },
+  uSway: { value: 1 },
+  uSize: { value: 6 },
+  uReach: { value: 4 },
+  uAnchor: { value: new THREE.Vector3() },
+  // Gait (set by the locomotion, motion.ts): one coherent wave running along the body from head
+  // to tail, on top of the ambient waves. Heading, side and up directions in creature space;
+  // amplitudes along (side, up, heading); phase = dot(p − anchor, uGaitWave) + uGaitPhase
+  // (a function of the wave clock alone, so stepping the simulation by hand moves the gait too);
+  // uGaitEnv.xyz · (p − anchor) is −1 at the tail and +1 at the head (the tail swings widest),
+  // and uGaitEnv.w = 1 pins the wave at the anchor like the ambient waves (creatures on a foot).
+  uGaitAxis: { value: new THREE.Vector3(1, 0, 0) },
+  uGaitSide: { value: new THREE.Vector3(0, 0, 1) },
+  uGaitUp: { value: new THREE.Vector3(0, 1, 0) },
+  uGaitAmp: { value: new THREE.Vector3() },
+  uGaitWave: { value: new THREE.Vector3() },
+  uGaitEnv: { value: new THREE.Vector4() },
+  /** Phase of the stride, radians; advanced by motion.ts at its own cadence (not the ambient waves'). */
+  uGaitPhase: { value: 0 },
+  // Ribbon (a sheet built flat along x and rolled into meanders by the shader, see setRibbon):
+  // x = wave number along the sheet, y = steepest angle of the folds, z = 1 when on, w = J0(angle).
+  uRibbon: { value: new THREE.Vector4() },
+  // Harmonics of the centreline, across (x) and in depth (z).
+  uRibbonX: { value: new THREE.Vector2() },
+  uRibbonZ: { value: new THREE.Vector3() },
+  // x = length the elements must fit in a hollow, y = half the wall, z = radians of fold per radian of stride.
+  uRibbonL: { value: new THREE.Vector3() },
+  // x = sky visibility at the bottom of a fold, y = height of the rim, z = depth over which the folds darken.
+  uRibbonO: { value: new THREE.Vector3( 1, 0, 1 ) },
+};
+
+/** Bessel function of the first kind (series; fine for the small arguments used here). */
+function besselJ(n: number, x: number): number {
+  let sum = 0, term = Math.pow(x / 2, n);
+  for (let k = 1; k <= n; k++) term /= k;
+  for (let m = 0; m < 20; m++) {
+    sum += term;
+    term *= -(x * x) / 4 / ((m + 1) * (m + 1 + n));
+  }
+  return sum;
+}
+
+export interface Ribbon {
+  /** Wave number of the folds along the sheet (radians per unit of its length). */
+  kappa: number;
+  /** Steepest angle of the centreline to the direction the folds run in, radians. */
+  angle: number;
+  /** Longest element of the coat, and half the thickness of the wall. */
+  length: number;
+  half: number;
+  /** Height of the rim, and how dark the bottom of a fold is (sky visibility). */
+  top: number;
+  shade: number;
+}
+
+/**
+ * A ribbon is a sheet built flat (length along x, thickness along z) whose centreline the shader
+ * bends into a sine-generated curve: its angle to x is angle·sin(κs + phase), the shape of river
+ * meanders, which keeps the sheet's length. As the phase advances the folds travel along the
+ * sheet for ever, like a train of waves, while each point of it only goes round a small loop.
+ * The curve has a closed form (Jacobi–Anger): x = J0·s + Σ J2k/(kκ)·sin 2kψ, z = −Σ 2J2k+1/((2k+1)κ)·cos (2k+1)ψ.
+ */
+export function setRibbon(r: Ribbon | null) {
+  if (!r) {
+    waves.uRibbon.value.set(0, 0, 0, 1);
+    return;
+  }
+  const J = (n: number) => besselJ(n, r.angle);
+  waves.uRibbon.value.set(r.kappa, r.angle, 1, J(0));
+  waves.uRibbonX.value.set(J(2) / r.kappa, J(4) / (2 * r.kappa));
+  waves.uRibbonZ.value.set((2 * J(1)) / r.kappa, (2 * J(3)) / (3 * r.kappa), (2 * J(5)) / (5 * r.kappa));
+  waves.uRibbonL.value.set(r.length, r.half, waves.uRibbonL.value.z || 1);
+  waves.uRibbonO.value.set(r.shade, r.top, 0.9);
+}
+
+/** Fraction of the flat sheet's length that the folded one spans. */
+export function ribbonSpan(angle: number): number {
+  return besselJ(0, angle);
+}
+
+/**
+ * CPU mirror of the ribbon (ribbonLine, ribbonScale in the shader): where the point of the flat
+ * sheet at (s, o) is carried, the angle it is turned by, and the scale of an element rooted there.
+ */
+export function ribbonAt(s: number, o: number, out: { x: number; z: number; turn: number; scale: number }) {
+  const R = waves.uRibbon.value, X = waves.uRibbonX.value, Z = waves.uRibbonZ.value, L = waves.uRibbonL.value;
+  const psi = R.x * s + L.z * waves.uGaitPhase.value;
+  const th = R.y * Math.sin(psi);
+  const cx = R.w * s + X.x * Math.sin(2 * psi) + X.y * Math.sin(4 * psi);
+  const cz = -(Z.x * Math.cos(psi) + Z.y * Math.cos(3 * psi) + Z.z * Math.cos(5 * psi));
+  out.x = cx - Math.sin(th) * o;
+  out.z = cz + Math.cos(th) * o;
+  out.turn = th;
+  const hollow = Math.max(0, R.y * R.x * Math.cos(psi) * Math.min(1, Math.max(-1, o / L.y)));
+  out.scale = 1 / (1 + (L.x * hollow) / (1 - hollow * L.y));
+}
+
+
+const WAVE_PARS = /* glsl */ `
+// (The colour pass is drawn after a depth-only go of the same geometry: see ScenePass.)
+invariant gl_Position;
+uniform float uOrganic, uSoft, uTime, uWaveAmp, uWaveSpeed, uSize, uReach, uGaitPhase;
+uniform vec3 uAnchor;
+uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave;
+uniform vec4 uGaitEnv;
+uniform vec4 uRibbon;
+uniform vec2 uRibbonX;
+uniform vec3 uRibbonZ, uRibbonL, uRibbonO;
+#ifdef USE_INSTANCING
+attribute float aGrad;
+// rgb: colour at the root; w: static curl (attributes are scarce: WebGL allows 16).
+attribute vec4 iBase;
+attribute vec3 iOffset;
+#define iBend iBase.w
+#else
+attribute float aThin;
+#endif
+
+float waveFlex( vec3 p ) {
+  float d = clamp( length( p - uAnchor ) / uReach, 0.0, 1.0 );
+  return d * d * ( 3.0 - 2.0 * d ) * 0.7 + d * 0.3;
+}
+
+vec3 waveField( vec3 p ) {
+  float t = uTime * uWaveSpeed;
+  vec3 q = p / uSize * 6.2831853;
+  vec3 w = vec3(
+    sin( dot( q, vec3( 0.9, 0.35, 0.2 ) ) * 0.9 - t * 1.10 )        + 0.45 * sin( dot( q, vec3( -0.2, 0.8, 0.55 ) ) * 1.9 - t * 1.70 + 1.7 ),
+    sin( dot( q, vec3( 0.25, 0.9, -0.3 ) ) * 0.8 - t * 0.90 + 2.1 ) + 0.45 * sin( dot( q, vec3( 0.7, -0.2, 0.6 ) ) * 1.7 - t * 1.55 + 0.3 ),
+    sin( dot( q, vec3( -0.4, 0.25, 0.9 ) ) * 1.0 - t * 1.00 + 4.2 ) + 0.45 * sin( dot( q, vec3( 0.5, 0.6, -0.45 ) ) * 2.0 - t * 1.85 + 2.9 )
+  );
+  return w * ( uWaveAmp * uSize * 0.022 );
+}
+
+// Locomotion: the wave that pushes the creature along. Mirrored on the CPU in physics.ts.
+vec3 gaitField( vec3 p, float flex ) {
+  vec3 r = p - uAnchor;
+  float tail = 0.45 + 0.55 * clamp( 0.5 - 0.5 * dot( r, uGaitEnv.xyz ), 0.0, 1.0 );
+  float th = dot( r, uGaitWave ) + uGaitPhase;
+  vec3 g = uGaitSide * ( sin( th ) * uGaitAmp.x ) + uGaitUp * ( sin( th + 1.3 ) * uGaitAmp.y ) + uGaitAxis * ( cos( th ) * uGaitAmp.z );
+  return g * ( mix( tail, flex, uGaitEnv.w ) * uSize * 0.022 );
+}
+
+// Ribbon (see setRibbon): centreline of the folded sheet at length s along the flat one, the
+// angle it is turned by there and its curvature. Mirrored on the CPU (ribbonAt).
+vec2 ribbonLine( float s, out float turn, out float curve ) {
+  float psi = uRibbon.x * s + uRibbonL.z * uGaitPhase;
+  turn = uRibbon.y * sin( psi );
+  curve = uRibbon.y * uRibbon.x * cos( psi );
+  return vec2(
+    uRibbon.w * s + uRibbonX.x * sin( 2.0 * psi ) + uRibbonX.y * sin( 4.0 * psi ),
+    -( uRibbonZ.x * cos( psi ) + uRibbonZ.y * cos( 3.0 * psi ) + uRibbonZ.z * cos( 5.0 * psi ) ) );
+}
+vec3 ribbonTurn( vec3 v, float turn ) {
+  float c = cos( turn ), s = sin( turn );
+  return vec3( v.x * c - v.z * s, v.y, v.x * s + v.z * c );
+}
+// Point p of the flat sheet (length along x, thickness along z), carried onto the folded one.
+vec3 ribbonPoint( vec3 p, out float turn, out float curve ) {
+  vec2 c = ribbonLine( p.x, turn, curve );
+  return vec3( c.x - sin( turn ) * p.z, p.y, c.y + cos( turn ) * p.z );
+}
+// In the hollow of a fold the wall closes in on what grows out of it: elements rooted at depth o
+// shrink by as much as the wall converges over their length, so they stand exactly as close
+// together (relative to their size) as on the flat sheet their collisions are solved on.
+float ribbonScale( float o, float curve ) {
+  float hollow = max( 0.0, curve * clamp( o / uRibbonL.y, -1.0, 1.0 ) );
+  return 1.0 / ( 1.0 + uRibbonL.x * hollow / ( 1.0 - hollow * uRibbonL.y ) );
+}
+// Sky seen from a face of the sheet: all of it on a crest, little at the bottom of a fold
+// (each face lines one fold from crest to crest), opening out again towards the rim.
+float ribbonOpen( vec3 p ) {
+  if ( uRibbon.z < 0.5 ) return 1.0;
+  float psi = uRibbon.x * p.x + uRibbonL.z * uGaitPhase;
+  float u = 0.5 - 0.5 * clamp( p.z / uRibbonL.y, -1.0, 1.0 ) * cos( psi );
+  float open = mix( uRibbonO.x, 1.0, u * u * ( 3.0 - 2.0 * u ) );
+  return mix( open, 1.0, smoothstep( uRibbonO.y - uRibbonO.z, uRibbonO.y + 0.1, p.y ) );
+}
+
+vec3 waveDisp( vec3 p ) {
+  float flex = waveFlex( p );
+  return waveField( p ) * flex + gaitField( p, flex );
+}
+
+// A leaning element bends like a rod held at its root rather than turning stiffly about it:
+// the share of the lean reached at height g (0 root, 1 tip) is the chord of a clamped rod
+// pushed at its end, g(3 - g)/2. The tip still lands exactly where the physics put it, and the
+// head, near the tip, stays within a hair of the capsule that was collided.
+float coatChord( float g ) {
+  return mix( 1.0, g * ( 3.0 - g ) * 0.5, uSoft );
+}
+// The same for directions: the slope of that rod at g.
+float coatSlope( float g ) {
+  return mix( 1.0, g * ( 3.0 - 1.5 * g ), uSoft );
+}
+#ifdef USE_INSTANCING
+// Nothing that grew is straight off a lathe: each element meanders a little on its way up and
+// swells and narrows along its length, which is most of what makes a coat read as living tissue
+// rather than as moulded plastic.
+vec3 coatHash( vec3 p ) {
+  p = fract( p * vec3( 443.897, 441.423, 437.195 ) );
+  p += dot( p, p.yzx + 19.19 );
+  return fract( ( p.xxy + p.yzz ) * p.zyx );
+}
+// Sideways offset of the axis at height g (0 root, 1 tip), in the instance's own x / z, in widths.
+// It is nil at the root and returns to the axis, flat, at the tip: the head stays on the capsule
+// the physics collides. Most of it follows a field that varies slowly over the body, so that
+// neighbours lean the same way (groomed, and they do not meander into each other); the rest is
+// the element's own. "slope" is its derivative in g.
+vec2 organicBow( vec3 root, mat3 M, float g, out vec2 slope ) {
+  vec3 h = coatHash( root / uSize * 7.31 + 0.137 );
+  vec3 q = root / uSize * 7.0;
+  vec3 field = vec3( sin( q.y * 1.3 + 1.7 * sin( q.z ) ), sin( q.z * 1.1 + 1.3 * sin( q.x ) ), sin( q.x * 1.2 + 1.9 * sin( q.y ) ) );
+  vec2 d1 = vec2( dot( field, normalize( M[ 0 ] ) ), dot( field, normalize( M[ 2 ] ) ) );
+  float a = 6.2831853 * h.x;
+  d1 = d1 * 0.75 + vec2( cos( a ), sin( a ) ) * 0.3;
+  float b = 6.2831853 * h.y;
+  vec2 d2 = vec2( cos( b ), sin( b ) ) * ( 0.1 + 0.3 * h.z );
+  float k = 1.0 - g;
+  float b1 = 6.75 * g * k * k, s1 = 6.75 * k * ( 1.0 - 3.0 * g );
+  float b2 = 1.5 * sin( 6.2831853 * g ) * k, s2 = 1.5 * ( 6.2831853 * cos( 6.2831853 * g ) * k - sin( 6.2831853 * g ) );
+  slope = ( d1 * s1 + d2 * s2 ) * uOrganic;
+  return ( d1 * b1 + d2 * b2 ) * uOrganic;
+}
+// Width at height g, as a factor (around 1); "slope" is its derivative in g.
+float organicSwell( vec3 root, float g, out float slope ) {
+  vec3 h = coatHash( root / uSize * 5.17 + 0.731 );
+  float f1 = 4.0 + 5.0 * h.x, p1 = 6.2831853 * h.y;
+  float f2 = 11.0 + 6.0 * h.z, p2 = 6.2831853 * h.x;
+  float a1 = 0.085 * uOrganic, a2 = 0.035 * uOrganic;
+  // (Nil at the root, where neighbours stand closest and nothing can move apart.)
+  float rise = smoothstep( 0.0, 0.25, g ), dRise = 6.0 * ( g / 0.25 ) * ( 1.0 - g / 0.25 ) / 0.25 * step( g, 0.25 );
+  float w = a1 * sin( f1 * g + p1 ) + a2 * sin( f2 * g + p2 ) + ( h.y - 0.5 ) * 0.1 * uOrganic;
+  slope = dRise * w + rise * ( a1 * f1 * cos( f1 * g + p1 ) + a2 * f2 * cos( f2 * g + p2 ) );
+  return 1.0 + rise * w;
+}
+// What an instance's vertices share, worked out once per vertex (coatSetup, first thing in main)
+// for the colour, the normal and the position alike: the instance's frame, its rest axis (coatA)
+// and its axis now (coatB) in creature space, the rotation from one to the other (axis coatK,
+// angle coatAngle), the ribbon's fold at its root, and its organic meander and swell at this height.
+mat3 coatM;
+vec3 coatRoot, coatScale2, coatA, coatB, coatK;
+float coatLen, coatAngle, coatTurn, coatCurve;
+vec2 coatFold;
+vec2 coatBow, coatBowSlope;
+float coatSwell, coatSwellSlope;
+void coatSetup( float height, float organic ) {
+  coatM = mat3( instanceMatrix );
+  coatRoot = instanceMatrix[ 3 ].xyz;
+  // (The instance's axes are orthogonal: its inverse is its transpose over the squared scales.)
+  coatScale2 = vec3( dot( coatM[ 0 ], coatM[ 0 ] ), dot( coatM[ 1 ], coatM[ 1 ] ), dot( coatM[ 2 ], coatM[ 2 ] ) );
+  coatLen = sqrt( coatScale2.y ) * height;
+  vec3 rest = normalize( coatM[ 1 ] ) * coatLen + normalize( coatM[ 0 ] ) * iBend * coatLen;
+  coatA = normalize( rest );
+  coatB = normalize( rest + iOffset );
+  coatK = cross( coatA, coatB );
+  float s = length( coatK );
+  coatAngle = s < 1e-6 ? 0.0 : atan( s, dot( coatA, coatB ) );
+  coatK = s < 1e-6 ? vec3( 0.0, 1.0, 0.0 ) : coatK / s;
+  coatTurn = 0.0;
+  coatCurve = 0.0;
+  coatFold = vec2( 0.0 );
+  if ( uRibbon.z > 0.5 ) coatFold = ribbonLine( coatRoot.x, coatTurn, coatCurve );
+  coatBow = vec2( 0.0 );
+  coatBowSlope = vec2( 0.0 );
+  coatSwell = 1.0;
+  coatSwellSlope = 0.0;
+  if ( organic > 0.0 ) {
+    coatSwell = organicSwell( coatRoot, aGrad, coatSwellSlope );
+    coatBow = organicBow( coatRoot, coatM, aGrad, coatBowSlope ) * ( 0.5 * organic );
+    coatBowSlope *= 0.5 * organic;
+  }
+}
+// Turns v about coatK by "part" of the lean (Rodrigues).
+vec3 coatLean( vec3 v, float part ) {
+  float angle = coatAngle * part;
+  float c = cos( angle );
+  return v * c + cross( coatK, v ) * sin( angle ) + coatK * dot( coatK, v ) * ( 1.0 - c );
+}
+#endif
+`;
+
+export interface WaveOptions {
+  /** Multiplier of the sway (0 for rigid things such as beads); only its being nil matters to the shader's defaults. */
+  sway: number;
+  height: number;
+  /** Strength of the organic irregularity of the shape (0 for rigid things). */
+  organic: number;
+}
+
+/** First thing in main: the instance's shared quantities (see coatSetup). */
+function setup(opts: WaveOptions): string {
+  return /* glsl */ `
+#ifdef USE_INSTANCING
+  coatSetup( ${opts.height.toFixed(3)}, ${opts.organic.toFixed(3)} );
+#endif
+`;
+}
+
+const POSITION_DEFORM = /* glsl */ `
+#ifdef USE_INSTANCING
+  {
+    // Organic meander and swell, in the instance's own frame.
+    transformed.xz = transformed.xz * coatSwell + coatBow;
+    // Static curl, sideways along the instance's own X axis.
+    vec3 local = coatM * transformed + normalize( coatM[ 0 ] ) * iBend * aGrad * aGrad * coatLen;
+    // The element leans from its root so that its tip lands where the physics put it
+    // (iOffset, see physics.ts), bending on the way (coatChord).
+    local = coatLean( local, coatChord( aGrad ) );
+    vec3 carried = waveDisp( coatRoot );
+    if ( uRibbon.z > 0.5 ) {
+      carried += vec3( coatFold.x - sin( coatTurn ) * coatRoot.z, coatRoot.y, coatFold.y + cos( coatTurn ) * coatRoot.z ) - coatRoot;
+      local = ribbonTurn( local, coatTurn ) * ribbonScale( coatRoot.z, coatCurve );
+    }
+    // Back into the instance's frame (three applies instanceMatrix afterwards).
+    transformed = ( ( local + carried ) * coatM ) / coatScale2;
+  }
+#else
+  {
+    vec3 delta = waveDisp( transformed );
+    if ( uRibbon.z > 0.5 ) {
+      float turn, curve;
+      delta += ribbonPoint( transformed, turn, curve ) - transformed;
+    }
+    transformed += delta;
+  }
+#endif
+`;
+
+/** Normals follow the same lean. */
+function normalDeform(opts: WaveOptions): string {
+  return /* glsl */ `
+#ifdef USE_INSTANCING
+  {
+    ${
+      opts.organic > 0
+        ? `// The meander and the swellings tilt the surface: a wall that moves sideways by o(y) or
+    // widens by s(y) has its normal lowered by the slope.
+    objectNormal.y -= ( dot( objectNormal.xz, coatBowSlope ) + dot( objectNormal.xz, position.xz ) * coatSwellSlope / coatSwell ) / ${opts.height.toFixed(3)};
+    objectNormal = normalize( objectNormal );`
+        : ''
+    }
+    vec3 w = coatLean( coatM * ( objectNormal / coatScale2 ), coatSlope( aGrad ) );
+    if ( uRibbon.z > 0.5 ) w = ribbonTurn( w, coatTurn );
+    objectNormal = w * coatM;
+  }
+#else
+  if ( uRibbon.z > 0.5 ) {
+    float turn, curve;
+    ribbonLine( position.x, turn, curve );
+    objectNormal = ribbonTurn( objectNormal, turn );
+  }
+#endif
+`;
+}
+
+export function injectWaves(shader: THREE.WebGLProgramParametersWithUniforms, opts: WaveOptions) {
+  Object.assign(shader.uniforms, waves);
+  if (!shader.vertexShader.includes('void main() {')) console.warn('waves: main() not found, the coat will not move');
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${WAVE_PARS}`)
+    .replace('void main() {', `void main() {\n${setup(opts)}`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${normalDeform(opts)}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${POSITION_DEFORM}`);
+}

@@ -28,13 +28,15 @@ One wave field moves the body and the roots of the elements, computed identicall
 
 | File | Role |
 | --- | --- |
-| `src/creature.ts` | The six creature types: body, scatter of elements, colours |
+| `src/creature/` | The creature types (`archetypes/`, one file each), the scatter of elements (`builder.ts`, `fit.ts`), element kinds and materials (`kinds.ts`) |
 | `src/primitives.ts`, `src/geometry.ts` | Element shapes (lathes) and bodies (tubes, blended balls, sheets) |
 | `src/physics.ts` | Coat dynamics: guides, followers, contacts |
-| `src/motion.ts`, `src/motes.ts` | Gait, travel; suspended particles |
-| `src/flesh.ts` | Material: subsurface scattering, wave deformation, bend and irregularity of the elements |
+| `src/motion.ts`, `src/waves.ts` | Gait, travel; the wave and the lean of the coat (uniforms and vertex shader) |
+| `src/flesh.ts` | Material: subsurface scattering, light through the flesh, irregularity of the skin |
 | `src/bake.ts` | Per-element baked sky visibility and colour bounce |
-| `src/post.ts` | G-buffer, screen-space GI, subsurface blur, depth of field, grain and grade |
-| `src/studio.ts`, `src/main.ts` | Lighting, scene, frame pacing, interface, `creatureDebug` console helpers |
+| `src/post/` | One pass per file: G-buffer, scene, screen-space GI, subsurface blur, depth of field, suspended particles, grain and grade |
+| `src/stage.ts`, `src/studio.ts`, `src/pipeline.ts`, `src/settings.ts` | Renderer, scene, lights, studio environment; the chain of passes; the render settings |
+| `src/main.ts` | The current creature, the frame loop, `creatureDebug` console helpers |
+| `src/pacing.ts`, `src/gui.ts`, `src/pointer.ts`, `src/focus.ts`, `src/compare.ts` | Frame pacing, panel, pointer, focus, film-frame comparison |
 | `src/pathtrace.ts` | Path-traced reference |
-| `tools/` | Image comparison (`compare.py`, needs Pillow) and motion measures |
+| `tools/` | Image comparison (`compare.py`, `imgdiff.py`, need Pillow), repeatable stills and frame timings (`bench.js`), motion measures |

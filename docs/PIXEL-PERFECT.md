@@ -42,7 +42,51 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-06, eighth session)
+## Where things stand (2026-12-06, tenth session)
+
+**Tenth session (2026-12-06): technical pass — structure, cost, light through the flesh.**
+
+- **Structure.** `creature.ts` → `src/creature/` (one file per archetype, `builder.ts`, `fit.ts`,
+  `kinds.ts`, `types.ts`); `post.ts` and `motes.ts` → `src/post/` (one pass per file); `main.ts`
+  split into `stage.ts` (renderer, scene, lights), `pipeline.ts` (passes), `settings.ts`,
+  `pacing.ts`, `gui.ts`, `pointer.ts`, `focus.ts`, `compare.ts`; the wave/lean vertex code is
+  `waves.ts`. Paths named further down this file (`src/post.ts`, `src/creature.ts`,
+  `src/motes.ts`) are the old ones. The move alone is pixel-identical (max diff 1/255 on the
+  bench stills). Dead code removed (`buildFrill`, `buildColumn`, `unitTentacle/Spine/Bead`,
+  `pearl()`, the zero-intensity fill lights).
+- **Tools.** `tools/bench.js` (`creatureBench.snap/time/breakdown/timeAll`: repeatable stills,
+  frame time) and `tools/imgdiff.py`. GPU timer queries and `gl.finish` are useless on this
+  tile-based GPU: frame time is the median of frames drawn back to back, each ended by a
+  `readPixels`, pane in view. The first still after a page load differs: take a warm-up one.
+- **Cost, same image** (≤0.006 % of pixels differ by more than 2/255), 1536×960: helix 16.4 →
+  11.2 ms per frame, straws 21.2 → 12.4. Where it went: the coat's vertex shader works its
+  per-instance frame out once (`coatSetup`) and uses the transpose instead of `inverse()`; the
+  light-independent SSS factors are computed once per fragment (`sssSetup`); the DoF gather stops
+  at the largest blur of its tile (`TILE`, max-CoC map) and skips sharp tiles. After the changes
+  below: helix 12.0 ms, straws not re-timed after the last shader trim (14.6 before it).
+- **The blotchy "texture" sliding over beads and bodies** (owner's report) was the light-through
+  term: `sssCrossed` bracketed the thickness with eight shadow comparisons, which gave patches
+  fixed to the shadow map's texels. It now reads the thickness as a distance. *Lesson:* three's
+  PCF shadow target has an RGBA8 colour attachment, and the flesh's depth material
+  (`RGBADepthPacking`) writes the packed depth into it: `light.shadow.map.texture` is a plain
+  depth map for free (`sss.uSssDepth`, set in `stage.ts`). Two traps met on the way: a negative
+  thickness makes `exp()` overflow and 0 × ∞ = NaN (black patches on the club heads, spread by
+  the blurs); and on a lit slope the thickness is the map's own error, so the term is now only
+  applied under the filtered shadow (`shaded`), a lit face getting a steady share instead
+  (`uSssFill`, 0.07 = same mean brightness as before; 0.3 bleaches orange to yellow).
+- **Finer translucency** (both subtle at their defaults, sliders in the panel): the inside of
+  the flesh is uneven (`uSssCloud`, 1: what crosses it follows the slow octave of the skin's
+  mottling, fixed to the element, at no extra noise lookup); the screen-space profile has a long
+  tail (`uTail`, 0.25, added to the Gaussian — nothing is sharpened).
+- **Checks.** Shots: anemone 52.9 / 51.5 / 53.4 (was 53.5 / 51.8 / 52.9), straws 64.3 / 64.6 /
+  64.6 (was 64.9 / 65.2 / 64.8; still not taken at a fixed gait phase). Penetration: anemone shot
+  0.0013, straws shot 0.0007, helix 0.0011 after 2 s of fixed steps (0.019 max seen free-running,
+  within the range below). `npm run build` passes.
+- **Gaps left by this session.** The sliding blotches were checked on stills (close-up before /
+  after, `captures/glide-before-after.png`), not on a recorded sequence. Pompom, medusa and anemone
+  were looked at on one still each after the light-through change (nothing wrong seen), not
+  re-timed; dendrite neither. `Creature.coatDepth`
+  is written by every archetype and read by nothing. Framing gaps of both shots are unchanged.
 
 **Ninth session (2026-12-06), no change to the look or to the shots:** a loading screen
 (`index.html`, lifted by `main.ts` after four frames), the panel folded at start, and the pointer

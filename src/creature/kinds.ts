@@ -1,0 +1,79 @@
+import { makeFlesh, type FleshSet } from '../flesh';
+import { bead, bristle, club, coin, finger, paddle, straw, trumpet, type Primitive } from '../primitives';
+
+/**
+ * The kinds of element a coat is made of: the shape each is drawn with (primitives.ts), its
+ * material (flesh.ts), and the capsule or sphere it is collided as.
+ */
+export type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle';
+
+/** Fingers come in three proportions (height in widths), so their tips stay round at any length. */
+export const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
+const fingerFlesh = (height: number) =>
+  // Fat milky tentacles: matte, light bleeding through, roots in the shade of the pack.
+  makeFlesh({ instanced: true, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.12, glow: 1.8, inner: 0.7, speck: 0.22, organic: 1.5, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85] });
+const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
+
+export const PRIMS: Record<Kind, () => Primitive> = {
+  straw: () => straw(0.2, 0.6, 14, 0.22),
+  // Milky glass beads, the crest's "pearls".
+  pearl: () => bead(12, 8),
+  trumpet: () => trumpet(),
+  clubLong: () => club(6.5, 0.12),
+  clubShort: () => club(2.6, 0.16),
+  bead: () => bead(),
+  coin: () => coin(),
+  bristle: () => bristle(),
+  fingerS: () => finger(FINGER.fingerS),
+  finger: () => finger(FINGER.finger),
+  fingerL: () => finger(FINGER.fingerL),
+  paddle: () => paddle(),
+};
+
+export const MATERIALS: Record<Kind | 'body', FleshSet> = {
+  // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
+  // colours out), and roots sunk in shadow between packed elements.
+  body: makeFlesh({ instanced: false, roughness: 0.66, clearcoat: 0.06, sheen: 0.05, speck: 0.15 }),
+  straw: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.45, organic: 0.7, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
+  pearl: makeFlesh({ instanced: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true, heap: 0.8 }),
+  trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
+  clubLong: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
+  clubShort: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
+  bead: makeFlesh({ instanced: true, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
+  coin: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
+  bristle: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
+  // Glossy discs on stalks, swaying with the fur they stand in.
+  paddle: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, organic: 0.6, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
+  fingerS: fingerFlesh(FINGER.fingerS),
+  finger: fingerFlesh(FINGER.finger),
+  fingerL: fingerFlesh(FINGER.fingerL),
+};
+
+/**
+ * Flexible kinds are simulated. height: geometry height in instance-scale units. Collision
+ * capsule radii in widths, matching the drawn profiles of primitives.ts: shaft radius, head
+ * radius, and the stretch of the length (0..1) over which the head swells.
+ */
+export interface Shape { height: number; shaft: number; head: number; headStart: number; headEnd: number }
+const clubShape = (h: number): Shape => ({ height: h, shaft: 0.15, head: 0.5, headStart: 1 - 1 / h, headEnd: 1 - 0.5 / h });
+export const DYNAMIC: Partial<Record<Kind, Shape>> = {
+  straw: { height: 1, shaft: 0.5, head: 0.5, headStart: 0, headEnd: 1 },
+  // The shaft is drawn 0.15 wide at the root and 0.25 at the neck; stems stand at least half a
+  // width apart, so a 0.19 capsule keeps the drawn shapes clear of each other.
+  trumpet: { height: 1, shaft: 0.14, head: 0.4, headStart: 0.62, headEnd: 0.98 },
+  clubLong: clubShape(6.5),
+  clubShort: clubShape(2.6),
+  bristle: { height: 1, shaft: 0.5, head: 0.45, headStart: 0, headEnd: 1 },
+  // (The disc is thin, but as a ball the fur parts around it whichever way it faces.)
+  paddle: { height: 2.2, shaft: 0.1, head: 0.5, headStart: 0.5, headEnd: 0.75 },
+  fingerS: fingerShape(FINGER.fingerS),
+  finger: fingerShape(FINGER.finger),
+  fingerL: fingerShape(FINGER.fingerL),
+};
+
+/** Rigid kinds as spheres: centre along the instance axis (in heights) and radius (in widths). */
+export const RIGID: Partial<Record<Kind, { centre: number; radius: number; dominant?: boolean }>> = {
+  bead: { centre: 0.32, radius: 0.5 },
+  pearl: { centre: 0.32, radius: 0.5 },
+  coin: { centre: 0, radius: 0.47, dominant: true },
+};

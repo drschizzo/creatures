@@ -1,0 +1,1806 @@
+[
+ {
+  "name": "h01-helix-orange",
+  "params": {
+   "seed": 838877425,
+   "archetype": "helix",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 4.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0.05,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 10,
+    "el": 6
+   },
+   "to": {
+    "r": 1.25,
+    "az": 24,
+    "el": 10
+   }
+  }
+ },
+ {
+  "name": "h02-anemone-cobalt",
+  "params": {
+   "seed": 7,
+   "archetype": "anemone",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "target": [
+    -0.35,
+    0.7,
+    0
+   ],
+   "targetTo": [
+    -0.3,
+    0.75,
+    0
+   ],
+   "from": {
+    "r": 6.5,
+    "az": -8,
+    "el": 10.6
+   },
+   "to": {
+    "r": 6.0,
+    "az": -1,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "h03-straws-orange",
+  "params": {
+   "seed": 55,
+   "archetype": "straws",
+   "palette": "orange",
+   "density": 1.6,
+   "elementSize": 1,
+   "lumpiness": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "motion": {
+   "travel": 0.15
+  },
+  "cam": {
+   "target": [
+    0.13,
+    0.05,
+    0.2
+   ],
+   "from": {
+    "r": 5.6,
+    "az": -6,
+    "el": 25
+   },
+   "to": {
+    "r": 5.1,
+    "az": 4,
+    "el": 23
+   }
+  }
+ },
+ {
+  "name": "h04-pompom-cobalt",
+  "params": {
+   "seed": 11,
+   "archetype": "pompom",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.4,
+    "az": -20,
+    "el": 8
+   },
+   "to": {
+    "r": 2.15,
+    "az": -10,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "h05-dendrite-corail",
+  "params": {
+   "seed": 23,
+   "archetype": "dendrite",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.05,
+    "az": 30,
+    "el": 15
+   },
+   "to": {
+    "r": 0.95,
+    "az": 40,
+    "el": 18
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "h06-medusa-peche",
+  "params": {
+   "seed": 23,
+   "archetype": "medusa",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0.08,
+    0
+   ],
+   "from": {
+    "r": 1.15,
+    "az": 15,
+    "el": 14
+   },
+   "to": {
+    "r": 1.05,
+    "az": 5,
+    "el": 10
+   }
+  }
+ },
+ {
+  "name": "h07-helix-pastel",
+  "params": {
+   "seed": 11,
+   "archetype": "helix",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.25,
+    "az": -25,
+    "el": 10
+   },
+   "to": {
+    "r": 1.15,
+    "az": -12,
+    "el": 6
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "h08-straws-cobalt",
+  "params": {
+   "seed": 23,
+   "archetype": "straws",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.55,
+    "az": 20,
+    "el": 20
+   },
+   "to": {
+    "r": 1.4,
+    "az": 28,
+    "el": 16
+   }
+  }
+ },
+ {
+  "name": "h09-anemone-corail",
+  "params": {
+   "seed": 23,
+   "archetype": "anemone",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.0,
+    "az": 0,
+    "el": 30
+   },
+   "to": {
+    "r": 1.8,
+    "az": 12,
+    "el": 24
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "h10-medusa-cobalt",
+  "params": {
+   "seed": 11,
+   "archetype": "medusa",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.1,
+    "az": -20,
+    "el": 22
+   },
+   "to": {
+    "r": 1.0,
+    "az": -8,
+    "el": 18
+   }
+  }
+ },
+ {
+  "name": "h11-pompom-peche",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.1,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.9,
+    "az": 35,
+    "el": 4
+   },
+   "to": {
+    "r": 1.7,
+    "az": 25,
+    "el": 10
+   }
+  }
+ },
+ {
+  "name": "h12-dendrite-cobalt",
+  "params": {
+   "seed": 11,
+   "archetype": "dendrite",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.0,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 0.92,
+    "az": 4,
+    "el": 14
+   }
+  }
+ },
+ {
+  "name": "s1-big-helix-cobalt",
+  "params": {
+   "seed": 23,
+   "archetype": "helix",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1280,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 10,
+    "el": 8
+   },
+   "to": {
+    "r": 1.35,
+    "az": 18,
+    "el": 10
+   }
+  }
+ },
+ {
+  "name": "s1-a-anemone-orange",
+  "params": {
+   "seed": 11,
+   "archetype": "anemone",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.9,
+    "az": 0,
+    "el": 15
+   },
+   "to": {
+    "r": 2.6,
+    "az": 8,
+    "el": 15
+   }
+  }
+ },
+ {
+  "name": "s1-b-straws-pastel",
+  "params": {
+   "seed": 23,
+   "archetype": "straws",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.8,
+    "az": 30,
+    "el": 15
+   },
+   "to": {
+    "r": 1.7,
+    "az": 36,
+    "el": 15
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "s2-big-pompom-corail",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   1280,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.1,
+    "az": -20,
+    "el": 10
+   },
+   "to": {
+    "r": 1.9,
+    "az": -10,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "s2-a-medusa-lavande",
+  "params": {
+   "seed": 11,
+   "archetype": "medusa",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.3,
+    "az": 10,
+    "el": 20
+   },
+   "to": {
+    "r": 1.2,
+    "az": 16,
+    "el": 20
+   }
+  }
+ },
+ {
+  "name": "s2-b-dendrite-peche",
+  "params": {
+   "seed": 11,
+   "archetype": "dendrite",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.2,
+    "az": 0,
+    "el": 10
+   },
+   "to": {
+    "r": 1.1,
+    "az": 8,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-helix-peche-11",
+  "params": {
+   "seed": 11,
+   "archetype": "helix",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.09,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-dendrite-orange-23",
+  "params": {
+   "seed": 23,
+   "archetype": "dendrite",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-medusa-pastel-11",
+  "params": {
+   "seed": 11,
+   "archetype": "medusa",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-straws-lavande-11",
+  "params": {
+   "seed": 11,
+   "archetype": "straws",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.4249999999999998,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-pompom-orange-23",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.0,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.8499999999999996,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-anemone-peche-23",
+  "params": {
+   "seed": 23,
+   "archetype": "anemone",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 3.04,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-anemone-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "anemone",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 3.04,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-straws-corail-11",
+  "params": {
+   "seed": 11,
+   "archetype": "straws",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.4249999999999998,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-helix-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "helix",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.09,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-medusa-orange-23",
+  "params": {
+   "seed": 23,
+   "archetype": "medusa",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-dendrite-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "dendrite",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-pompom-pastel-23",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.0,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.8499999999999996,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-helix-corail-11",
+  "params": {
+   "seed": 11,
+   "archetype": "helix",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.09,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-straws-peche-11",
+  "params": {
+   "seed": 11,
+   "archetype": "straws",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.4249999999999998,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-medusa-corail-23",
+  "params": {
+   "seed": 23,
+   "archetype": "medusa",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-dendrite-pastel-11",
+  "params": {
+   "seed": 11,
+   "archetype": "dendrite",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-anemone-cobalt-23",
+  "params": {
+   "seed": 23,
+   "archetype": "anemone",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 3.04,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-pompom-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.0,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.8499999999999996,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-helix-orange-23",
+  "params": {
+   "seed": 23,
+   "archetype": "helix",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.09,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-straws-orange-23",
+  "params": {
+   "seed": 23,
+   "archetype": "straws",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.4,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.28,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-medusa-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "medusa",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-dendrite-corail-11",
+  "params": {
+   "seed": 11,
+   "archetype": "dendrite",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-anemone-pastel-23",
+  "params": {
+   "seed": 23,
+   "archetype": "anemone",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 3.04,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-straws-cobalt-11",
+  "params": {
+   "seed": 11,
+   "archetype": "straws",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.4249999999999998,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-helix-pastel-23",
+  "params": {
+   "seed": 23,
+   "archetype": "helix",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.09,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-pompom-cobalt-23",
+  "params": {
+   "seed": 23,
+   "archetype": "pompom",
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.0,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.8499999999999996,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-medusa-peche-11",
+  "params": {
+   "seed": 11,
+   "archetype": "medusa",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-dendrite-orange-11",
+  "params": {
+   "seed": 11,
+   "archetype": "dendrite",
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 1.52,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "t-anemone-corail-11",
+  "params": {
+   "seed": 11,
+   "archetype": "anemone",
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 3.2,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 3.04,
+    "az": 30,
+    "el": 12
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "t-straws-lavande-23",
+  "params": {
+   "seed": 23,
+   "archetype": "straws",
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.4,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 2.28,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "i1-anemone-pastel",
+  "params": {
+   "seed": 11,
+   "archetype": "anemone",
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.2,
+  "size": [
+   1280,
+   720
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 2.2,
+    "az": 10,
+    "el": 20
+   },
+   "to": {
+    "r": 2.0,
+    "az": 18,
+    "el": 22
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "i2-straws-peche",
+  "params": {
+   "seed": 23,
+   "archetype": "straws",
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75
+  },
+  "seconds": 2.2,
+  "size": [
+   1280,
+   720
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": true,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 1.6,
+    "az": -15,
+    "el": 22
+   },
+   "to": {
+    "r": 1.5,
+    "az": -8,
+    "el": 20
+   }
+  }
+ }
+]

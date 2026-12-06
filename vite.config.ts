@@ -51,6 +51,24 @@ function referenceFrames(): Plugin {
           res.end(file);
         });
       });
+      // Frames of a recorded film (tools/film.js): captures/film/<clip>/<n>.png, n zero-padded.
+      server.middlewares.use('/__frame', (req, res) => {
+        const q = new URL(req.url ?? '', 'http://x').searchParams;
+        const clip = q.get('clip') ?? '';
+        const n = Number(q.get('n'));
+        if (req.method !== 'POST' || !/^[a-z0-9-]{1,40}$/.test(clip) || !Number.isInteger(n) || n < 0) {
+          res.statusCode = 400;
+          return res.end('bad request');
+        }
+        const chunks: Buffer[] = [];
+        req.on('data', (c: Buffer) => chunks.push(c));
+        req.on('end', () => {
+          const dir = resolve(__dirname, 'captures/film', clip);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(resolve(dir, `${String(n).padStart(5, '0')}.png`), Buffer.concat(chunks));
+          res.end('ok');
+        });
+      });
     },
   };
 }

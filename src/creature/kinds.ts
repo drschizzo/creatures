@@ -1,11 +1,11 @@
 import { makeFlesh, type FleshSet } from '../flesh';
-import { bead, bristle, club, coin, finger, paddle, straw, trumpet, type Primitive } from '../primitives';
+import { bead, bristle, club, coin, drum, finger, paddle, rod, scale, spine, tack, straw, trumpet, type Primitive } from '../primitives';
 
 /**
  * The kinds of element a coat is made of: the shape each is drawn with (primitives.ts), its
  * material (flesh.ts), and the capsule or sphere it is collided as.
  */
-export type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle';
+export type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle' | 'spine' | 'rod' | 'hair' | 'drum' | 'scale' | 'tack';
 
 /** Fingers come in three proportions (height in widths), so their tips stay round at any length. */
 export const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
@@ -28,14 +28,21 @@ export const PRIMS: Record<Kind, () => Primitive> = {
   finger: () => finger(FINGER.finger),
   fingerL: () => finger(FINGER.fingerL),
   paddle: () => paddle(),
+  spine: () => spine(),
+  rod: () => rod(),
+  // Long thin pins with a small head (the fringe of the jade arch).
+  hair: () => club(11, 0.16, 10),
+  drum: () => drum(),
+  scale: () => scale(),
+  tack: () => tack(),
 };
 
 export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
   // colours out), and roots sunk in shadow between packed elements.
-  body: makeFlesh({ instanced: false, roughness: 0.66, clearcoat: 0.06, sheen: 0.05, speck: 0.15 }),
+  body: makeFlesh({ instanced: false, roughness: 0.66, clearcoat: 0.06, sheen: 0.05, speck: 0.15, iridescence: 1 }),
   straw: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.45, organic: 0.7, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
-  pearl: makeFlesh({ instanced: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true, heap: 0.8 }),
+  pearl: makeFlesh({ instanced: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, iridescence: 0.5, bubble: true, heap: 0.8 }),
   trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
   clubLong: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
   clubShort: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
@@ -44,6 +51,18 @@ export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   bristle: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
   // Glossy discs on stalks, swaying with the fur they stand in.
   paddle: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, organic: 0.6, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
+  // Waxy, matte silicone spines and rods, packed: no gloss to speak of, light held inside, roots
+  // sunk in the coloured shade of the pack.
+  spine: makeFlesh({ instanced: true, roughness: 0.72, clearcoat: 0.04, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.7, inner: 0.55, organic: 1.1, sway: 1, baseOcclusion: 0.38, gradRange: [0.05, 0.9] }),
+  rod: makeFlesh({ instanced: true, roughness: 0.7, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.6, inner: 0.5, organic: 0.9, sway: 1, baseOcclusion: 0.4, gradRange: [0.1, 0.92] }),
+  hair: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5, sheen: 0.1, glow: 2, sway: 1, height: 11, baseOcclusion: 0.3, gradRange: [0.2, 0.95] }),
+  drum: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.12, clearcoatRoughness: 0.45, sheen: 0.06, glow: 1.6, sway: 0, baseOcclusion: 0.7, gradRange: [0, 1] }),
+  // Nacre: smooth and satin, a soft broad highlight on each scale. Shingled by construction
+  // (archetypes/ecailles.ts): neither simulated nor fitted, so it is in neither table below.
+  scale: makeFlesh({ instanced: true, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.11, iridescence: 1, baseOcclusion: 0.8, gradRange: [0, 1] }),
+  // The same nacre on a stem: placed so that no two can meet (archetypes/ecailles.ts), and nodding
+  // together about their roots (flap), so neither simulated nor rigid.
+  tack: makeFlesh({ instanced: true, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.09, iridescence: 1, baseOcclusion: 0.55, gradRange: [0.2, 0.9] }),
   fingerS: fingerFlesh(FINGER.fingerS),
   finger: fingerFlesh(FINGER.finger),
   fingerL: fingerFlesh(FINGER.fingerL),
@@ -69,6 +88,9 @@ export const DYNAMIC: Partial<Record<Kind, Shape>> = {
   fingerS: fingerShape(FINGER.fingerS),
   finger: fingerShape(FINGER.finger),
   fingerL: fingerShape(FINGER.fingerL),
+  spine: { height: 1, shaft: 0.5, head: 0.27, headStart: 0, headEnd: 1 },
+  rod: { height: 1, shaft: 0.38, head: 0.5, headStart: 0.35, headEnd: 0.95 },
+  hair: { height: 11, shaft: 0.18, head: 0.5, headStart: 1 - 1 / 11, headEnd: 1 - 0.5 / 11 },
 };
 
 /** Rigid kinds as spheres: centre along the instance axis (in heights) and radius (in widths). */
@@ -76,4 +98,5 @@ export const RIGID: Partial<Record<Kind, { centre: number; radius: number; domin
   bead: { centre: 0.32, radius: 0.5 },
   pearl: { centre: 0.32, radius: 0.5 },
   coin: { centre: 0, radius: 0.47, dominant: true },
+  drum: { centre: 0.3, radius: 0.5, dominant: true },
 };

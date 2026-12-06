@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import { buildFrill, buildLobes, buildRevolve, frames, lobeField, type Lobe } from '../../geometry';
+import { anyPerpendicular, jitterDir, lerpColor, type Builder } from '../builder';
+
+/**
+ * A lumpy body packed with short open tubes, a ribbed neck that flares into a wide bell (ripples
+ * inside, a fringe of rods round the rim, small clubs on its back), a thick ruffled collar behind
+ * the body and a tail of long thin filaments ending in a bead (film 0:14).
+ */
+export function buildTrompe(b: Builder) {
+  const { rng, pal } = b;
+  const white = new THREE.Color(1, 1, 1);
+  const size = 0.55 + 0.45 * b.p.elementSize;
+  // The axis runs from the tail to the bell, which opens to the left and towards the viewer.
+  const A = new THREE.Vector3(-1, rng.range(0, 0.2), rng.range(0.75, 1.05)).normalize();
+  const O = new THREE.Vector3();
+  const ref = new THREE.Vector3(0, 1, 0);
+  const U = new THREE.Vector3().crossVectors(A, ref).normalize();
+  const V = new THREE.Vector3().crossVectors(A, U);
+  const along = (p: THREE.Vector3) => p.dot(A);
+  const away = (p: THREE.Vector3) => Math.sqrt(Math.max(0, p.lengthSq() - along(p) * along(p)));
+
+  // The body: a heap of blended balls, cauliflower-like.
+  const R = rng.range(1.0, 1.12);
+  const lobes: Lobe[] = [{ c: new THREE.Vector3(), r: R }];
+  const buds = rng.int(4, 6);
+  for (let k = 0; k < buds; k++) {
+    const a = ((k + rng.range(-0.3, 0.3)) / buds) * Math.PI * 2;
+    const x = rng.range(-0.25, 0.5);
+    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.55).addScaledVector(V, Math.sin(a) * R * 0.55), r: R * rng.range(0.5, 0.68) });
+  }
+  const shade = lerpColor(pal.p1, pal.p2, 0.35).multiplyScalar(0.72);
+  const heap = buildLobes(lobes, b.lumps(1.3, 0.035), (_p, out) => out.copy(shade));
+  b.pushBody(heap);
+
+  // The neck and the bell, one profile: out along the neck, round the flare, over the lip, back
+  // down the inside to the bottom of the throat.
+  const x0 = R * 0.45, xNeck = R * 1.2, xRim = R * rng.range(2.0, 2.2);
+  const rNeck = R * rng.range(0.56, 0.64), rRim = R * rng.range(1.25, 1.42), wall = R * 0.07;
+  const flare = (x: number) => rNeck + (rRim - rNeck) * Math.pow(THREE.MathUtils.clamp((x - xNeck) / (xRim - xNeck), 0, 1), 2.1);
+  const outer = (x: number) => flare(x) + R * 0.32 * Math.pow(1 - THREE.MathUtils.smoothstep(x, x0, xNeck), 1.5);
+  const xFloor = xNeck + (xRim - xNeck) * 0.5, depth = R * 0.3;
+  const nOut = 110, nLip = 8, nIn = 70, nFloor = 26;
+  const rows = nOut + nLip + nIn + nFloor;
+  const ribs = rng.int(38, 46), twist = rng.range(0.7, 1.3) * (rng.chance(0.9) ? 1 : -1), rph = rng() * 6.28;
+  const ripples = rng.range(44, 54);
+  const deepC = lerpColor(pal.p4, new THREE.Color(1, 0.45, 0.1), 0.35);
+  const pinkC = lerpColor(pal.p2, white, 0.25);
+  const milk = lerpColor(pal.p1, white, 0.55);
+  const profile = (i: number, a: number, c: THREE.Color) => {
+    if (i < nOut) {
+      // Outside: ribs that swirl round the neck, white on their crests, dying out on the flare.
+      const x = x0 + ((xRim - x0) * i) / (nOut - 1);
+      const f = THREE.MathUtils.smoothstep(x, xNeck * 0.95, xRim);
+      const wave = a * ribs + twist * 5 * (x / R) + 1.3 * Math.sin(x * 2.3 + rph) + 0.6 * Math.sin(a * 3 + x * 1.7);
+      const ridge = Math.pow(0.5 + 0.5 * Math.cos(wave), 1.6);
+      c.copy(pinkC).lerp(milk, ridge * (1 - 0.6 * f) * 0.9 + 0.45 * (1 - f)).lerp(pal.p2, 0.35 * f * (1 - ridge));
+      c.multiplyScalar(0.62 + 0.38 * ridge * (1 - 0.5 * f) + 0.2 * f);
+      return { x, r: outer(x) + R * (0.085 - 0.065 * f) * (ridge - 0.5), thin: 0.55 + 0.35 * f };
+    }
+    if (i < nOut + nLip) {
+      const th = ((i - nOut + 1) / (nLip + 1)) * Math.PI;
+      c.copy(pinkC).lerp(pal.p3, 0.35);
+      return { x: xRim + Math.sin(th) * wall * 0.5, r: rRim - wall * 0.5 + Math.cos(th) * wall * 0.5, thin: 0.7 };
+    }
+    // Inside: ripples round the throat, wavering, orange deep down and pink towards the lip.
+    let x: number, r: number, s: number;
+    if (i < nOut + nLip + nIn) {
+      const t = (i - nOut - nLip) / (nIn - 1);
+      x = xRim + (xFloor - xRim) * t;
+      r = flare(x) - wall;
+      s = t * 0.75;
+    } else {
+      const th = ((i - nOut - nLip - nIn + 1) / nFloor) * (Math.PI / 2);
+      x = xFloor - depth * Math.sin(th);
+      r = (flare(xFloor) - wall) * Math.cos(th);
+      s = 0.75 + 0.25 * (th / (Math.PI / 2));
+    }
+    const wave = s * ripples + 1.6 * Math.sin(a * 2 + rph) + 0.9 * Math.sin(a * 5 - s * 6 + rph * 2) + 0.5 * Math.sin(a * 9 + s * 11);
+    const ridge = 0.5 + 0.5 * Math.sin(wave);
+    const lipward = 1 - THREE.MathUtils.smoothstep(s, 0.02, 0.5);
+    c.copy(deepC).lerp(lerpColor(pal.p4, pal.p1, 0.55), 0.55 * ridge * (1 - 0.5 * lipward)).lerp(pinkC, lipward * 0.85);
+    c.multiplyScalar(0.8 + 0.25 * ridge);
+    return { x, r: Math.max(0, r - R * 0.06 * (ridge - 0.5) * Math.min(1, r / (R * 0.3))) , thin: 0.95 };
+  };
+  b.pushBody(buildRevolve({ rows, radial: 360, origin: O, axis: A, vertex: profile }));
+  /** Radius of the neck and bell at x along the axis (0 where there is none). */
+  const neckAt = (x: number) => (x < x0 || x > xRim ? 0 : outer(x));
+
+  // The collar: thick cream frills round the back of the body, leaning backwards.
+  const collars = [
+    { x: -R * rng.range(0.42, 0.5), w: R * rng.range(0.7, 0.85), lean: 0.35, pleat: 0.62 },
+    { x: -R * rng.range(0.66, 0.74), w: R * rng.range(0.5, 0.62), lean: 0.75, pleat: 0.7 },
+  ];
+  const surfaceAt = (x: number) => {
+    // Mean radius of the heap round the axis at x.
+    let sum = 0;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const d = new THREE.Vector3().addScaledVector(U, Math.cos(a)).addScaledVector(V, Math.sin(a));
+      let lo = 0, hi = R * 3;
+      for (let it = 0; it < 22; it++) {
+        const m = (lo + hi) / 2;
+        if (lobeField(lobes, A.x * x + d.x * m, A.y * x + d.y * m, A.z * x + d.z * m) >= 1) lo = m;
+        else hi = m;
+      }
+      sum += lo;
+    }
+    return sum / 24;
+  };
+  const cream = lerpColor(pal.p1, white, 0.35);
+  for (const col of collars) {
+    const rc = surfaceAt(col.x) * 0.82, M = 420;
+    const pts: THREE.Vector3[] = [];
+    // (The seam is underneath.)
+    for (let i = 0; i <= M; i++) {
+      const a = Math.atan2(-V.y, -U.y) + (i / M) * Math.PI * 2;
+      pts.push(new THREE.Vector3().addScaledVector(A, col.x).addScaledVector(U, Math.cos(a) * rc).addScaledVector(V, Math.sin(a) * rc));
+    }
+    const fr = frames(pts);
+    const rad0 = pts[0].clone().addScaledVector(A, -col.x).normalize();
+    const want = rad0.multiplyScalar(Math.cos(col.lean)).addScaledVector(A, -Math.sin(col.lean));
+    const angle = Math.atan2(want.dot(fr.B[0]), want.dot(fr.N[0]));
+    const ph = rng() * 6.28;
+    b.pushBody(
+      buildFrill({
+        points: pts,
+        radii: pts.map(() => 0),
+        angle: () => angle,
+        width: () => col.w,
+        folds: Math.round((2 * Math.PI * (rc + col.w * 0.5)) / (col.w * col.pleat)),
+        swing: 0.3,
+        curl: 1.0,
+        phase: ph,
+        thickness: R * 0.075,
+        color: (t, v, out) => out.copy(cream).lerp(pal.p2, 0.3 * (1 - THREE.MathUtils.smoothstep(v, 0, 0.6))).multiplyScalar(0.72 + 0.28 * v + 0.04 * Math.sin(t * 70 + ph)),
+        thin: 0.9,
+      }),
+    );
+  }
+  const xCollar = collars[0].x, xBack = collars[1].x;
+
+  // The coat of the heap: short open tubes of mixed bores, the wide ones on the bumps; behind the
+  // collars, the tail.
+  const s = (0.07 * R) / Math.sqrt(b.p.density);
+  b.coatDepth = s * 1.6 * size;
+  const bore = lerpColor(pal.p1, pal.p4, 0.12).multiplyScalar(0.5);
+  for (const { p, n, gap, nearest } of b.scatter(heap, (p) => s * (1 + 0.42 * b.fbm(p, 1.5, 21)), s * 0.58)) {
+    const x = along(p), d = away(p);
+    if (x > xCollar + R * 0.06) {
+      // Not under the neck, nor against its foot.
+      if (x > x0 - s && d < outer(Math.max(x, x0)) + s * 0.7) continue;
+      const w = Math.min(nearest * 0.85, gap * 0.82);
+      const tone = b.vary(lerpColor(pal.p1, white, 0.3 + 0.25 * b.fbm(p, 0.8, 4)), 0.015);
+      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.2, 1.7) * size, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
+    } else if (x < xBack - R * 0.12 && rng.chance(0.5)) {
+      // Filaments trailing behind, drooping.
+      const dir = n.clone().addScaledVector(A, -1.4).addScaledVector(ref, -0.35).normalize();
+      const tone = b.vary(lerpColor(pal.p1, pal.p2, 0.25), 0.02);
+      b.addUniform('hair', p.clone().addScaledVector(n, -s * 0.2), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), R * rng.range(0.1, 0.17) * size, tone.clone().multiplyScalar(0.85), lerpColor(tone, white, 0.4), 1, rng.range(-0.22, 0.22));
+    }
+  }
+
+  // The fringe: rods all round the rim, in two staggered rows, following the flare.
+  const slope = ((rRim - rNeck) * 2.1) / (xRim - xNeck);
+  const violet = pal.p3;
+  const rodW = (R * 0.052) / Math.sqrt(b.p.density);
+  const count = Math.floor((2 * Math.PI * rRim) / (rodW * 1.08));
+  for (let row = 0; row < 2; row++)
+    for (let k = 0; k < count; k++) {
+      const a = ((k + row * 0.5) / count) * Math.PI * 2;
+      const rad = new THREE.Vector3().addScaledVector(U, Math.cos(a)).addScaledVector(V, Math.sin(a));
+      const root = new THREE.Vector3().addScaledVector(A, xRim - wall * (0.2 + row * 0.9)).addScaledVector(rad, rRim - wall * 0.15 - row * wall * 0.9 / slope);
+      const dir = rad.clone().multiplyScalar(slope).add(A).normalize().lerp(rad, 0.25 + 0.2 * row).normalize();
+      const tone = b.vary(violet, 0.03);
+      b.add('rod', root, jitterDir(dir, 0.05, rng), A, rodW, R * rng.range(0.26, 0.36) * (1 - 0.25 * row) * size, lerpColor(tone, pal.p4, 0.15).multiplyScalar(0.7), lerpColor(tone, white, 0.35), 1, rng.range(-0.03, 0.03));
+    }
+  // Small clubs on the back of the flare, thick near the rim and thinning out towards the neck.
+  const band = buildRevolve({
+    rows: 40,
+    radial: 96,
+    origin: O,
+    axis: A,
+    vertex: (i) => {
+      const x = xRim - wall - (xRim - xNeck) * 0.5 * (1 - i / 39);
+      return { x, r: flare(x), thin: 0 };
+    },
+  });
+  const cs = (R * 0.07) / Math.sqrt(b.p.density);
+  for (const { p, n } of b.scatter(band, () => cs, cs)) {
+    const t = (xRim - along(p)) / ((xRim - xNeck) * 0.5);
+    if (!rng.chance(1 - t * t)) continue;
+    const tone = b.vary(lerpColor(violet, pal.p2, 0.5 * t), 0.03);
+    b.addUniform('clubShort', p.clone().addScaledVector(n, -cs * 0.1), jitterDir(n.clone().addScaledVector(A, 0.5).normalize(), 0.2, rng), anyPerpendicular(n, rng), cs * rng.range(0.6, 0.85) * size, tone.clone().multiplyScalar(0.7), lerpColor(tone, white, 0.3), 1, rng.range(-0.1, 0.1));
+  }
+  band.dispose();
+}

@@ -13,7 +13,7 @@ import { applyPost, composer, dof, finish, gi, motes, resizePipeline, scenePass,
 import { installPointer, updateTouch } from './pointer';
 import { randomSeed } from './rng';
 import { render } from './settings';
-import { applyLighting, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
+import { applyLighting, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { waves } from './waves';
 
 /**
@@ -113,7 +113,7 @@ window.addEventListener('resize', resize);
 
 function applySettings() {
   applyLighting(render, !!creature?.palette.dark);
-  applyPost(render);
+  applyPost(render, !!creature?.palette.dark);
 }
 
 // ----- path-traced reference (not real time) ---------------------------------------------
@@ -223,8 +223,39 @@ installPointer(() => creature, !shot);
 let physicsMs = 0;
 let frames = 0;
 
+/**
+ * Offline recording (tools/film.js): while `film.active` the real-time loop stands aside and the
+ * recorder advances the world by fixed steps and draws each frame at a fixed size.
+ */
+const film = {
+  active: false,
+  /** Fixed render size in pixels (pixel ratio 1), whatever the window. */
+  size(w: number, h: number) {
+    renderer.setPixelRatio(1);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    resizePipeline(w, h);
+  },
+  /** Advances the simulation by dt in `sub` equal steps, then draws one frame. */
+  step(dt: number, sub = 2) {
+    const h = dt / sub;
+    for (let i = 0; i < sub; i++) {
+      waves.uTime.value += h;
+      creature?.physics.step(h);
+      locomotion.update(h);
+    }
+    finish.uniforms.uTime.value += dt;
+    dof.uniforms.uFocus.value = rackFocus(dt);
+    applySettings();
+    composer.render(dt);
+    if (frames++ % 3 === 0 && creature) autoFocus();
+  },
+};
+
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (film.active) return;
   const dt = pacer.begin(now);
   if (dt < 0) return;
   const animate = render.animate && !pathView?.active;
@@ -263,7 +294,7 @@ requestAnimationFrame(frame);
 // Handy from the devtools console.
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
-    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, compare,
-    physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt,
+    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
+    physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, pathTrace: togglePathTrace, pathView: () => pathView, pt,
   },
 });

@@ -241,6 +241,9 @@ export class Builder {
   }
 
   pushBody(geo: THREE.BufferGeometry) {
+    // (Every part of the body carries the frills' attributes, nil where there is none: parts are
+    // merged, and the shader reads them.)
+    for (const name of ['aFrill', 'aFrill2', 'aFrill3', 'aFrill4']) if (!geo.getAttribute(name)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 4), 4));
     this.body.push(geo);
   }
 

@@ -16,6 +16,12 @@ import { buildHelix } from './archetypes/helix';
 import { buildMedusa } from './archetypes/medusa';
 import { buildPompom } from './archetypes/pompom';
 import { buildStraws } from './archetypes/straws';
+import { buildUrchin } from './archetypes/urchin';
+import { buildChenille } from './archetypes/chenille';
+import { buildArche } from './archetypes/arche';
+import { buildVolants } from './archetypes/volants';
+import { buildEcailles } from './archetypes/ecailles';
+import { buildTrompe } from './archetypes/trompe';
 
 export { ARCHETYPES, DEFAULT_PARAMS, type Archetype, type Creature, type CreatureParams } from './types';
 
@@ -26,6 +32,12 @@ const PREFERRED_PALETTES: Record<Archetype, string[]> = {
   pompom: ['cobalt', 'cobalt', 'peche'],
   dendrite: ['corail', 'corail', 'pastel'],
   medusa: ['lavande', 'pastel', 'peche', 'corail'],
+  urchin: ['citron', 'citron', 'corail', 'pastel', 'peche'],
+  chenille: ['lagon', 'lagon', 'pastel', 'citron', 'orange'],
+  arche: ['jade', 'jade', 'lavande', 'citron'],
+  volants: ['corolle', 'corolle', 'peche', 'lavande'],
+  ecailles: ['nacre', 'nacre', 'peche', 'cobalt'],
+  trompe: ['calice', 'calice', 'peche', 'corolle'],
 };
 
 const BUILDERS: Record<Archetype, (b: Builder) => void> = {
@@ -35,6 +47,12 @@ const BUILDERS: Record<Archetype, (b: Builder) => void> = {
   pompom: buildPompom,
   dendrite: buildDendrite,
   medusa: buildMedusa,
+  urchin: buildUrchin,
+  chenille: buildChenille,
+  arche: buildArche,
+  volants: buildVolants,
+  ecailles: buildEcailles,
+  trompe: buildTrompe,
 };
 
 export function resolveArchetype(p: CreatureParams): { archetype: Archetype; paletteName: string } {

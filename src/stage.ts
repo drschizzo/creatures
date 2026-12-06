@@ -69,13 +69,24 @@ export const back = new THREE.DirectionalLight(0xffffff, 2.6);
 back.position.set(2.5, 3, -6);
 scene.add(back);
 
+/** Dark studio (dark palettes): share of the ambient scattering kept, gain of the key and of its shadows. */
+// (side / front: the key swings round towards the camera — coats of spines only light up when lit
+// along their length — and back: the back light, whose glow through thin parts flattens the forms
+// and turns every colour orange when nothing else competes with it.)
+export const DARK_STUDIO = { ambient: 0.25, key: 1.3, shadow: 2.4, side: 0.6, front: 2, back: 0.15 };
+
 /** Sets the lights from the render settings. `dark`: a dark studio (palette), with less bounce light. */
 export function applyLighting(render: RenderSettings, dark: boolean) {
   renderer.toneMappingExposure = render.exposure;
   // Dark studio: less bounce light, so the key models the forms more (as in the black-backdrop shots).
   scene.environmentIntensity = render.environment * (dark ? 0.55 : 1);
+  // The film's black-backdrop shots are lit by the key almost alone: forms turn from pale, fully
+  // lit crowns to deep saturated shade. The ambient scattering of the flesh (a light of its own,
+  // right for a white studio) is turned down there, and the key and its shadows up.
+  sss.uSssStudio.value = dark ? DARK_STUDIO.ambient : 1;
+  const keyGain = dark ? DARK_STUDIO.key : 1;
   // Same illuminance at the subject as a directional light of intensity keyLight.
-  keyCentre.set(render.keyX, render.keyY, render.keyZ).setLength(render.keyDistance);
+  keyCentre.set(render.keyX * (dark ? DARK_STUDIO.side : 1), render.keyY, render.keyZ * (dark ? DARK_STUDIO.front : 1)).setLength(render.keyDistance);
   keyU.set(0, 1, 0).cross(keyCentre).normalize();
   keyV.crossVectors(keyCentre, keyU).normalize();
   // Shadow maps only need to cover the creature (radius ≈ 2.8), not the whole light cone.
@@ -83,13 +94,13 @@ export function applyLighting(render: RenderSettings, dark: boolean) {
   keys.forEach((l, i) => {
     const su = i % 2 ? 1 : -1, sv = i < 2 ? 1 : -1;
     l.position.copy(keyCentre).addScaledVector(keyU, su * render.keySize * 0.6).addScaledVector(keyV, sv * render.keySize * 0.6);
-    l.intensity = (render.keyLight * render.keyDistance * render.keyDistance) / KEY_SAMPLES;
-    l.shadow.intensity = render.shadow;
+    l.intensity = (keyGain * render.keyLight * render.keyDistance * render.keyDistance) / KEY_SAMPLES;
+    l.shadow.intensity = dark ? Math.min(1, render.shadow * DARK_STUDIO.shadow) : render.shadow;
     l.shadow.focus = focus;
     l.angle = render.keyAngle;
     l.target.position.set(0, render.keyTargetY, 0);
   });
-  back.intensity = render.backLight;
+  back.intensity = render.backLight * (dark ? DARK_STUDIO.back : 1);
   controls.autoRotate = render.autoRotate;
   // The shadow pass draws with each material's depth material, which packs the depth into the
   // colour of the map: that is where the flesh shader reads how thick the lit element is.

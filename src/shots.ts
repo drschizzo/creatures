@@ -24,7 +24,7 @@ export const SHOTS: Record<string, Shot> = {
     // Little ambient light and full occlusion: with the milky defaults the slots between the
     // sheets only go dark if nothing but the key reaches them.
     // (exposure … backdropX: the general defaults the shot was lit under, before they became the owner's.)
-    render: { exposure: 1.0, sssAmount: 0.75, vignette: 0.14, backdropX: 0.5, aperture: 1.0, keyX: -1, keyY: 8, keyZ: 0.4, keyDistance: 4.5, keyLight: 17, environment: 0.06, backLight: 0.6, shadow: 1.0, keySize: 1.2, directOcc: 1.0, ao: 1.5, backlit: 0.8,
+    render: { exposure: 1.0, sssAmount: 0.75, vignette: 0.14, backdropX: 0.5, aperture: 1.0, keyX: -1, keyY: 8, keyZ: 0.4, keyDistance: 4.5, keyLight: 17, environment: 0.06, backLight: 0.6, shadow: 1.0, keySize: 1.2, directOcc: 1.0, ao: 1.5, backlit: 0.8, gi: 1.78, sssAmbient: 0.66,
       // Grade fitted on the film frame (tools/fitgrade.py --colours): blacker reds, a blue floor
       // in the shadows (the film's dark oranges are less saturated than ours), backdrop unchanged.
       gradeSlopeR: 1.046, gradeSlopeG: 1.015, gradeSlopeB: 0.995, gradeOffsetR: -0.027, gradeOffsetG: -0.006, gradeOffsetB: 0.04, gradePowerR: 0.977, gradePowerG: 0.999, gradePowerB: 1.152 },
@@ -34,5 +34,8 @@ export const SHOTS: Record<string, Shot> = {
     params: { seed: 7, archetype: 'anemone', palette: 'cobalt', density: 1.45, elementSize: 1.5, lumpiness: 1.75 },
     // Close-up on one bud, the creature running out of frame to the right and below.
     camera: { position: [-0.9, 1.9, 6.4], target: [-0.35, 0.7, 0], fov: 20 },
+    // The milky, evenly lit look this shot was fitted under (the general defaults until 2026-12-06,
+    // when they were rebuilt round a close key): the film's white fingers have hardly any shade.
+    render: { exposure: 0.83, environment: 0.24, keyLight: 5.54, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, directOcc: 0.47, backLight: 2.5, ao: 1.3, gi: 1.78, vignette: 0.04, sssAmbient: 0.66, keySize: 1.55 },
   },
 };

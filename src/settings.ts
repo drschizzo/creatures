@@ -6,26 +6,41 @@
 export const render = {
   // Exposure stays at 1 so the backdrop comes out exactly as painted; the lights carry the level.
   exposure: 0.83,
-  environment: 0.24,
-  keyLight: 5.54,
+  // (2026-12-06, the owner: "trop plat, rendu démo 3D". With the key off the picture hardly
+  // changed: ambient light, bounce and the shadowless back light each lit it nearly as much. The
+  // key is now the light of the picture — close, so that it falls off across the creature, with
+  // nearly full shadows — and the rest is fill. Before: environment 0.24, keyLight 5.54,
+  // keyDistance 8, shadow 0.38, directOcc 0.47, backLight 2.5 then 3.2, ao 1.3, gi 1.78,
+  // vignette 0.04, and uSssAmbient 0.66 in flesh.ts.)
+  // (Second cut the same day, the owner finding the ambient still too strong: environment 0.07,
+  // sssAmbient 0.18, gi 0.8, backLight 1.8 before it.)
+  // (Third cut, same request again: environment 0.03, sssAmbient 0.05, gi 0.6, backLight 0.6,
+  // shadow and directOcc 0.9, keyLight 12, keySize 1.55 before it.)
+  environment: 0.008,
+  keyLight: 14,
   // Key soft box: direction from the subject and distance (closer = stronger top-to-bottom falloff).
-  keyX: -4.5,
-  keyY: 6.2,
-  keyZ: 3.2,
-  keyDistance: 8,
+  // (Was (-4.5, 6.2, 3.2) at 8, then (-3.5, 6.5, 2.5): from the side now, at the owner's request,
+  // so that forms turn from a lit flank to a dark one.)
+  keyX: -6,
+  keyY: 4,
+  keyZ: 2.5,
+  keyDistance: 4.5,
   // Cone half-angle and aim height: a narrow cone aimed high lets the lower parts fall into shadow.
   keyAngle: 0.75,
   keyTargetY: 0,
   // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
-  keySize: 1.55,
-  shadow: 0.38,
+  keySize: 1.1,
+  shadow: 1,
+  // Ambient light scattered by the flesh itself (flesh.ts, uSssAmbient): an even glow, the
+  // milkiness of a white studio. (0.66 until the lighting was rebuilt round the key.)
+  sssAmbient: 0,
   // How much the baked visibility (folds, crevices) also dims the direct light.
-  directOcc: 0.47,
-  backLight: 2.5,
-  // (Above 1 on purpose: the value the owner's look was tuned with.)
-  ao: 1.3,
+  directOcc: 1,
+  // (A rim: the flesh shader only lets it light outlines and what looks towards it.)
+  backLight: 0.15,
+  ao: 1.5,
   // Screen-space indirect light: strength, reach (world units), assumed thickness of surfaces.
-  gi: 1.78,
+  gi: 0.25,
   giRadius: 0.89,
   giThickness: 0.255,
   // Translucency against the backdrop (parts sticking out in front of it glow with its light).
@@ -43,7 +58,7 @@ export const render = {
   aperture: 0.9,
   maxBlur: 16,
   grain: 0.041,
-  vignette: 0.04,
+  vignette: 0.22,
   aberration: 0.002,
   // Where the backdrop is brightest, across the frame (0 = left edge, 1 = right edge).
   backdropX: 0.1,

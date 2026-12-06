@@ -42,7 +42,136 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-06, tenth session)
+## Where things stand (2026-12-06, eleventh session)
+
+**Eleventh session (2026-12-06): more variety, and the dark studio.** The owner asked for more
+variety of creatures and a render closer to the film, taken from the video itself.
+
+- **The film on disk.** The post's video is 120 s, 1280×720 (the largest variant X serves), 24 fps:
+  fetched through the public syndication endpoint (`cdn.syndication.twimg.com/tweet-result?id=…`),
+  cut into one frame per second and 25 full-size stills. Not kept in the repository. Shots read
+  for this session: 0:54 (yellow / mint spines), 1:18 (string of balls), 0:41 (jade arch). Still to
+  mine: 0:12 (tube with ruffled iridescent frills), 0:14 (trumpet mouth + brain-coral balls), 0:23
+  (velvet lobes, pearls, pins), 0:58 (shingled nacre scales), 1:03 (star with long ribbons), 1:07
+  (ribbed bulb with feathered arms), 0:49 (stalk with pin-cushion balls).
+- **Three new archetypes** (`src/creature/archetypes/`), each from one shot:
+  `urchin` (budding balls of fat tapering spines, a short pale "eye" on each crown ringed by
+  long ones, ≈3 000 spines whatever the body), `chenille` (a string of balls on a pinched tube:
+  thick pale rods on top, thinner belt, drooping skirt of spines, ruffled cups underneath),
+  `arche` (an arch whose back is paved with stacks of discs and beads, flanks fringed with long
+  pins). New kinds `spine`, `rod`, `hair` (flexible) and `drum` (rigid, dominant); new palettes
+  `citron`, `lagon`, `jade` (dark studios). `'auto'` now draws among nine types, so a seed with
+  type `auto` no longer gives the creature it used to (explicit types are unchanged).
+- **`fitRigid`**: two spheres whose radii differ by more than 1.6× share the gap between them in
+  proportion to their radii instead of half each (beads were shrinking the stacks of discs).
+  Equal-sized beads are fitted as before.
+- **Dark studio** (`DARK_STUDIO` in `src/stage.ts`, live as `creatureDebug.darkStudio`). Measured
+  on the urchin: with the owner's defaults the key gave ≈12 % of the image; the rest was the
+  flesh's ambient scattering (a constant, light-independent term) and the back light glowing
+  through thin parts, which alone lit everything orange. Right in a white studio, wrong against
+  black, where the film's forms turn from pale crowns to deep shade. For dark palettes only:
+  ambient scattering × 0.25 (`sss.uSssStudio`), key × 1.3 and swung towards the camera (x × 0.6,
+  z × 2: a coat of spines only lights up when lit along its length), shadows × 2.4, back light
+  × 0.15, lateral chromatic aberration × 0.35 (orange fringes on bright edges). Light palettes
+  and the owner's defaults are untouched. *Lesson:* `composer.render(0)` does not apply the
+  light settings; use `creatureDebug.film.step(0, 1)` (or `capture`) when measuring a setting.
+- **Backdrops of the dark palettes**: the default grade takes red out of the darks (`#232a31`
+  came out `(0, 20, 27)`); the three new ones are painted redder to land near the film's
+  charcoal (≈ `(8, 8, 22)` at the centre now, film `(13, 18, 23)` … `(25, 30, 37)`; still too
+  blue and too dark at the edges). `corail` and `pastel` were left as they were.
+- **Checks.** Penetration over 6 s of fixed steps after 2 s (p95 / max): chenille 0.0012 / 0.0015,
+  arche 0.0019 / 0.0021, urchin 0.0032–0.0062 / 0.0034–0.0083 depending on the seed (seed 23, the
+  worst of three tried: above the 0.003 target, in the valleys between balls). Physics ≈ 2.5–3.4 ms
+  per step. Shots: anemone 53.5 / 52.0 / 53.4, straws 64.1 / 60.9 / 59.0 (not at a fixed gait
+  phase). `npm run build` passes. Side by side with the film: `captures/film-vs-new-types.jpg`.
+- **Dark patches sliding over the body of the arch** (owner's report, same day). I had made the
+  bodies of the three new types pale so the gaps would not read as holes: lit, a bare body takes
+  the screen-space occlusion and contact shadows of everything standing on it, and those move
+  with the view. Bodies are back in the shade (`tubeAlong`'s rule: what shows between elements
+  reads as shadow), and the arch's back gets a third scatter of small beads between discs and
+  beads (bead count 495 → 1 625, penetration unchanged: 0.0019 / 0.0021). Checked on two stills
+  5 s apart, not on a recorded sequence. Key gain of the dark studio lowered 2.3 → 1.3: faces square to
+  the key (disc tops, beads) went past the shoulder of the tone curve and came out white —
+  `(234, 234, 243)` at 1.9, `(217, 234, 191)` at 1. The gain had been set on the urchin, whose
+  spines only take the key at a grazing angle; it still reads at 1.3. *Lesson:* never light a body that shows; pave it or keep it dark.
+- **Gaps.** Urchin: spines bend like noodles under the current (the film's are stiff), balls
+  still merge more than the film's, and the deep amber of the film's valleys is only hinted at.
+  Chenille: no blue furry balls nor the continuous ruffle underneath (cups stand in for it); the
+  belt reads sage rather than teal. Arche: the film's stacks are taller and tilt every way. Frame
+  rate of the new types not measured with the pane in view (one reading: 12.5 ms on arche). The
+  dark studio was judged on stills of five creatures, not in motion, and not yet by the owner.
+  The default palette is `orange`: a new type picked in the panel keeps it unless the palette is
+  set to `auto`.
+
+**Later the same session: frills, nacre scales, iridescence.** Two more film shots became
+archetypes, and the owner asked for a slight iridescence.
+
+- `volants` (film 0:12, `src/creature/archetypes/volants.ts`): a snaking tube in a fur of short
+  `spine`s with two or three ruffled frills wound round it: a wide pale one turned towards the
+  viewer half-way along, a narrow dark glossy one against it (the one that shows the thin-film
+  colours), sometimes a pale violet third. The frills are `buildFrill` (`src/geometry.ts`): a
+  strip rooted on a line of the tube whose edge swings sideways and laps back along the tube
+  (`curl`), ending in a rounded lip; they belong to the body mesh, and spines are not planted
+  at their feet. What made them read as ruffles: a fold about a quarter of the frill's width
+  long, a swing no larger than the fold, and all of it towards the edge (`v²`: flat at the
+  root). On the inside of a bend of the tube the frill is squeezed along it: it stops short of
+  where the squeeze reaches a quarter and its curl is squeezed with it (it crossed itself there).
+- Frills move, and it is the shader that folds them. The owner found a first movement (a small
+  to-and-fro of the folds added to a static mesh) not fluid: "only deformed by the creature's
+  general deformation". Now the mesh holds the sheet **unfolded** and `frillSetup` (`waves.ts`)
+  makes the folds. A second remark followed ("I see practically no difference: the folds
+  should undulate"): a pattern only sliding along at 1.6 rad/s read as a stiff pleated collar
+  carried about by the creature. Now the folds run at ≈ 3.3 rad/s with the edge trailing the
+  root (`lag`), swell and flatten as they go, a longer wave runs up through them the other
+  way, and a slow broad billow carries the whole from side to side; it also works out the folded normal (from the tangents along and across) and
+  gives the sheet its thickness along it, in the colour, depth and normal materials alike.
+  Attributes `aFrill`, `aFrill2`, `aFrill3` (see `waves.ts`), nil on every other part of a body
+  (`Builder.pushBody`). A travelling fold is the same family of shapes as at rest, so it cannot
+  make the frill cross itself. Consequences: anything reading the body mesh on the CPU (picking,
+  the path tracer) sees flat fans; the shape of a fold lives in two places (`buildFrill` for
+  the amplitudes, `frillSetup` for the wave), keep them in step.
+- `ecailles` (film 0:58, `archetypes/ecailles.ts`): an egg head on a stalk covered with nacre
+  discs, a dark "dipped" patch, beads of two colours on the stalk. **Third version**, after the
+  owner's remarks in turn: regular rings were "far too basic" and still; a loose spiral showed
+  too much body and went through the beads of the neck; and, looking closely at the film, the
+  discs are the heads of small pins. Now each scale is a `tack` (`primitives.ts`): a short stem
+  leaning up from the surface (0.62 rad) and a disc hung from it by a point near its upper edge
+  (`TACK_OFFSET`). They are sown at random (Poisson, 0.36 of a disc apart) and each tries four
+  sizes × five stem lengths, keeping the first that touches nothing already standing (`apart`:
+  rim against face, stem against face, in three poses of the nod); beads of the neck are kept
+  only where they clear every disc and stem (`clears`). That gives the film's dense, disordered
+  overlap: ≈ 500–600 discs at different heights (disc ≈ 0.245). The lean falls to almost
+  nothing towards the crown (`down · n`): with stems leaning up everywhere they all made for
+  the same point and the crown stayed bald. A rim is also kept out of the body (`offBody`). What did not work: stems square to a centred
+  disc (long stems, body showing, "lollipops" on the silhouette): density needs short leaning
+  stems, which need the disc set off or its upper rim enters the body.
+- Scales move: `flap` (`WaveOptions`, `FleshOptions`; 0.09 on `tack`) nods each instance about
+  its root (turn about instance Z) in a slow wave, 0 … +0.18 rad, in the vertex shader of the
+  colour, depth and normal materials alike. The placement test covers 0 … 0.2.
+- **Scales are not in `maxPenetration`.** Measure them with `tools/scalecheck.js`
+  (`await import('/tools/scalecheck.js'); scaleCheck([0, 0.5, …])`): discs through discs, stems
+  through discs, discs through beads, at given times of the wave. Six seeds × ten instants:
+  0, 0 and 0; generation ≈ 1.2–1.6 s. It does not test scales against the body, and it copies
+  the flap formula of `waves.ts` and the tack's proportions by hand: keep them in step.
+- Iridescence (`iridescence` in `FleshOptions`): three's thin film in the highlights, plus a
+  faint tint of the whole face (pink / green) in `flesh.ts`. The owner found a first tint driven
+  by the angle of view "in the wrong frame of reference": the colours ran across the whole
+  creature. It is now mostly a function of the place on the element with a phase of its own per
+  instance (`vMot`), strength 0.17 × `iridescence`. `tack` 1, `pearl` 0.5, and 1 on the body
+  **only where it is a thin sheet** (`aThin` > 0.3: the frills, also made glossier there).
+- Checks: volants penetration at rest 0–0.0006 on four seeds (3 000–3 900 spines); ecailles
+  see `scalecheck` above; shots anemone `[52.6, 51.0, 52.7]` (unchanged); straws read
+  `[60.3, 56.7, 52.6]`, `[65.7, 66.8, 65.8]`, `[64.1, 65.9, 65.7]` and `[63.6, 63.7, 63.3]` on
+  four captures of the same code: the ribbon moves, and a capture in a background tab does
+  not land on the reference's instant, so ±5 there is noise (the picture is intact, looked
+  at); `npm run build` passes. Not measured this time: frame rate and penetration over time for
+  volants (the tab was in the background), frills against spines in motion (by eye only), and
+  nothing tests a frill for crossing itself.
+- Gaps: seen edge-on from below the wide frill still shows pointed pleats; the film's frills are
+  fuller (more, deeper lobes that overhang) and its fur blunt and denser; our scales nod in one
+  smooth wave where the film's flutter one by one; the old `scale` kind is left unused.
+
+## Earlier: tenth session (2026-12-06)
 
 **Tenth session (2026-12-06): technical pass — structure, cost, light through the flesh.**
 
@@ -716,3 +845,129 @@ Biggest remaining gaps (see `captures/straws-pair.png`):
   margin). Fit the lengths to the gap between cushions: long reach + short reach ≈ gap.
 - `tools/flicker.py <shot>` counts isolated pixels that jump between captures; use it before
   and after touching anything that produces highlights or edge filtering.
+
+### Volants: proportions and fold shape (2026-12-06, after three remarks from the owner)
+
+- Proportions read off the film (0:12) in tube radii: wide frill ≈ 1.2 beyond the surface, a fold
+  every ≈ 0.5; dark frill ≈ 0.65, a fold every ≈ 0.33; violet one just past the wide one; the
+  three rooted side by side; fur ≈ 0.25 R long and dense. Ours were twice too wide and the fur
+  twice too long: widths, fold counts and fur set accordingly, no spines between the frills, and
+  the wide frill stands up across the view (`facing`).
+- Fold shape: a meander (sideways sin − 0.067 sin 3, along sin 2 + 0.045 sin 4, swing 0.6 of a
+  fold's length, curl 1.17, lap growing as the square of the swing). Pure, it read as machined
+  ("too regular / artificial"): `buildFrill` now lets the fold length wander (0.5–1.5 × the mean
+  over a few folds, phase integrated along the tube), long folds deeper and overhanging further,
+  with a separate ±16 % depth drift. `aFrill4.x` carries the distance along the tube so that the
+  rows still billow together.
+- Squeezed folds (inside of a tube bend) are made shallower by the same factor: at full depth
+  they crumpled into each other there.
+- Checks: spine penetration 0 on seeds 11, 4, 23 at rest; `npm run build` passes; folds seen to
+  travel on uTime-stepped stills (background tab), not watched live.
+- Gaps: the film's edge is ruffled much tighter and finer than ours (small omega loops on a
+  pleated fan), its tube coils on itself; nothing tests a frill crossing itself or the spines in
+  motion; frame rate not measured for this creature.
+
+### Trompe: a new creature after film 0:14 (2026-12-06)
+
+- `archetypes/trompe.ts`, palette `calice`. A heap of blended balls packed with short open tubes
+  (`straw`, ≈1 500, bores varying with a noise), a ribbed neck flaring into a bell, a fringe of
+  `rod`s in two rows round the rim, `clubShort`s on the back of the flare, two thick collars
+  (`buildFrill` along a circle round the axis, seam underneath) and a tail of `hair`s.
+- Neck, flare, lip and inside of the bell are one surface: `buildRevolve` (geometry.ts), a profile
+  turned about a straight axis that may double back and whose radius varies round the axis (ribs
+  outside, ripples inside).
+- Checks: `maxPenetration` 0.001–0.004 over seeds 11, 4, 23, 7, 31 right after generation (two
+  seeds above the 0.003 aim; the reading moved between two runs of the same seed); `npm run build`
+  passes. Not measured: frame rate, penetration over time, the collar or the bell against the
+  coat in motion (neither is simulated).
+- Gaps with the film: its body is several distinct cauliflower lumps, ours reads as one ball;
+  its tubes are funnel-mouthed and of more varied sizes; its neck ribs are free-standing
+  lamellae, ours a relief; its bell is deeper and redder inside with violet clubs on the lip;
+  its collar is evenly lit cream (ours has dark patches in the folds); its tail is far longer and
+  denser (most of our hairs are pruned for overlapping).
+
+### Light seen through the flesh, and the lighting for it (2026-12-06, owner's request)
+
+- Owner: the film shows "une jolie lumière par transparence", the project not at all; and the
+  lighting should be revisited to favour it.
+- Finding: the shadow maps hold the faces turned away from the light (three's default shadow
+  side), so the thickness read for a part's own far face is nil: the "crossed" term only ever
+  lit what stands behind another part, and a face turned away from a light got the wrap of the
+  terminator and the narrow forward lobe, nothing else.
+- Added `uSssBack` (flesh.ts, GUI "lumière par transparence", default 1.2): every light gives
+  the face turned away from it a diffuse share, in a deepened shade of the part's colour
+  (albedo^2.2 brought back to its level), warmed half way by `uSssTint`, scaled by `vThin` and
+  the material's glow, lightly clouded. Applies to the back light too, which has no shadow map:
+  nothing but `vThin` stands for the thickness there.
+- Lighting defaults changed (were the owner's: key (-4.5, 6.2, 3.2), back 2.5): key box nearly
+  overhead (-3.4, 7, 0.6), back light 3.2. Shots keep their own key.
+- Trompe: bell wall and ribs made more translucent (`thin` 0.95 inside, 0.55-0.9 outside).
+- Measured, same session, `uSssBack` 0 → 1.2 with the full warm tint: anemone
+  53.1/50.6/52.5 → 53.5/53.9/55.7 (worse: white fingers pinker, and the two captures are not the
+  same instant), straws 65.7/66.8/66.0 → 65.3/66.7/66.6. The tint was halved after that and the
+  shots not measured again. `npm run build` passes.
+- Still far from the film: its back-lit walls glow deep red-orange and its folds have warm
+  shadows; ours gain luminosity and some saturation only. The black patches in the trompe's
+  collar are the dark body seen at the bottom of the folds, not the material.
+
+### Lighting rebuilt round the key (2026-12-06, owner: "trop plat", "rendu démo 3D")
+
+- The owner judged the previous step (light seen through the flesh, key overhead) flat, and the
+  film's lighting "beaucoup plus travaillé et cinématographique".
+- Measured on the trompe (luminance percentiles 5/25/50/75/95 over the body): everything on
+  0.29/0.47/0.73/0.87/0.93; key off 0.20/0.36/0.62/0.76/0.88; key alone 0.15/0.28/0.46/0.61/0.79.
+  No single fill mattered (each off moved the median by 0.01-0.08), together they lit the
+  picture without the key: ambient scattering, screen-space bounce, environment, and the back
+  light, which casts no shadow and reached every face turned to the camera. Film frames: 10th
+  percentile 0.10-0.19 where ours had 0.35.
+- New defaults (settings.ts; old values in the comment there): key close (4.5 instead of 8) at
+  (-3.5, 6.5, 2.5), keyLight 12, shadow 0.9, directOcc 0.9, ao 1.5, environment 0.07, gi 0.8,
+  backLight 1.8, vignette 0.22, and `sssAmbient` 0.18 — now a render setting (was the uniform's
+  own default, 0.66), so a shot can override it.
+- flesh.ts: from the back light (the directional one, flagged `sssRimLight` in the light loop)
+  the diffuse light-through only reaches outlines; from the keys it is unchanged.
+- The anemone shot keeps the former, milky lighting as its own override (with the new defaults
+  it went from 53 to 59.7/58.7/59.0); straws keeps `gi` 1.78 and `sssAmbient` 0.66.
+- After: anemone 53.1/52.1/53.3, straws 64.7/61.2/59.4 (straws is known to wander 60-66 between
+  captures). `npm run build` passes. Trompe seed 4 `maxPenetration` 0.0023.
+- Not done: the film's backdrop gradients differ shot by shot (dark above and bright below at
+  0:12), its shadows are deep but coloured where ours can go black between elements (medusa),
+  and nothing was judged in motion or at the owner's own camera.
+
+### Fill cut a second time (2026-12-06, owner: "continue, mais l'ambient est trop fort")
+
+- Lowering only the ambient settings (environment, sssAmbient, gi, backlit) no longer changed
+  the picture. Under-exposed to stay off the tone curve, on the trompe: lit side 0.44, side away
+  from the key 0.29; key off 0.09 both; every fill off 0.13 / 0.06. What lifted the far side was
+  spread over the back light, the baked bounce, the wrap, the two light-through terms and the
+  ambient scattering, each for 0.03-0.07.
+- New defaults: environment 0.03, sssAmbient 0.05, gi 0.6, backLight 0.6 (settings.ts);
+  uSssScale 0.8, uSssWrap 0.35, uBounce 0.6, uSssThrough 1.2 (flesh.ts; these four are not
+  render settings, so the shots take them too).
+- Trompe, tone-mapped: lit side median 0.71 → 0.66, far side 0.57 → 0.43 (10th percentile
+  0.22 → 0.16).
+- After: anemone 52.4/50.8/52.1, straws 65.5/66.9/66.4 (inside its usual 60-66 wander, at the
+  top of it). `npm run build` passes.
+- Still open: black between the medusa's cups (the film's shadows keep a colour), backdrop
+  gradients per shot, nothing judged in motion.
+
+### Fill cut a third time (2026-12-06, owner: "encore moins d'ambiance")
+
+- New defaults: environment 0.008, sssAmbient 0, gi 0.25, backLight 0.15, shadow and directOcc
+  1, keyLight 14, keySize 1.1 (settings.ts); uSssScale 0.45, uSssWrap 0.18, uBounce 0.2,
+  uSssThrough 0.7 (flesh.ts). The anemone shot keeps keySize 1.55.
+- Trompe, tone-mapped: lit side median 0.67 → 0.64, far side 0.44 → 0.36 (10th percentile
+  0.17 → 0.13). Diminishing returns: the two steps tried gave 0.38 and 0.36. What lights the
+  far side now comes from the key itself (its light through the flesh, `uSssBack`, the
+  screen-space subsurface blur, the size of the box), not from ambient terms.
+- After: anemone 51.0/49.6/49.9 (a little better), straws 66.0/67.3/66.3 (top of its usual
+  wander). `npm run build` passes.
+- Still open: black between the medusa's cups, backdrop gradients per shot, nothing judged in
+  motion.
+
+### Key moved to the side (2026-12-06, owner's go-ahead)
+
+- Default key direction (-3.5, 6.5, 2.5) → (-6, 4, 2.5), same distance. Trompe: flank towards
+  the key 0.56 → 0.47 (median luminance), lower far flank 0.38 → 0.31 (10th percentile
+  0.17 → 0.11). A lower, purely lateral key (-6.5, 3.2, 0.8) gave the same far flank.
+- Both shots carry their own key: not measured again. `npm run build` passes.

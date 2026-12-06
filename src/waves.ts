@@ -136,6 +136,18 @@ attribute vec3 iOffset;
 #define iBend iBase.w
 #else
 attribute float aThin;
+// Frills (geometry.ts, buildFrill): the mesh holds the sheet unfolded, the folds are made here so
+// that they can travel. aFrill: xyz the sideways direction times the swing at this point, w the
+// phase of the folds; aFrill2: xyz the direction along the tube, w the phase per unit of length;
+// aFrill3: x the growth of the swing outwards, y the lap of the curl, z half the thickness, w the
+// face (+1 / -1, 0 for what is not a frill).
+attribute vec4 aFrill;
+attribute vec4 aFrill2;
+attribute vec4 aFrill3;
+// x the distance run along the tube.
+attribute vec4 aFrill4;
+float frillOn;
+vec3 frillMove, frillNrm;
 #endif
 
 float waveFlex( vec3 p ) {
@@ -262,7 +274,7 @@ float organicSwell( vec3 root, float g, out float slope ) {
 // angle coatAngle), the ribbon's fold at its root, and its organic meander and swell at this height.
 mat3 coatM;
 vec3 coatRoot, coatScale2, coatA, coatB, coatK;
-float coatLen, coatAngle, coatTurn, coatCurve;
+float coatLen, coatAngle, coatTurn, coatCurve, coatFlap;
 vec2 coatFold;
 vec2 coatBow, coatBowSlope;
 float coatSwell, coatSwellSlope;
@@ -279,6 +291,7 @@ void coatSetup( float height, float organic ) {
   float s = length( coatK );
   coatAngle = s < 1e-6 ? 0.0 : atan( s, dot( coatA, coatB ) );
   coatK = s < 1e-6 ? vec3( 0.0, 1.0, 0.0 ) : coatK / s;
+  coatFlap = 0.0;
   coatTurn = 0.0;
   coatCurve = 0.0;
   coatFold = vec2( 0.0 );
@@ -299,6 +312,49 @@ vec3 coatLean( vec3 v, float part ) {
   float c = cos( angle );
   return v * c + cross( coatK, v ) * sin( angle ) + coatK * dot( coatK, v ) * ( 1.0 - c );
 }
+// Flat things held by one edge (scales) lift and settle about that edge: a turn about the
+// instance's Z axis, which raises its +X side towards its +Y.
+vec3 coatFlapTurn( vec3 v ) {
+  vec3 k = normalize( coatM[ 2 ] );
+  float c = cos( coatFlap );
+  return v * c + cross( k, v ) * sin( coatFlap ) + k * dot( k, v ) * ( 1.0 - c );
+}
+#endif
+#ifndef USE_INSTANCING
+void frillSetup() {
+  float amp = length( aFrill.xyz );
+  // (A mesh without these attributes reads 0, 0, 0, 1: the swing tells a frill, not the face.)
+  frillOn = abs( aFrill3.w ) > 0.5 && amp > 1e-7 ? 1.0 : 0.0;
+  frillMove = vec3( 0.0 );
+  frillNrm = vec3( 0.0, 1.0, 0.0 );
+  if ( frillOn < 0.5 ) return;
+  vec3 side = aFrill.xyz / max( amp, 1e-9 );
+  vec3 along = aFrill2.xyz;
+  vec3 outw = cross( side, along );
+  float t = uTime * uWaveSpeed;
+  // The folds run down the frill, fast enough to be seen running, the edge trailing behind the
+  // root as cloth does; they swell and flatten as they go, a longer wave runs up through them the
+  // other way, and a slow, broad billow carries the whole from side to side. (A pattern that only
+  // slid along at a walking pace read as a stiff pleated collar being carried about.)
+  float lag = 2.2 * aFrill3.x;
+  float ph = aFrill.w - t * 2.6 - lag;
+  float ph2 = aFrill.w * 0.38 + t * 1.7 - lag * 0.5;
+  // The fold is a meander (the curve whose direction swings as a sine of the distance run: even
+  // loops that overhang, like the edge of a ruffle), in its first harmonics: sideways sin - 0.067
+  // sin 3, along the frill sin 2 + 0.045 sin 4. Kept nearly pure: uneven depths, a crimp and a
+  // strong second wave on top made the frills look hacked about beside the film's.
+  float m = 0.93 + 0.1 * sin( aFrill.w * 0.23 - t * 1.1 );
+  float w = ( sin( ph ) - 0.067 * sin( ph * 3.0 ) ) * m + 0.14 * sin( ph2 );
+  float dw = ( cos( ph ) - 0.2 * cos( ph * 3.0 ) ) * m + 0.053 * cos( ph2 );
+  // (By the distance along the tube, the same for the frills rooted side by side, which must
+  // billow together or they would meet.)
+  float run = aFrill4.x;
+  float billow = 0.38 * sin( run * 1.6 - t * 0.8 ) + 0.2 * sin( run * 3.1 + t * 0.47 + 1.9 );
+  frillMove = side * amp * ( w + billow ) + along * aFrill3.y * ( sin( ph * 2.0 ) + 0.045 * sin( ph * 4.0 ) );
+  // The folded sheet's normal, from its two tangents (along the tube, and outwards).
+  float stretch = 1.0 + aFrill3.y * 2.0 * aFrill2.w * cos( ph * 2.0 );
+  frillNrm = normalize( side * stretch - outw * stretch * aFrill3.x * ( w + billow ) - along * amp * aFrill2.w * dw );
+}
 #endif
 `;
 
@@ -308,6 +364,11 @@ export interface WaveOptions {
   height: number;
   /** Strength of the organic irregularity of the shape (0 for rigid things). */
   organic: number;
+  /**
+   * Scales: amplitude (radians) of the lift about the held edge, a slow wave travelling over the
+   * creature. Long compared with a scale, so that neighbours stay near parallel and cannot cross.
+   */
+  flap?: number;
 }
 
 /** First thing in main: the instance's shared quantities (see coatSetup). */
@@ -315,6 +376,13 @@ function setup(opts: WaveOptions): string {
   return /* glsl */ `
 #ifdef USE_INSTANCING
   coatSetup( ${opts.height.toFixed(3)}, ${opts.organic.toFixed(3)} );
+${opts.flap ? `  {
+    float ft = uTime * uWaveSpeed;
+    float fp = dot( coatRoot, vec3( 0.7, 2.6, 0.5 ) );
+    coatFlap = ${opts.flap.toFixed(3)} * uWaveAmp / 0.37 * ( 1.0 + 0.75 * sin( fp - ft * 1.3 ) + 0.25 * sin( fp * 0.43 + coatRoot.x * 1.1 + ft * 0.6 ) );
+  }
+` : ''}#else
+  frillSetup();
 #endif
 `;
 }
@@ -329,6 +397,7 @@ const POSITION_DEFORM = /* glsl */ `
     // The element leans from its root so that its tip lands where the physics put it
     // (iOffset, see physics.ts), bending on the way (coatChord).
     local = coatLean( local, coatChord( aGrad ) );
+    if ( coatFlap != 0.0 ) local = coatFlapTurn( local );
     vec3 carried = waveDisp( coatRoot );
     if ( uRibbon.z > 0.5 ) {
       carried += vec3( coatFold.x - sin( coatTurn ) * coatRoot.z, coatRoot.y, coatFold.y + cos( coatTurn ) * coatRoot.z ) - coatRoot;
@@ -339,6 +408,7 @@ const POSITION_DEFORM = /* glsl */ `
   }
 #else
   {
+    if ( frillOn > 0.5 ) transformed += frillMove + frillNrm * aFrill3.z * aFrill3.w;
     vec3 delta = waveDisp( transformed );
     if ( uRibbon.z > 0.5 ) {
       float turn, curve;
@@ -363,10 +433,12 @@ function normalDeform(opts: WaveOptions): string {
         : ''
     }
     vec3 w = coatLean( coatM * ( objectNormal / coatScale2 ), coatSlope( aGrad ) );
+    if ( coatFlap != 0.0 ) w = coatFlapTurn( w );
     if ( uRibbon.z > 0.5 ) w = ribbonTurn( w, coatTurn );
     objectNormal = w * coatM;
   }
 #else
+  if ( frillOn > 0.5 ) objectNormal = frillNrm * aFrill3.w;
   if ( uRibbon.z > 0.5 ) {
     float turn, curve;
     ribbonLine( position.x, turn, curve );

@@ -20,7 +20,7 @@ npm run dev
 - URL hash `#seed=7&type=anemone&palette=cobalt` reproduces a creature
 - "Exporter PNG (x2)" saves a high-resolution image
 
-Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`.
+Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`, `urchin`, `chenille`, `arche`, `volants`, `ecailles`, `trompe`.
 
 ## How it works
 
@@ -39,4 +39,5 @@ One wave field moves the body and the roots of the elements, computed identicall
 | `src/main.ts` | The current creature, the frame loop, `creatureDebug` console helpers |
 | `src/pacing.ts`, `src/gui.ts`, `src/pointer.ts`, `src/focus.ts`, `src/compare.ts` | Frame pacing, panel, pointer, focus, film-frame comparison |
 | `src/pathtrace.ts` | Path-traced reference |
+| `tools/film.js`, `tools/film_edit.py` | Presentation film: clips recorded offline at fixed steps (`film_cast.json`), cut with Pillow + ffmpeg (`film_cut.json`) |
 | `tools/` | Image comparison (`compare.py`, `imgdiff.py`, need Pillow), repeatable stills and frame timings (`bench.js`), motion measures |

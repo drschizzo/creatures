@@ -286,3 +286,122 @@ export function paddle(height = 2.2, stalk = 0.07, segments = 28): Primitive {
   const g = mergeGeometries([lathe(p, 8), disc])!;
   return { geometry: g, height, uniform: true };
 }
+
+/** Tapering spine with a round tip: half as wide at the tip as at the root (the film's urchin balls). */
+export function spine(segments = 10): Primitive {
+  const p: ProfilePoint[] = [];
+  const tipR = 0.25;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    p.push({ r: 0.5 - (0.5 - tipR) * Math.pow(t, 0.8), y: t * 0.96, grad: t, shade: 1 });
+  }
+  for (let k = 1; k <= 5; k++) {
+    const a = (k / 5) * (Math.PI / 2);
+    p.push({ r: tipR * Math.cos(a), y: 0.96 + 0.04 * Math.sin(a), grad: 1, shade: 1 });
+  }
+  return { geometry: lathe(p, segments), height: 1, uniform: false };
+}
+
+/** Rod that thickens a little towards a flat end with a soft edge, like a cut length of silicone cord. */
+export function rod(segments = 12): Primitive {
+  const p: ProfilePoint[] = [];
+  const r = (t: number) => 0.5 * (0.74 + 0.26 * THREE.MathUtils.smoothstep(t, 0.35, 0.95));
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    p.push({ r: r(t), y: t * 0.965, grad: t, shade: 1 });
+  }
+  for (let k = 1; k <= 4; k++) {
+    const a = (k / 4) * (Math.PI / 2);
+    p.push({ r: 0.38 + 0.12 * Math.cos(a), y: 0.965 + 0.035 * Math.sin(a), grad: 1, shade: 1, lip: 0.5 });
+  }
+  p.push({ r: 0.2, y: 0.997, grad: 1, shade: 1 });
+  p.push({ r: 0, y: 0.994, grad: 1, shade: 1 });
+  return { geometry: lathe(p, segments), height: 1, uniform: false };
+}
+
+/** A stack of thin discs with rounded edges, standing on the surface (0.6 tall, 0.92 wide). Scale uniformly. */
+export function drum(discs = 4, segments = 24): Primitive {
+  const p: ProfilePoint[] = [];
+  const H = 0.6, th = H / discs, R = 0.46;
+  p.push({ r: 0, y: -0.08, grad: 0, shade: 1 });
+  p.push({ r: R - 0.07, y: -0.08, grad: 0, shade: 1 });
+  for (let d = 0; d < discs; d++) {
+    const y0 = d * th;
+    // Each disc: a groove, then a half-round edge.
+    p.push({ r: R - 0.07, y: y0, grad: (y0 / H) * 0.8, shade: 0.55 });
+    for (let k = 1; k < 6; k++) {
+      const a = -Math.PI / 2 + (k / 6) * Math.PI;
+      p.push({ r: R - 0.035 + Math.cos(a) * 0.035, y: y0 + th * (0.5 + 0.42 * Math.sin(a)), grad: ((y0 + th * 0.5) / H) * 0.8 + 0.1, shade: 1 });
+    }
+  }
+  p.push({ r: R - 0.06, y: H, grad: 1, shade: 1 });
+  p.push({ r: R * 0.4, y: H - 0.012, grad: 1, shade: 1 });
+  p.push({ r: 0, y: H - 0.015, grad: 1, shade: 1 });
+  return { geometry: lathe(p, segments), height: H, uniform: true };
+}
+
+/**
+ * A scale: a thin, slightly domed disc held by its edge. The disc lies in the instance's XZ
+ * plane (its face is +Y), the root on the origin and the free edge at +X; aGrad runs from the
+ * root to the free edge. Scale uniformly.
+ */
+export function scale(segments = 22): Primitive {
+  const p: ProfilePoint[] = [];
+  const th = 0.085, dome = 0.05;
+  p.push({ r: 0, y: dome, grad: 0, shade: 1 });
+  for (let i = 1; i <= 5; i++) {
+    const r = (i / 5) * 0.455;
+    p.push({ r, y: dome * (1 - (r / 0.5) ** 2), grad: 0, shade: 1 });
+  }
+  for (let k = 1; k < 6; k++) {
+    const a = Math.PI / 2 - (k / 6) * Math.PI;
+    p.push({ r: 0.455 + 0.045 * Math.cos(a), y: -th / 2 + (th / 2) * Math.sin(a), grad: 0, shade: 1 });
+  }
+  for (let i = 5; i >= 0; i--) {
+    const r = (i / 5) * 0.455;
+    p.push({ r, y: -th + dome * 0.6 * (1 - (r / 0.5) ** 2), grad: 0, shade: 0.8 });
+  }
+  const g = lathe(p, segments);
+  g.translate(0.44, 0, 0);
+  const pos = g.getAttribute('position') as THREE.BufferAttribute, grad = g.getAttribute('aGrad') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) grad.setX(i, THREE.MathUtils.clamp((pos.getX(i) + 0.06) / 1.0, 0, 1));
+  g.computeVertexNormals();
+  return { geometry: g, height: 1, uniform: true };
+}
+
+/**
+ * A scale on its stem, like a flat-headed pin (film 0:58): a thin stem along +Y (root at the
+ * origin) carrying a disc square to it at y = 1, a little domed. Width scales the disc, length
+ * the stem, so discs of one size can stand at different heights.
+ */
+/** How far the disc of a tack is set off from its stem, in disc diameters. */
+export const TACK_OFFSET = 0.3;
+
+export function tack(segments = 22): Primitive {
+  const p: ProfilePoint[] = [];
+  const R = 0.5, top = 1.03;
+  p.push({ r: 0, y: top, grad: 1, shade: 1 });
+  for (let i = 1; i <= 5; i++) {
+    const r = (i / 5) * (R - 0.04);
+    p.push({ r, y: top - 0.035 * (r / R) ** 2, grad: 1, shade: 1 });
+  }
+  // The rounded rim, then the under side sloping back to the stem.
+  for (let k = 1; k < 6; k++) {
+    const a = Math.PI / 2 - (k / 6) * Math.PI;
+    p.push({ r: R - 0.04 + 0.04 * Math.cos(a), y: 0.965 + 0.03 * Math.sin(a), grad: 1, shade: 1 });
+  }
+  p.push({ r: 0.36, y: 0.935, grad: 0.95, shade: 0.8 });
+  p.push({ r: 0.16, y: 0.925, grad: 0.9, shade: 0.7 });
+  p.push({ r: 0.07, y: 0.9, grad: 0.85, shade: 0.7 });
+  p.push({ r: 0.045, y: 0.82, grad: 0.7, shade: 0.8 });
+  p.push({ r: 0.04, y: 0.4, grad: 0.35, shade: 0.85 });
+  p.push({ r: 0.05, y: 0, grad: 0, shade: 0.8 });
+  // (A lathe is turned from the bottom up: the other way round it comes out inside out.)
+  const g = lathe(p.reverse(), segments);
+  // The disc hangs from the stem by a point near its upper edge: set off along +X (TACK_OFFSET),
+  // the top of the stem bending over to meet it.
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + TACK_OFFSET * THREE.MathUtils.smoothstep(pos.getY(i), 0.78, 0.92));
+  g.computeVertexNormals();
+  return { geometry: g, height: 1, uniform: false };
+}

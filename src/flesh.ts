@@ -17,20 +17,31 @@ export const sss = {
   uSpeck: { value: 0 },
   uSssDistortion: { value: 0.35 },
   uSssPower: { value: 2.2 },
-  uSssScale: { value: 1.12 },
-  uSssAmbient: { value: 0.66 },
-  uSssWrap: { value: 0.6 },
+  // (1.12, wrap 0.6, bounce 1.4 and through 1.74 until 2026-12-06: with the rest of the fill they
+  // lifted the side away from the key to four fifths of the lit side.)
+  // (Then 0.8, 0.35, 0.6 and 1.2, and cut again.)
+  uSssScale: { value: 0.45 },
+  // (Set from the render settings, pipeline.ts.)
+  uSssAmbient: { value: 0.18 },
+  /** How much of that ambient scattering the studio gives: 1 in a light studio, less in a dark one, where the key does the modelling (set by stage.ts). */
+  uSssStudio: { value: 1 },
+  uSssWrap: { value: 0.18 },
   uSssTint: { value: new THREE.Color(1.0, 0.72, 0.62) },
   /** Strength of the baked one-bounce light (bake.ts). */
-  uBounce: { value: 1.4 },
+  uBounce: { value: 0.2 },
   /** How much the baked sky visibility also dims direct light (shadow maps miss the finest crevices). */
   uDirectOcc: { value: 0.47 },
   /** Light through the material, from the shadow maps: extinction per world unit and strength. */
   uSssDensity: { value: 9 },
-  uSssThrough: { value: 1.74 },
+  uSssThrough: { value: 0.7 },
   /** Share of that light a face lit directly gives back from inside (the glow of a milky body), no shadow map involved. */
   // (0.07 keeps the frame as bright as when that share came from the shadow maps' noise; 0.3 bleaches orange to yellow.)
   uSssFill: { value: 0.07 },
+  /**
+   * Light seen by transparency: what a light gives the face turned away from it, having crossed
+   * the part (thin sheets, tubes, stems), deep and saturated in the part's own colour.
+   */
+  uSssBack: { value: 1.2 },
   /**
    * How uneven the inside of the flesh is: what crosses it (rims, light through, glow) varies with a
    * slow noise fixed to each element, the denser places also a shade darker (the skin's mottling).
@@ -70,7 +81,9 @@ float sssGlow = GLOW;
 // subsurface colour of film renderers.
 vec3 sssBody = vec3( 1.0 );
 // Per-fragment factors of the four transport terms of sssDirect (set by sssSetup).
-vec3 sssWrap, sssLeak, sssThrough, sssCrossTint;
+vec3 sssWrap, sssLeak, sssThrough, sssCrossTint, sssBack;
+// 1 while the light at hand is the back light (the directional one, which casts no shadow).
+float sssRimLight = 0.0;
 vec3 sssColor( const in vec3 albedo, float depth );
 void sssSetup( const in vec3 albedo, const in vec3 n ) {
   vec3 fleshHue = vDeep / max( 1e-3, max( vDeep.r, max( vDeep.g, vDeep.b ) ) );
@@ -102,6 +115,14 @@ void sssSetup( const in vec3 albedo, const in vec3 n ) {
   sssLeak = sssColor( under, 0.5 ) * mix( 0.18, 0.8, INNER ) * vThin * clear;
   sssThrough = sssColor( sssBody, 1.2 ) * uSssScale * vThin * sqrt( sssGlow ) * clear;
   sssCrossTint = sssColor( under, 0.7 ) * uSssThrough * min( sssGlow, 2.5 ) * 0.5 * clear;
+  // (Brought back to the level of the lit colour, then deepened: a pale part glows pale, a
+  // coloured one in a richer shade of itself, never darker than it is lit.)
+  // (Less clouded than the rest: over a broad back-lit sheet the full mottling drew blotches.)
+  sssBack = sssColor( sssBody, 1.2 ) / max( 0.25, pow( max( sssBody.r, max( sssBody.g, sssBody.b ) ), 1.2 ) ) * uSssBack * vThin * sqrt( sssGlow ) * mix( 1.0, clear, 0.35 )
+    // Whatever its pigment, flesh warms the light that crosses it: back-lit white silicone glows
+    // peach in the film, not white.
+    // (Half way only: at full strength the white fingers of the anemone shot turned pink.)
+    * mix( vec3( 1.0 ), uSssTint * uSssTint, 0.5 - 0.2 * sssChroma );
 }
 
 // Light that travelled under the surface comes out deeper and more saturated: each channel is
@@ -186,6 +207,16 @@ vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in ve
   float through = pow( saturate( dot( v, -h ) ), uSssPower );
   vec3 throughLight = mix( dl.color, unshadowed, vThin * 0.85 );
   vec3 light = terminator * dl.color + shadowLeak * sssLeak + through * sssThrough * throughLight;
+  // 2b. …and diffusely, whatever the angle of view: the face turned away from the light shows
+  //     the light that fell on the other side of the part. (The shadow maps hold the faces
+  //     turned away from the light: such a face is only in shadow if something else stands
+  //     between it and the light, which is what dl.color says.)
+  float backLit = saturate( ( -ndl + 0.25 ) / 1.25 );
+  //     The back light has no shadow map, so nothing says how much flesh stands behind a face:
+  //     given to every face turned to the camera it was a flat fill that outshone the key (the
+  //     picture hardly changed with the key off). From it, only the outline glows.
+  float outline = pow( 1.0 - saturate( dot( n, v ) ), 2.0 );
+  light += backLit * backLit * sssBack * mix( dl.color, unshadowed, 0.3 ) * mix( 1.0, outline, sssRimLight );
   #ifdef SSS_BUBBLE
   // 3. Glassy beads act as little lenses: the light that enters on the lit side is gathered into
   //    a bright crescent on the far side, inside the bead.
@@ -209,7 +240,7 @@ function injectScattering(chunk: string): string {
   const spotShadow = /(directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( spotShadowMap\[ i \][^;]+;)/;
   if (!spotShadow.test(chunk)) console.warn('flesh: spot shadow lookup not found, no light through the material');
   return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
-    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );`)
+    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tsssRimLight = ${m.includes('getDirectionalLightInfo') ? '1.0' : '0.0'};`)
     .replace(spotShadow, (m) => `${m}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) ) sssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
     .replace(
     /RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/g,
@@ -222,10 +253,17 @@ export interface FleshOptions {
   roughness?: number;
   clearcoat?: number;
   clearcoatRoughness?: number;
+  /**
+   * Thin-film colours in the highlights (nacre, wet membranes), 0..1. On a mesh that is not
+   * instanced it only shows on its thin sheets (aThin), which are also made glossier: frills.
+   */
+  iridescence?: number;
   sheen?: number;
   side?: THREE.Side;
   /** Multiplier of the tentacle sway (0 for rigid things such as beads). */
   sway?: number;
+  /** Scales: lift about the held edge in a slow travelling wave (radians, see WaveOptions). */
+  flap?: number;
   /** Irregular, grown shape (meander and swellings; default 1 for what sways, 0 for rigid things). */
   organic?: number;
   /** Mottled, powdery surface: slow variations of tone and of roughness (default 0.16). */
@@ -288,14 +326,14 @@ export interface FleshSet {
 
 export function makeFlesh(opts: FleshOptions): FleshSet {
   const side = opts.side ?? THREE.FrontSide;
-  const waveOpts: WaveOptions = { sway: opts.sway ?? 1, height: opts.height ?? 1, organic: opts.instanced ? opts.organic ?? ((opts.sway ?? 1) > 0 ? 1 : 0) : 0 };
+  const waveOpts: WaveOptions = { sway: opts.sway ?? 1, height: opts.height ?? 1, organic: opts.instanced ? opts.organic ?? ((opts.sway ?? 1) > 0 ? 1 : 0) : 0, flap: opts.flap };
   // (Beads, coins and pearls are smooth: on them a wandering tone reads as a film of dirt.)
   const mottle = opts.mottle ?? ((opts.sway ?? 1) > 0 || !opts.instanced ? 0.16 : 0), speck = opts.speck ?? 0;
   const occ = opts.baseOcclusion ?? 1;
   const [g0, g1] = opts.gradRange ?? [0, 1];
   const glow = opts.glow ?? 1;
   const cavity = opts.cavity ?? 0, deepInside = opts.deepInside ?? 0, deepTip = opts.deepTip ?? 0, lip = opts.lip ?? 0, heap = opts.heap ?? 0;
-  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}`;
+  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}`;
   // Depth inside the cavity in inner radii: the profile stores it for a square instance, the
   // instance's own proportions (length / width) stretch it.
   const cavDepth = 'aShade.y * length( instanceMatrix[ 1 ].xyz ) / max( length( instanceMatrix[ 0 ].xyz ), 1e-5 )';
@@ -310,6 +348,9 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
     sheenRoughness: 0.55,
     sheenColor: new THREE.Color(1, 1, 1),
     specularIntensity: 1.0,
+    iridescence: opts.iridescence ?? 0,
+    iridescenceIOR: 1.33,
+    iridescenceThicknessRange: [240, 520],
     side,
   });
 
@@ -351,7 +392,7 @@ vVis *= ribbonOpen( coatRoot );`
         `#include <common>
 ${varyings}
 uniform float uBounce, uDirectOcc, uMottle, uSpeck;
-uniform float uSssDistortion, uSssPower, uSssScale, uSssAmbient, uSssWrap, uSssDensity, uSssThrough, uSssFill, uSssCloud, uSssRadius, uSssDeep, uSssPale, uInnerTint, uInnerRim;
+uniform float uSssDistortion, uSssPower, uSssScale, uSssAmbient, uSssStudio, uSssWrap, uSssDensity, uSssThrough, uSssFill, uSssBack, uSssCloud, uSssRadius, uSssDeep, uSssPale, uInnerTint, uInnerRim;
 uniform vec3 uSssTint;
 ${opts.bubble ? '#define SSS_BUBBLE' : ''}
 ${crossed ? '#define SSS_CROSSED' : ''}
@@ -383,7 +424,21 @@ float fleshCloud = 0.5;`,
       // rings of the straws).
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>
+        `#include <color_fragment>${
+          (opts.iridescence ?? 0) > 0
+            ? `
+// Nacre: besides the thin film in the highlights, the whole face takes faint colours that turn
+// with the angle of view and drift over the surface (pink, green, a little blue).
+{
+  float pearlNV = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
+  // (Mostly a matter of where on the element, each with its own phase: tied to the angle of view
+  // alone the colours ran across the whole creature instead of across each scale.)
+  float pearlPh = 6.2832 * ( 0.3 * pearlNV + 0.3 * sin( dot( vMot, vec3( 0.5, 0.3, 0.62 ) ) ) + 0.22 * sin( dot( vMot, vec3( -0.42, 0.2, 0.5 ) ) + 2.0 ) );
+  vec3 pearl = 0.5 + 0.5 * cos( pearlPh + vec3( 0.0, 2.1, 4.2 ) );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), 0.7 + 0.6 * pearl, ${(0.17 * (opts.iridescence ?? 0)).toFixed(3)}${instanced ? '' : ' * smoothstep( 0.3, 0.8, vThin )'} );
+}`
+            : ''
+        }
 {
   fleshCloud = fleshNoise( vMot );
   fleshMottle = 0.65 * fleshCloud + 0.35 * fleshNoise( vMot * 2.7 + 5.3 );
@@ -404,6 +459,14 @@ diffuseColor.rgb = mix( diffuseColor.rgb, pow( max( diffuseColor.rgb, vec3( 1e-4
       // A skin is not evenly smooth: the highlight breaks up instead of running along the element.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ${(mottle * 2.2).toFixed(3)} * uMottle * ( fleshMottle - 0.5 ), 0.05, 1.0 );`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SSS_FUNCTION}`)
+      .replace(
+        '#include <lights_physical_fragment>',
+        (opts.iridescence ?? 0) > 0
+          ? `${instanced ? '' : 'float fleshSheet = smoothstep( 0.3, 0.8, vThin );\nroughnessFactor = mix( roughnessFactor, 0.3, fleshSheet );\n'}#include <lights_physical_fragment>
+// The film is not of one thickness: its colours drift slowly over the surface.
+material.iridescenceThickness = 380.0 + 140.0 * sin( dot( vMot, vec3( 0.9, 0.5, 1.1 ) ) );${instanced ? '' : '\nmaterial.iridescence *= fleshSheet;\nmaterial.clearcoat = max( material.clearcoat, 0.5 * fleshSheet );\nmaterial.clearcoatRoughness = mix( material.clearcoatRoughness, 0.2, fleshSheet );'}`
+          : '#include <lights_physical_fragment>',
+      )
       .replace('#include <lights_fragment_begin>', injectScattering(THREE.ShaderChunk.lights_fragment_begin))
       .replace(
         '#include <lights_fragment_end>',
@@ -422,7 +485,7 @@ float directVis = mix( 1.0, skyVis, uDirectOcc );
 reflectedLight.directDiffuse *= directVis;
 reflectedLight.directSpecular *= directVis;
 reflectedLight.indirectDiffuse += vBounce * material.diffuseColor * uBounce;
-reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin * uSssAmbient * sssGlow * sqrt( skyVis ) * max( 1.0 + 0.5 * uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
+reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin * uSssAmbient * uSssStudio * sssGlow * sqrt( skyVis ) * max( 1.0 + 0.5 * uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
 // Glassy beads are thin milky shells, not solid white balls: what leaves towards the eye depends
 // on how much shell the line of sight crosses. Edge-on (the rim) it is the brightest part; just
 // inside, the sight goes through to the dim heap below; and the middle picks up the light the
@@ -467,7 +530,7 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
   reflectedLight.indirectDiffuse *= deep;
   // …and that skin scatters the surrounding light back: a pale, luminous rim around each
   // translucent element (untinted, added after the filter).
-  reflectedLight.indirectDiffuse += INNER * rimEdge * uInnerRim * uSssAmbient * material.diffuseColor * mix( 0.55, 1.0, vVis );
+  reflectedLight.indirectDiffuse += INNER * rimEdge * uInnerRim * uSssAmbient * uSssStudio * material.diffuseColor * mix( 0.55, 1.0, vVis );
 }`,
       )
       // A sub-pixel glint can be hundreds of times brighter than its neighbours; averaged with

@@ -179,8 +179,12 @@ export function fitRigid(batches: Map<Kind, Batch>): StaticSphere[] {
   for (const r of rigid) {
     near(r.centre, 2 * maxR, (o) => {
       if (o === r) return;
-      const half = r.centre.distanceTo(o.centre) / 2;
-      if (half < r.radius * r.scale) r.scale = half / r.radius;
+      // Half the gap each — unless one is much larger (a stack of discs among beads): then the
+      // gap is shared in proportion, or every small neighbour would shrink the large one.
+      const ratio = r.radius / o.radius;
+      const share = ratio > 1.6 || ratio < 0.625 ? r.radius / (r.radius + o.radius) : 0.5;
+      const room = r.centre.distanceTo(o.centre) * share;
+      if (room < r.radius * r.scale) r.scale = room / r.radius;
     });
   }
   // Sphere ↔ capsule at rest.

@@ -8,7 +8,7 @@ import type { CoatPhysics } from '../physics';
  * surface. Colour comes from smooth fields (zones, waving bands) plus a base→tip gradient per
  * element, which is what gives the reference film its organised, "grown" look.
  */
-export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa'] as const;
+export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa', 'urchin', 'chenille', 'arche', 'volants', 'ecailles', 'trompe'] as const;
 export type Archetype = (typeof ARCHETYPES)[number];
 
 export interface CreatureParams {

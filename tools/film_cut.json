@@ -1,0 +1,248 @@
+[
+ {
+  "kind": "solo",
+  "clip": "h01-helix-orange",
+  "dur": 4.5,
+  "fog": 3.2
+ },
+ {
+  "kind": "solo",
+  "clip": "h02-anemone-cobalt",
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "h03-straws-orange",
+  "dur": 2.5
+ },
+ {
+  "kind": "split",
+  "big": "s1-big-helix-cobalt",
+  "a": "s1-a-anemone-orange",
+  "b": "s1-b-straws-pastel",
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "h04-pompom-cobalt",
+  "dur": 2.0
+ },
+ {
+  "kind": "grid",
+  "cols": 3,
+  "rows": 2,
+  "clips": [
+   "t-helix-peche-11",
+   "t-dendrite-orange-23",
+   "t-medusa-pastel-11",
+   "t-straws-lavande-11",
+   "t-pompom-orange-23",
+   "t-anemone-peche-23"
+  ],
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "h05-dendrite-corail",
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "h06-medusa-peche",
+  "dur": 2.0
+ },
+ {
+  "kind": "split",
+  "big": "s2-big-pompom-corail",
+  "a": "s2-a-medusa-lavande",
+  "b": "s2-b-dendrite-peche",
+  "dur": 2.5,
+  "mirror": true
+ },
+ {
+  "kind": "solo",
+  "clip": "h07-helix-pastel",
+  "dur": 2.0
+ },
+ {
+  "kind": "grid",
+  "cols": 3,
+  "rows": 3,
+  "clips": [
+   "t-anemone-lavande-23",
+   "t-straws-corail-11",
+   "t-helix-lavande-23",
+   "t-medusa-orange-23",
+   "t-dendrite-lavande-23",
+   "t-pompom-pastel-23",
+   "t-helix-corail-11",
+   "t-straws-peche-11",
+   "t-medusa-corail-23"
+  ],
+  "dur": 3.0,
+  "inset": "i1-anemone-pastel",
+  "insetAt": 0.9
+ },
+ {
+  "kind": "solo",
+  "clip": "h08-straws-cobalt",
+  "dur": 2.0
+ },
+ {
+  "kind": "solo",
+  "clip": "h09-anemone-corail",
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "h10-medusa-cobalt",
+  "dur": 2.0
+ },
+ {
+  "kind": "grid",
+  "cols": 4,
+  "rows": 4,
+  "clips": [
+   "t-medusa-corail-23",
+   "t-dendrite-pastel-11",
+   "t-anemone-cobalt-23",
+   "t-pompom-lavande-23",
+   "t-helix-orange-23",
+   "t-straws-orange-23",
+   "t-medusa-lavande-23",
+   "t-dendrite-corail-11",
+   "t-anemone-pastel-23",
+   "t-straws-cobalt-11",
+   "t-helix-pastel-23",
+   "t-pompom-cobalt-23",
+   "t-medusa-peche-11",
+   "t-dendrite-orange-11",
+   "t-anemone-corail-11",
+   "t-straws-lavande-23"
+  ],
+  "dur": 3.0,
+  "inset": "i2-straws-peche",
+  "insetAt": 0.9
+ },
+ {
+  "kind": "solo",
+  "clip": "h11-pompom-peche",
+  "dur": 2.0
+ },
+ {
+  "kind": "solo",
+  "clip": "h12-dendrite-cobalt",
+  "dur": 2.5
+ },
+ {
+  "kind": "sheet",
+  "clips": [
+   "cast-straws-lavande-23",
+   "t-pompom-cobalt-23",
+   "cast-straws-pastel-11",
+   "cast-pompom-cobalt-23",
+   "cast-pompom-pastel-11",
+   "cast-dendrite-lavande-23",
+   "cast-straws-pastel-23",
+   "t-medusa-peche-11",
+   "t-medusa-corail-23",
+   "t-dendrite-corail-11",
+   "cast-straws-cobalt-23",
+   "t-straws-lavande-23",
+   "t-straws-corail-11",
+   "t-pompom-lavande-23",
+   "cast-pompom-peche-11",
+   "cast-dendrite-cobalt-23",
+   "t-pompom-pastel-23",
+   "cast-pompom-peche-23",
+   "cast-medusa-cobalt-23",
+   "cast-anemone-cobalt-23",
+   "cast-anemone-peche-23",
+   "cast-helix-peche-23",
+   "cast-anemone-cobalt-11",
+   "cast-dendrite-pastel-11",
+   "cast-straws-cobalt-11",
+   "t-dendrite-pastel-11",
+   "t-helix-lavande-23",
+   "t-anemone-cobalt-23",
+   "t-medusa-lavande-23",
+   "cast-helix-lavande-23",
+   "t-straws-orange-23",
+   "cast-anemone-pastel-11",
+   "cast-straws-peche-23",
+   "cast-dendrite-corail-23",
+   "cast-straws-lavande-11",
+   "t-anemone-corail-11",
+   "t-dendrite-lavande-23",
+   "t-helix-orange-23",
+   "t-anemone-pastel-23",
+   "cast-helix-lavande-11",
+   "cast-medusa-corail-23",
+   "cast-medusa-pastel-23",
+   "cast-pompom-cobalt-11",
+   "t-straws-cobalt-11",
+   "cast-helix-pastel-23",
+   "cast-medusa-cobalt-11",
+   "cast-helix-peche-11",
+   "cast-anemone-lavande-23",
+   "cast-straws-peche-11",
+   "t-medusa-orange-23",
+   "cast-medusa-peche-23",
+   "cast-dendrite-pastel-23",
+   "cast-anemone-corail-23",
+   "cast-dendrite-cobalt-11",
+   "cast-pompom-pastel-23",
+   "cast-anemone-peche-11",
+   "cast-pompom-lavande-23",
+   "cast-dendrite-peche-23",
+   "cast-helix-cobalt-23",
+   "cast-helix-pastel-11",
+   "cast-medusa-lavande-23",
+   "cast-pompom-lavande-11",
+   "t-helix-corail-11",
+   "cast-dendrite-lavande-11",
+   "t-helix-pastel-23",
+   "cast-anemone-lavande-11",
+   "cast-dendrite-peche-11",
+   "cast-medusa-pastel-11",
+   "cast-helix-cobalt-11",
+   "cast-medusa-lavande-11",
+   "t-straws-peche-11",
+   "t-dendrite-orange-11",
+   "cast-anemone-pastel-23",
+   "t-anemone-lavande-23",
+   "cast-medusa-peche-11"
+  ],
+  "centre": "t-medusa-corail-23",
+  "from": 2.2,
+  "to": 60,
+  "dur": 14.5,
+  "ink": 3.5
+ },
+ {
+  "kind": "title",
+  "dur": 4.5,
+  "top": 0.36,
+  "lines": [
+   {
+    "text": "Creature Machine",
+    "size": 88,
+    "weight": "light",
+    "lead": 1.9
+   },
+   {
+    "text": "procedural creatures \u00b7 three.js \u00b7 real time, in the browser",
+    "size": 40,
+    "weight": "light",
+    "level": 0.7,
+    "lead": 2.2
+   },
+   {
+    "text": "drschizzo.github.io/creatures",
+    "size": 36,
+    "weight": "light",
+    "level": 0.5
+   }
+  ]
+ }
+]

@@ -56,7 +56,7 @@ export function resizePipeline(width: number, height: number) {
 }
 
 /** Sets the passes' uniforms from the render settings. */
-export function applyPost(render: RenderSettings) {
+export function applyPost(render: RenderSettings, dark = false) {
   const g = gi.uniforms;
   g.uAo.value = render.ao;
   g.uGi.value = render.gi;
@@ -70,6 +70,7 @@ export function applyPost(render: RenderSettings) {
   g.uGiOcc.value = render.giOcc;
   gi.keyWorld.copy(keyCentre);
   sss.uDirectOcc.value = render.directOcc;
+  sss.uSssAmbient.value = render.sssAmbient;
   subsurface.uniforms.uRadius.value = render.sssRadius;
   subsurface.uniforms.uAmount.value = render.sssAmount;
   dof.uniforms.uAperture.value = render.aperture * 0.35;
@@ -77,7 +78,8 @@ export function applyPost(render: RenderSettings) {
   const f = finish.uniforms;
   f.uGrain.value = render.grain;
   f.uVignette.value = render.vignette;
-  f.uAberration.value = render.aberration;
+  // (Against a dark backdrop the colour fringes of bright edges show three times as much.)
+  f.uAberration.value = render.aberration * (dark ? 0.35 : 1);
   f.uSlope.value.set(render.gradeSlopeR, render.gradeSlopeG, render.gradeSlopeB);
   f.uOffset.value.set(render.gradeOffsetR, render.gradeOffsetG, render.gradeOffsetB);
   f.uPower.value.set(render.gradePowerR, render.gradePowerG, render.gradePowerB);

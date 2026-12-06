@@ -70,9 +70,10 @@ export function buildGui(h: GuiHooks): GUI {
   fR.add(sss.uMottle, 'value', 0, 2, 0.01).name('marbrure de la peau');
   fR.add(sss.uSpeck, 'value', 0, 2, 0.01).name('grains sombres');
   fR.add(sss.uSssScale, 'value', 0, 5, 0.01).name('translucidité');
-  fR.add(sss.uSssAmbient, 'value', 0, 1.5, 0.01).name('diffusion ambiante');
+  fR.add(render, 'sssAmbient', 0, 1.5, 0.01).name('diffusion ambiante');
   fR.add(sss.uSssThrough, 'value', 0, 4, 0.01).name('lumière traversante');
   fR.add(sss.uSssFill, 'value', 0, 0.5, 0.01).name('lueur interne (faces éclairées)');
+  fR.add(sss.uSssBack, 'value', 0, 3, 0.01).name('lumière par transparence');
   fR.add(sss.uSssCloud, 'value', 0, 2, 0.01).name('chair hétérogène');
   fR.add(sss.uSssRadius, 'value', 0, 0.3, 0.005).name('distance de diffusion');
   fR.add(sss.uSssDeep, 'value', 0, 3, 0.05).name('ombres saturées');

@@ -31,7 +31,8 @@ Read `README.md` first for the architecture. This file is the iteration log and 
    const d = creatureDebug, p = d.creature().physics;
    ({ ms: d.physicsMs(), pen: p.maxPenetration, n: p.count, worst: p.worst })
    ```
-   `pen` is the worst capsule overlap (world units) of the last step. Keep it ≲ 0.003
+   `pen` is the worst capsule overlap (world units) right now, measured exactly over all pairs
+   (heads included) each time it is read. Keep it ≲ 0.003
    (≈ 5 % of a straw radius). `worst` gives the pair and where along each (s, u ∈ [0, 1],
    0 = root): s or u ≈ 0 means a root-region contact, which the solver ignores by design
    (w < 0.04) and must be prevented at construction instead.
@@ -41,7 +42,132 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-06, seventh session)
+## Where things stand (2026-12-06, eighth session)
+
+The owner's four remarks: render still "plastic" rather than milky and organic, not enough variety
+of shapes, motion sometimes jerky, performance low. All measurements below are at the owner's
+defaults (seed 838877425, palette orange, density 1.45, length 1.5, relief 1.75) on a 120 Hz
+display, pane in the foreground.
+
+| shot | mean abs diff RGB | penetration now (`maxPenetration`, exact, see below) | physics |
+|---|---|---|---|
+| straws (density 1) | 64.9 / 65.2 / 64.8 (was 52.3 / 48.9 / 45.5: **the ribbon's folds move with the gait, the capture was not taken at the phase the camera was fitted on** — retake at a fixed gait phase before reading anything into it) | 0.0004 standing, folded 0.0072 | ≈3.1 ms (was 12.7), 6566 elements, 770 guides |
+| anemone | 53.5 / 51.8 / 52.9 (was 54.1 / 54.7 / 56.0) | 0.0014 | ≈3.5 ms (was 7), 1024 elements |
+
+Free mode, per archetype (physics ms · pops per second from `tools/jerk.js` · penetration p95 / max
+over 3 s of fixed steps · frame pacing reached):
+
+| archetype | elements (guides) | physics | pops/s (before) | penetration p95 / max | pacing |
+|---|---|---|---|---|---|
+| helix | 1071 (167) | 3.2 ms (was 7.8) | 112 (7756) | 0.0026 / 0.017 | 60 fps, resolution ×0.8 |
+| anemone | 1031 (126) | 2.9 ms (9.9) | 536 (11429) | 0.011 / 0.015 | 60 fps |
+| straws (blob variant) | 2928 (416) | 3.5 ms (15.8) | 1081 (19555) | 0.006 / 0.010 | 40–60 fps at the resolution floor |
+| pompom | 5921 (698) | 6.5 ms (26.4) | 163 (5049) | 0.014 / 0.036 | 40 fps at the resolution floor |
+| dendrite | 612 (193) | 0.9 ms (1.1) | 6 (774) | 0.0008 / 0.0014 | 60 fps |
+| medusa (new) | 1440 (239) | 2.1 ms | 52 | 0.005 / 0.006 | 60 fps |
+
+**The penetration numbers are not comparable with earlier sessions.** `maxPenetration` is now an
+exact all-pairs measure that also tests head against head (clubs, fingers); the old solver's own
+figure missed those. Measured with the new metric, the *old* solver gave helix 0.049 median /
+0.054 max, anemone 0.036 / 0.052, dendrite 0.029 / 0.039 — so the coats overlap less than before,
+but the target of ≲ 0.003 is only met by dendrite and the two shots.
+
+What changed:
+
+- **Physics by guides** (`src/physics.ts`, rewritten). One element in eight is a guide: a damped
+  spring on a dimensionless deflection, stepped at a fixed 60 Hz and interpolated to the frame.
+  The others take the weighted deflection of their three nearest guides standing the same way
+  (`FOLLOW`), saturated softly by the room their three tightest neighbours leave (`lim`). Contacts
+  are then swept over everything (Gauss-Seidel, a correction `corr` that persists and is released
+  slowly, bounded per frame so nothing pops), 1 to 4 sweeps while they still get somewhere, 2 at
+  most above 3000 elements. Root displacement is exact (`WaveTable`: the wave field's sines per
+  point, no trig per frame). The crest's swing choreography is no longer simulated.
+- **Jammed pairs are removed at construction** (`JAM` in `pruneFlexible`): two elements that cross
+  deep, high up (both sides of a crease leaning into each other) can't be parted by leaning and
+  shuddered against each other for ever — that was most of the pops of the blob straws (10700/s →
+  1081/s; penetration 0.087 → 0.010). Cost: 9 to 24 % fewer elements in creased bodies (straws
+  blob 3841 → 2928, anemone 1224 → 1031), which shows as a little more body between the fingers
+  of the anemone shot. A better fix would shorten the element instead of removing it.
+- **Frame pacing** (`src/main.ts`, the loop). The stutter the owner saw was not the simulation:
+  the page handed the GPU more frames than it could draw, and the browser stalled ≈95 ms every
+  twelve frames to drain the queue. Now a frame is submitted only if at most one is still on the
+  GPU (fences), frames are drawn every `cadence` refreshes (60 fps at most), and frames that miss
+  their slot drive the resolution down a notch (×0.67 at the lowest: pixel ratio 1.0 on a 2×
+  display), then the cadence. No GPU *time* is used: the GPU lowers its clock when it has spare
+  time (the same frame took 13 ms back to back, 25 ms with pauses), and a time budget chased it
+  down to 25 fps. `creatureDebug.pacing` shows the state; "résolution adaptative" in the GUI
+  turns it off; it is off in shot mode (the straws shot then runs at ≈26 fps, full resolution).
+- **GPU cost**: depth-only prepass before the colour pass (`ScenePass`, `prepassMaterial`), shadow
+  maps rendered once per frame instead of three times and at 1024, multisampling only on the
+  scene's own target (every post-processing pass was resolving 4× samples), translucent shadow
+  lookups on two of the four key samples (reverted since, see below).
+- **Soft bend** (`coatChord` / `coatSlope` in `src/flesh.ts`, `uSoft` = "courbure des tiges",
+  0.6): a leaning element bends like a rod clamped at its root instead of turning stiffly about
+  it; the tip still lands exactly where the physics put it.
+- **Organic shapes** (`organicBow`, `organicSwell`, `uOrganic` = "irrégularité organique"): each
+  element meanders sideways (most of it along a field that varies slowly over the body, so
+  neighbours go the same way) and swells and narrows along its length; nil at the root and back
+  on the axis at the tip, so the head stays on its capsule. Against the film this was the largest
+  visible gap: ours were straight off the lathe.
+- **Matte, powdery surface**: clearcoat and gloss cut on clubs, straws, beads, coins, paddles,
+  fingers and the body; tone and roughness wander slowly over the skin (`mottle`), a few dark
+  grains on fingers and body (`speck`, faded before they reach pixel size). None of the owner's
+  render / SSS defaults were touched, and no sharpening term was added.
+- **Variety**: new archetype `medusa` (a head crowned with ruffled cups, 5 to 8 tapering arms that
+  curl, beads in bands on their backs, a fringe of fingers, tubes underneath); `helix` comes in
+  three body forms read off the seed (`seed % 7`: conch, snake, horseshoe — the owner's default
+  seed stays the conch it was).
+
+Owner's feedback on the above, same day, and what was done:
+
+- *"On a perdu un peu en esthétisme, surtout sur helix : avant les filaments longs s'animaient un
+  peu indépendamment avec le courant, là ils ne semblent animés que par le mouvement général."*
+  Followers took exactly their guides' lean, so the coat swayed as one sheet. Every element now
+  adds a sway of its own (`physicsSettings.individuality`, 0.6, "indépendance des tiges"): small
+  eddies a few elements across, closed form (no extra simulation), slower and wider on long
+  elements, saturated with the rest. Cost: pops/s helix 112 → 214, anemone 536 → 1066, pompom
+  163 → 301 (still 30–50× under the old solver); physics time unchanged. **Not yet judged by the
+  owner** — if it is still too uniform, raise it, or give the guides a stiffness that depends on
+  their length.
+- *"Une sorte de voile en screen space avec des taches noires."* The motes. Their G-buffer
+  material left alpha at 1, which the GI pass reads as "element 1, fully buried": it shaded them
+  black, and a mote near the lens became a dark veil once the depth of field spread it. They now
+  write alpha 0.9 (no element, open sky). On pale backdrops two motes in three were also tinted
+  0.55 × backdrop by design; that is now 0.8. If a veil remains it is probably the adaptive
+  resolution (the image is softer at ×0.67): try with "résolution adaptative" off.
+
+- **The veil is still there for the owner, and was not the motes** (third message): "mappé sur
+  l'objet mais comme en screen space", still visible with shadows and GI off. **Not reproduced.**
+  Ruled out here, on the same machine: the depth prepass (identical close-ups with and without),
+  shadow-map size (1024 vs 2048 identical), the mottling (`uMottle` 0 vs 1: no visible
+  difference), and any pattern fixed on the screen — averaging the fine and the coarse detail of
+  90 to 120 frames while the creature is spun leaves only noise. What looks like dark blots on
+  the helix in stills are bead colour zones and short clubs, the same beads from any angle.
+  The translucent shadow lookups are back on all four key samples (they had been cut to two,
+  doubled: a pattern fixed in light space, the one suspect that could not be switched live).
+  Not ruled out: something that only shows in motion, or the
+  resolution changing. A "Diagnostic" folder in the GUI switches each stage; mottling and specks
+  are now sliders (`sss.uMottle` 0.3, `sss.uSpeck` 0, none on rigid beads). Next step: a
+  screenshot from the owner, or which switch removes it.
+
+Open gaps, in order:
+
+1. **Drawn shape vs collided shape.** The physics collides straight capsules; the shader now
+   bends and meanders the shafts (up to about half a width mid-shaft). `maxPenetration` does not
+   see that. Not visible in the captures taken, but nothing measures it: a check of the drawn
+   axes (as `foldedPenetration` does for the ribbon) is missing.
+2. **Penetration above target** on helix / anemone / pompom maxima (0.015–0.036): heads pressed
+   together in dense spots; the per-frame bound on corrections trades depth for smoothness.
+3. **Pompom and blob straws run at 40 fps** at the resolution floor: fragment-bound (5900
+   bristles); the 96-sample depth of field (≈3.5 ms) and the GI are the next things to look at.
+4. **Anemone shot**: fingers still too straight, too sparse and too evenly lit against the film's
+   packed, curling ones; the pruning above made it slightly sparser.
+5. **Straws shot**: needs a capture at a fixed gait phase (see the table) and a re-fit.
+6. The path-traced reference (`src/pathtrace.ts`) still turns elements rigidly and knows nothing
+   of the bend, the meander or the mottling.
+7. Resolution takes ≈2 s per notch to come back up after a heavy moment.
+
+## Earlier: seventh session (2026-12-06)
 
 The owner's GUI state is now the default (helix, orange, density 1.45, element length 1.5, relief
 1.75, their render / SSS / motion values); shots pin the creature parameters they were fitted with.
@@ -96,6 +222,16 @@ What changed:
   inside closed folds, `enclosed && below > 0.4`); the extra passes for mid-sized coats now apply
   under 3000 elements (`midIterations` 8). Straws are denser than before (spacing 0.064, was 0.078)
   for about the same cost.
+
+Later the same day, on the owner's request ("beaucoup trop lent… trop grand"), **straws was made
+smaller**: four folds instead of five, coat height 1.8 instead of 3.0 (`bottom` −1.15), no bare
+skirt — the sheet's lower edge is rounded like the rim (`buildSheet`) and coated, the straws
+turning down over it — and `b.fit = 0.8` keeps it small on screen instead of scaling it up to
+the common size (which made the straws coarse). At the owner's defaults: 6383 straws drawn (about
+11 000 before), 4335 simulated, ≈14 ms a step, penetration 0.0006 / 0.0033 / 0.0035. The shot
+was re-framed (camera closer, density 1.6): 6537 drawn, ≈10.7 ms, 0.0002 / 0.0008 / 0.0010 —
+but it no longer matches the film's tall columns running out of the bottom of the frame; see the
+diff below.
 
 Open gaps:
 

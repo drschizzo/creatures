@@ -514,13 +514,19 @@ export function buildSheet(o: SheetOptions): THREE.BufferGeometry {
   const K = outline.length;
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const v = new THREE.Vector3();
-  const R = rows + LIP;
-  for (let r = 0; r <= R; r++)
+  // Both edges are rounded: a lip below the bottom as over the top.
+  const R = LIP + rows + LIP;
+  for (let rr = 0; rr <= R; rr++)
     for (let k = 0; k < K; k++) {
       const q = outline[k];
       const top = o.top(q.j / M);
+      const r = rr - LIP;
       let y: number, off: number;
-      if (r <= rows) {
+      if (r < 0) {
+        const a = (-r / LIP) * (Math.PI / 2);
+        y = o.bottom - (o.wall / 2) * Math.sin(a);
+        off = (o.wall / 2) * Math.cos(a);
+      } else if (r <= rows) {
         y = o.bottom + ((top - o.bottom) * r) / rows;
         off = o.wall / 2;
       } else {
@@ -544,7 +550,7 @@ export function buildSheet(o: SheetOptions): THREE.BufferGeometry {
   g.setIndex(idx);
   g.computeVertexNormals();
   // Outwards: on the front face the normal follows the centreline's normal.
-  const probe = Math.floor(rows / 2) * K + Math.floor(M / 2);
+  const probe = (LIP + Math.floor(rows / 2)) * K + Math.floor(M / 2);
   const na = g.getAttribute('normal');
   const mid = outline[Math.floor(M / 2)];
   if (na.getX(probe) * mid.dx + na.getZ(probe) * mid.dz < 0) {

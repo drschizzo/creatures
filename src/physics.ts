@@ -1,17 +1,29 @@
 import * as THREE from 'three';
-import { waves } from './flesh';
+import { waves, ribbonAt } from './flesh';
 
 /**
- * Physical motion of the coat. Every flexible element (straw, trumpet, club, bristle) is a
- * cantilever whose tip is a simulated particle (position-based dynamics):
- *  - a spring pulls the tip back to its rest position, carried along by the body's undulation;
- *  - a travelling water current pushes it, which is where the harmonious waves come from;
- *  - its distance to the root is kept (elements don't stretch);
- *  - it cannot go below the body surface;
- *  - tips of neighbouring elements collide and push each other apart.
- * The renderer bends each element so that its tip lands on the simulated position.
+ * Physical motion of the coat, in two levels.
  *
- * Everything runs in the creature's own (unscaled) space, like the shaders.
+ * **Guides.** About one element in eight is a guide: its deflection (how far its tip leans from
+ * its rest pose, in element lengths) is a damped spring driven by the travelling water current,
+ * the flow of the water over a creature that swims, and the drag of its own root moving through
+ * the water as the body undulates. Guides are simulated at a fixed step (60 Hz) whatever the frame
+ * rate, and the frame shows the state between the last two steps, so the motion is as even as
+ * the display.
+ *
+ * **Everything else follows.** Every element takes the deflection of the guides around it
+ * (fixed weights, set once), so neighbours move together by construction: a field, not
+ * thousands of independent particles. The lean saturates softly at what the packing of the
+ * coat leaves room for.
+ *
+ * **Contacts** are one sweep per frame over the neighbour pairs, whose result is carried from
+ * frame to frame (a correction per element that builds up and is released slowly), instead of
+ * many passes from scratch: the field already keeps neighbours apart, the sweep only catches
+ * what is left. Elements are capsules following their drawn profile; they also clear the rigid
+ * spheres (beads, coins) and stay above the body.
+ *
+ * Everything runs in the creature's own (unscaled) space, like the shaders. The renderer turns
+ * and bends each element so that its tip lands on the position computed here.
  */
 
 export interface PhysicsElement {
@@ -38,9 +50,7 @@ export interface PhysicsElement {
    */
   still?: boolean;
   /**
-   * Choreographed motion: the rest tip swings by this vector (creature space) times
-   * (0.5 + 0.5·sin(phase − time)), so rows of elements with a phase that varies smoothly along them open and
-   * close like a wave. Optional.
+   * Choreography of the retired crest (rows opening and closing in a wave); no longer simulated.
    */
   swing?: THREE.Vector3;
   phase?: number;
@@ -62,26 +72,42 @@ export const physicsSettings = {
   stiffness: 0.46,
   /** Strength of the water current, in element lengths. */
   current: 0.45,
-  /** Fraction of velocity kept per step. */
+  /** Fraction of velocity kept per 1/120 s. */
   damping: 0.968,
-  iterations: 4,
-  /** Contact passes for middle-sized coats (1500–3000 elements), which can afford more. */
-  midIterations: 8,
-  /** Deepest overlap (world units) under which the contact passes of a substep stop early. */
-  converged: 8e-4,
-  /** Choreographed swing of the elements that have one (crest fans): amplitude and tempo. */
-  swing: 1,
-  swingSpeed: 1.3,
+  /** One element in about this many is a guide (set before the creature is generated). */
+  guideEvery: 8,
   /**
-   * Soft contacts. Elements live in water: before two of them touch, the film of water between
-   * them has to be squeezed out, so they slow down and deflect instead of knocking.
-   * `skin` is the thickness of that cushion as a fraction of the two radii; `repel` the stiffness
-   * of the cushion relative to the element's own spring; `film` the fraction of the approach
-   * speed the film takes away per frame at touching distance (sliding is left free).
+   * How far the coat may lean, as a multiple of what its packing leaves room for (elements that
+   * lean together close up by the cosine of their lean). The lean saturates softly towards it.
    */
-  skin: 0.9,
-  repel: 2.5,
-  film: 0.7,
+  lean: 1,
+  /** How much the elements trail behind their root as the body moves it through the water. */
+  trail: 3.2,
+  /**
+   * How much each element also sways on its own, as a share of the current: small eddies that
+   * neighbours don't share, slower and wider on the long elements. Without it the followers move
+   * exactly as their guides do and the coat sways as one sheet.
+   */
+  individuality: 0.6,
+  /**
+   * Soft contacts: `skin` is the cushion of water between two elements, as a fraction of their
+   * radii, in which they are already pushed apart gently (by `soft` of the way per frame).
+   */
+  skin: 0.25,
+  soft: 0.25,
+  /**
+   * Fraction of a contact correction kept from one frame to the next (elements that were pushed
+   * aside come back slowly once they have room; most corrections hold apart heads that overlap at
+   * rest and must stay).
+   */
+  release: 0.997,
+  /** sin² of the angle between two axes under which their contact is drawn towards the tips. */
+  parallel: 0.005,
+  /** Most contact sweeps per frame, and the overlap (world units) under which no more are made. */
+  sweeps: 4,
+  converged: 1.5e-3,
+  /** Most a contact may move a tip in one frame, in element lengths (no pops). */
+  maxStep: 0.03,
   /** Width (in s² + u²) over which a contact near the roots comes in, instead of switching on. */
   rootFade: 0.02,
   /**
@@ -96,42 +122,107 @@ export const physicsSettings = {
 };
 
 // CPU mirror of the GLSL wave field in flesh.ts: roots must move exactly like the rendered body.
-function waveFlex(px: number, py: number, pz: number): number {
-  const a = waves.uAnchor.value;
-  const d = Math.min(1, Math.max(0, Math.hypot(px - a.x, py - a.y, pz - a.z) / waves.uReach.value));
-  return d * d * (3 - 2 * d) * 0.7 + d * 0.3;
+// The field is a sum of sines of (a point's own phase − a rate × time): with the sine and cosine
+// of each point's phases kept, a frame costs a few products per point and no trigonometry.
+/** Direction, spatial frequency and phase offset of the six ambient waves (two per axis), and their rates. */
+const WAVES = [
+  [0.9, 0.35, 0.2, 0.9, 0], [-0.2, 0.8, 0.55, 1.9, 1.7],
+  [0.25, 0.9, -0.3, 0.8, 2.1], [0.7, -0.2, 0.6, 1.7, 0.3],
+  [-0.4, 0.25, 0.9, 1.0, 4.2], [0.5, 0.6, -0.45, 2.0, 2.9],
+];
+const RATES = [1.1, 1.7, 0.9, 1.55, 1.0, 1.85];
+/** Floats kept per point: sin and cos of the six phases, flex, gait scale, sin and cos of the gait phase. */
+const CARRY = 16;
+const SIN13 = Math.sin(1.3), COS13 = Math.cos(1.3);
+
+class WaveTable {
+  private readonly data: Float32Array;
+  private readonly sig = new Float64Array(12).fill(NaN);
+  private readonly rot = new Float64Array(12);
+
+  /** @param points xyz of the points at rest (creature space) */
+  constructor(private readonly points: Float32Array, private readonly count: number) {
+    this.data = new Float32Array(count * CARRY);
+  }
+
+  /** Rebuilds the per-point terms when the creature's wave set-up changed (it rarely does). */
+  private refresh() {
+    const a = waves.uAnchor.value, w = waves.uGaitWave.value, env = waves.uGaitEnv.value;
+    const now = [a.x, a.y, a.z, waves.uReach.value, waves.uSize.value, w.x, w.y, w.z, env.x, env.y, env.z, env.w];
+    if (now.every((v, i) => v === this.sig[i])) return;
+    this.sig.set(now);
+    const { points, data } = this;
+    const k = (Math.PI * 2) / waves.uSize.value;
+    for (let i = 0; i < this.count; i++) {
+      const px = points[i * 3], py = points[i * 3 + 1], pz = points[i * 3 + 2], o = i * CARRY;
+      for (let m = 0; m < 6; m++) {
+        const W = WAVES[m];
+        const ph = (px * W[0] + py * W[1] + pz * W[2]) * k * W[3] + W[4];
+        data[o + m * 2] = Math.sin(ph);
+        data[o + m * 2 + 1] = Math.cos(ph);
+      }
+      const rx = px - a.x, ry = py - a.y, rz = pz - a.z;
+      const d = Math.min(1, Math.sqrt(rx * rx + ry * ry + rz * rz) / waves.uReach.value);
+      const flex = d * d * (3 - 2 * d) * 0.7 + d * 0.3;
+      const tail = 0.45 + 0.55 * Math.min(1, Math.max(0, 0.5 - 0.5 * (rx * env.x + ry * env.y + rz * env.z)));
+      const th = rx * w.x + ry * w.y + rz * w.z;
+      data[o + 12] = flex;
+      data[o + 13] = tail + (flex - tail) * env.w;
+      data[o + 14] = Math.sin(th);
+      data[o + 15] = Math.cos(th);
+    }
+  }
+
+  /**
+   * Where the body's waves and gait carry the points now: out = point + displacement (+ offset).
+   * @param tilt per point, what the gait turns surface normals by (amplitudes along side / up /
+   *   heading, see compose) and the cosine of its phase (4 floats); optional
+   */
+  carry(out: Float32Array, offset: Float32Array | null, tilt: Float32Array | null) {
+    this.refresh();
+    const { points, data, rot } = this;
+    const t = waves.uTime.value * waves.uWaveSpeed.value;
+    for (let m = 0; m < 6; m++) {
+      rot[m * 2] = Math.cos(RATES[m] * t);
+      rot[m * 2 + 1] = Math.sin(RATES[m] * t);
+    }
+    const scale = waves.uSize.value * 0.022;
+    const amp = waves.uWaveAmp.value * scale;
+    const ga = waves.uGaitAmp.value, A = waves.uGaitAxis.value, S = waves.uGaitSide.value, U = waves.uGaitUp.value;
+    const cp = Math.cos(waves.uGaitPhase.value), sp = Math.sin(waves.uGaitPhase.value);
+    for (let i = 0; i < this.count; i++) {
+      const o = i * CARRY, p = i * 3;
+      // sin( phase − rate·t ) for the six waves.
+      const s0 = data[o] * rot[0] - data[o + 1] * rot[1], s1 = data[o + 2] * rot[2] - data[o + 3] * rot[3];
+      const s2 = data[o + 4] * rot[4] - data[o + 5] * rot[5], s3 = data[o + 6] * rot[6] - data[o + 7] * rot[7];
+      const s4 = data[o + 8] * rot[8] - data[o + 9] * rot[9], s5 = data[o + 10] * rot[10] - data[o + 11] * rot[11];
+      const f = amp * data[o + 12];
+      // Gait: one coherent wave running from head to tail (see flesh.ts).
+      const g = data[o + 13] * scale;
+      const sn = data[o + 14] * cp + data[o + 15] * sp, cs = data[o + 15] * cp - data[o + 14] * sp;
+      const g1 = sn * ga.x * g, g2 = (sn * COS13 + cs * SIN13) * ga.y * g, g3 = cs * ga.z * g;
+      let x = points[p] + S.x * g1 + U.x * g2 + A.x * g3 + (s0 + 0.45 * s1) * f;
+      let y = points[p + 1] + S.y * g1 + U.y * g2 + A.y * g3 + (s2 + 0.45 * s3) * f;
+      let z = points[p + 2] + S.z * g1 + U.z * g2 + A.z * g3 + (s4 + 0.45 * s5) * f;
+      if (offset) {
+        x += offset[p]; y += offset[p + 1]; z += offset[p + 2];
+      }
+      out[p] = x; out[p + 1] = y; out[p + 2] = z;
+      if (tilt) {
+        tilt[i * 4] = g * ga.x * cs;
+        tilt[i * 4 + 1] = g * ga.y * (cs * COS13 - sn * SIN13);
+        tilt[i * 4 + 2] = g * ga.z * sn;
+        tilt[i * 4 + 3] = cs;
+      }
+    }
+  }
 }
 
-/** Phase of the gait wave at a point (mirror of gaitPhase in flesh.ts). */
-function gaitPhase(px: number, py: number, pz: number): number {
-  const a = waves.uAnchor.value, w = waves.uGaitWave.value;
-  return (px - a.x) * w.x + (py - a.y) * w.y + (pz - a.z) * w.z + waves.uGaitPhase.value;
-}
-
-function waveDisp(px: number, py: number, pz: number, out: Float32Array, o: number) {
-  const t = waves.uTime.value * waves.uWaveSpeed.value;
-  const k = (Math.PI * 2) / waves.uSize.value;
-  const qx = px * k, qy = py * k, qz = pz * k;
-  const flex = waveFlex(px, py, pz);
-  const amp = waves.uWaveAmp.value * waves.uSize.value * 0.022 * flex;
-  // Gait: one coherent wave running from head to tail (see flesh.ts).
-  const an = waves.uAnchor.value, env = waves.uGaitEnv.value, ga = waves.uGaitAmp.value;
-  const x = (px - an.x) * env.x + (py - an.y) * env.y + (pz - an.z) * env.z;
-  const tail = 0.45 + 0.55 * Math.min(1, Math.max(0, 0.5 - 0.5 * x));
-  const g = (tail + (flex - tail) * env.w) * waves.uSize.value * 0.022;
-  const th = gaitPhase(px, py, pz);
-  const g1 = Math.sin(th) * ga.x * g, g2 = Math.sin(th + 1.3) * ga.y * g, g3 = Math.cos(th) * ga.z * g;
-  const A = waves.uGaitAxis.value, S = waves.uGaitSide.value, U = waves.uGaitUp.value;
-  const gx = S.x * g1 + U.x * g2 + A.x * g3, gy = S.y * g1 + U.y * g2 + A.y * g3, gz = S.z * g1 + U.z * g2 + A.z * g3;
-  out[o] = gx + (Math.sin((qx * 0.9 + qy * 0.35 + qz * 0.2) * 0.9 - t * 1.1) + 0.45 * Math.sin((-qx * 0.2 + qy * 0.8 + qz * 0.55) * 1.9 - t * 1.7 + 1.7)) * amp;
-  out[o + 1] = gy + (Math.sin((qx * 0.25 + qy * 0.9 - qz * 0.3) * 0.8 - t * 0.9 + 2.1) + 0.45 * Math.sin((qx * 0.7 - qy * 0.2 + qz * 0.6) * 1.7 - t * 1.55 + 0.3)) * amp;
-  out[o + 2] = gz + (Math.sin((-qx * 0.4 + qy * 0.25 + qz * 0.9) * 1.0 - t * 1.0 + 4.2) + 0.45 * Math.sin((qx * 0.5 + qy * 0.6 - qz * 0.45) * 2.0 - t * 1.85 + 2.9)) * amp;
-}
-
-/** sin² of the angle between two axes under which their contact is treated as one of parallel rods. */
-const PARALLEL = 0.005;
 const MAX_NB = 12;
-const SUBSTEPS = 2;
+/** Guides an element follows. */
+const FOLLOW = 3;
+/** Fixed step of the guides' simulation, seconds. */
+const STEP = 1 / 60;
 const MAX_STATIC = 8;
 
 /** CSR neighbour lists from a candidate function, nearest first. */
@@ -171,8 +262,13 @@ function spatialHash(n: number, cell: number, pos: (i: number, out: number[]) =>
   };
 }
 
+/** Key of a cell of a spatial hash (integer coordinates within ±32768). */
+const cellKey = (x: number, y: number, z: number) => ((x + 32768) * 65536 + (y + 32768)) * 65536 + (z + 32768);
+
 export class CoatPhysics {
   readonly count: number;
+  /** Number of guides (the simulated elements); the others follow them. */
+  readonly guides: number;
   private readonly root: Float32Array;
   private readonly rest: Float32Array;
   private readonly normal: Float32Array;
@@ -181,50 +277,71 @@ export class CoatPhysics {
   private readonly head: Float32Array;
   private readonly h0: Float32Array;
   private readonly h1: Float32Array;
+  /**
+   * Where the head of an element begins (fraction of its length), 0 for elements of even girth.
+   * Two elements with heads are also tested head against head: where their axes pass closest
+   * (down by the thin stalks, if the roots are close) is not where they touch.
+   */
+  private readonly headAt: Float32Array;
+  /** Tips, and roots as the body carries them (creature space). */
   private readonly tip: Float32Array;
-  private readonly swing: Float32Array;
-  private readonly swingLen: Float32Array;
-  private readonly phase: Float32Array;
-  private readonly cur: Float32Array;
-  private readonly prev: Float32Array;
-  /** Tips as predicted by the integration, before the contacts moved them. */
-  private readonly pred: Float32Array;
+  private readonly anchorNow: Float32Array;
+  /** Root → tip as the field of the guides gives it, before contacts. */
+  private readonly base: Float32Array;
+  /** What the contacts add to it; carried from frame to frame, released slowly. */
+  private readonly corr: Float32Array;
   /** Surface normal at each root as the gait tilts it (the floor the element stays above). */
   private readonly floor: Float32Array;
-  private readonly anchorNow: Float32Array;
+  /** How far each tip is from its (tilted) rest position: by the field alone, and contacts included. */
+  private readonly lean: Float32Array;
+  private readonly disp: Float32Array;
+  /** Lean each element saturates towards, and its own response to the field. */
+  private readonly lim: Float32Array;
+  private readonly gain: Float32Array;
+  private readonly hit: Uint8Array;
+  /** The element's own sway: three phases, two rates, and its width (see `individuality`). */
+  private readonly own: Float32Array;
+  /** Guides each element follows and their weights (FOLLOW per element). */
+  private readonly follow: Uint32Array;
+  private readonly followW: Float32Array;
+  // Guides: element index, deflection (element lengths) at the last two steps and its velocity,
+  // deflection shown this frame, where the body carried the root last frame and the root's
+  // velocity, multiplier of the current.
+  private readonly gElem: Uint32Array;
+  private readonly gE: Float32Array;
+  private readonly gEPrev: Float32Array;
+  private readonly gV: Float32Array;
+  private readonly gNow: Float32Array;
+  private readonly gPrev: Float32Array;
+  private readonly gVel: Float32Array;
+  private readonly gCur: Float32Array;
+  /** The body's waves at the roots, and what the gait tilts each element by (4 floats, see WaveTable). */
+  private readonly carried: WaveTable;
+  private readonly tilt: Float32Array;
   private readonly nbStart: Uint32Array;
   private readonly nbList: Uint32Array;
   /** Clearance of each neighbour pair at rest; a pair can only touch once the tips moved that much. */
   private readonly nbGap: Float32Array;
-  /** Sum of the two radii where the pair is closest at rest (scale of its soft cushion). */
-  private readonly nbRad: Float32Array;
-  /** Distance between the roots of the pair: the body's waves move them against each other in proportion. */
-  private readonly nbRoot: Float32Array;
-  // Result of closest(): fractions along the two axes, distance, unit direction i → j.
-  private cs = 0;
-  private cu = 0;
-  private cd = 0;
-  private cnx = 0;
-  private cny = 0;
-  private cnz = 0;
-  /** How far each tip is from its rest position (updated every substep). */
-  private readonly disp: Float32Array;
-  // Static spheres (only those near a flexible element are kept).
+  // Static spheres (only those near a flexible element are kept), carried by the guides' wave too.
   private readonly sCount: number;
   private readonly sRoot: Float32Array;
   private readonly sOffset: Float32Array;
   private readonly sRad: Float32Array;
   private readonly sNow: Float32Array;
+  private readonly sCarried: WaveTable;
   private readonly snStart: Uint32Array;
   private readonly snList: Uint32Array;
   private readonly targets: { attr: THREE.InstancedBufferAttribute; index: number }[];
-  /** Deepest overlap left after the last step, in creature units (for debugging). */
   /** Seconds simulated since the creature was made (relax not counted). */
   private age = 0;
-  maxPenetration = 0;
-  /** Same, counting in full the contacts that are only fading in next to the roots. */
-  maxRootPenetration = 0;
+  /** Time owed to the fixed-step simulation of the guides. */
+  private owed = 0;
+  private started = false;
+  private restRad = 0;
+  /** The pair behind the last value read from maxPenetration (debugging). */
   worst: unknown = null;
+  /** Deepest overlap in the band next to the roots where contacts only fade in (set by maxPenetration). */
+  maxRootPenetration = 0;
 
   /**
    * @param elements flexible elements
@@ -242,35 +359,32 @@ export class CoatPhysics {
     this.head = new Float32Array(n);
     this.h0 = new Float32Array(n);
     this.h1 = new Float32Array(n);
+    this.headAt = new Float32Array(n);
     this.tip = new Float32Array(n * 3);
-    this.swing = new Float32Array(n * 3);
-    this.swingLen = new Float32Array(n);
-    this.phase = new Float32Array(n);
-    this.cur = new Float32Array(n).fill(1);
-    this.prev = new Float32Array(n * 3);
-    this.pred = new Float32Array(n * 3);
-    this.floor = new Float32Array(n * 3);
     this.anchorNow = new Float32Array(n * 3);
+    this.base = new Float32Array(n * 3);
+    this.corr = new Float32Array(n * 3);
+    this.floor = new Float32Array(n * 3);
+    this.disp = new Float32Array(n);
+    this.lean = new Float32Array(n);
+    this.lim = new Float32Array(n);
+    this.gain = new Float32Array(n);
+    this.hit = new Uint8Array(n);
     this.targets = elements.map((e) => ({ attr: offsets[e.batch], index: e.index }));
     let maxLen = 0, maxRad = 0;
     elements.forEach((e, i) => {
       this.root.set([e.root.x, e.root.y, e.root.z], i * 3);
       this.rest.set([e.rest.x, e.rest.y, e.rest.z], i * 3);
       this.normal.set([e.normal.x, e.normal.y, e.normal.z], i * 3);
+      this.anchorNow.set([e.root.x, e.root.y, e.root.z], i * 3);
+      this.base.set([e.rest.x, e.rest.y, e.rest.z], i * 3);
       this.len[i] = e.rest.length();
       this.shaft[i] = e.shaft;
       this.head[i] = e.head;
-      if (e.swing) {
-        this.swing.set([e.swing.x, e.swing.y, e.swing.z], i * 3);
-        this.swingLen[i] = e.swing.length();
-      }
-      this.phase[i] = e.phase ?? 0;
-      this.cur[i] = e.current ?? 1;
       this.h0[i] = e.headStart;
       this.h1[i] = Math.max(e.headEnd, e.headStart + 1e-3);
-      const tx = e.root.x + e.rest.x, ty = e.root.y + e.rest.y, tz = e.root.z + e.rest.z;
-      this.tip.set([tx, ty, tz], i * 3);
-      this.prev.set([tx, ty, tz], i * 3);
+      this.headAt[i] = e.head > 1.2 * e.shaft ? Math.min(0.9, (e.headStart + this.h1[i]) / 2) : 0;
+      this.tip.set([e.root.x + e.rest.x, e.root.y + e.rest.y, e.root.z + e.rest.z], i * 3);
       maxLen = Math.max(maxLen, this.len[i]);
       maxRad = Math.max(maxRad, e.head, e.shaft);
     });
@@ -296,17 +410,189 @@ export class CoatPhysics {
     }, MAX_NB);
     this.nbStart = nb.start;
     this.nbList = nb.list;
-    this.disp = new Float32Array(n);
     this.nbGap = new Float32Array(nb.list.length);
-    this.nbRad = new Float32Array(nb.list.length);
-    this.nbRoot = new Float32Array(nb.list.length);
+    // Per element: distance to the nearest root, and how far the pack can lean before neighbours
+    // touch (two parallel elements d apart that lean towards each other by θ are d·cos θ apart).
+    const spacing = new Float32Array(n).fill(Infinity);
+    // (The three tightest neighbours of each element decide: those are the ones it would press on.)
+    const tight = new Float32Array(n * 3).fill(0.7);
+    const note = (i: number, angle: number) => {
+      const o = i * 3;
+      if (angle < tight[o]) (tight[o + 2] = tight[o + 1]), (tight[o + 1] = tight[o]), (tight[o] = angle);
+      else if (angle < tight[o + 1]) (tight[o + 2] = tight[o + 1]), (tight[o + 1] = angle);
+      else if (angle < tight[o + 2]) tight[o + 2] = angle;
+    };
     for (let i = 0; i < n; i++)
       for (let q = nb.start[i]; q < nb.start[i + 1]; q++) {
-        this.nbGap[q] = this.restGap(i, nb.list[q]);
-        this.nbRad[q] = this.restRad;
         const j = nb.list[q];
-        this.nbRoot[q] = Math.hypot(this.root[i * 3] - this.root[j * 3], this.root[i * 3 + 1] - this.root[j * 3 + 1], this.root[i * 3 + 2] - this.root[j * 3 + 2]);
+        const gap = (this.nbGap[q] = this.restGap(i, j));
+        const rad = this.restRad;
+        const r = Math.hypot(this.root[i * 3] - this.root[j * 3], this.root[i * 3 + 1] - this.root[j * 3 + 1], this.root[i * 3 + 2] - this.root[j * 3 + 2]);
+        if (r > 1e-6) {
+          spacing[i] = Math.min(spacing[i], r);
+          spacing[j] = Math.min(spacing[j], r);
+        }
+        if (gap < rad) {
+          const angle = Math.acos(Math.min(1, rad / (rad + Math.max(gap, 0))));
+          note(i, angle);
+          note(j, angle);
+        }
       }
+    const slack = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!(spacing[i] < Infinity)) spacing[i] = Math.max(maxLen, 1e-3);
+      slack[i] = (tight[i * 3] + tight[i * 3 + 1] + tight[i * 3 + 2]) / 3;
+    }
+
+    // Guides: a subset spread evenly over the coat (dart throwing in a random order, each guide
+    // keeping the others a few spacings away).
+    const every = Math.max(1, physicsSettings.guideEvery);
+    const rho = new Float32Array(n);
+    const sorted = Array.from(spacing).sort((x, y) => x - y);
+    const gCell = Math.max(1e-3, 0.9 * Math.sqrt(every) * (sorted[n >> 1] ?? 1) * 1.5);
+    const grid = new Map<number, number[]>();
+    const order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    let seed = 0x2545f491;
+    for (let i = n - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const j = seed % (i + 1);
+      const t = order[i]; order[i] = order[j]; order[j] = t;
+    }
+    const gElem: number[] = [];
+    const guideOf = new Int32Array(n).fill(-1);
+    const { root, normal } = this;
+    /** Calls visit(guide, squared distance) for the guides within r of a point. */
+    const near = (px: number, py: number, pz: number, r: number, visit: (g: number, d2: number) => void) => {
+      const span = Math.ceil(r / gCell);
+      const cx = Math.floor(px / gCell), cy = Math.floor(py / gCell), cz = Math.floor(pz / gCell);
+      for (let x = cx - span; x <= cx + span; x++)
+        for (let y = cy - span; y <= cy + span; y++)
+          for (let z = cz - span; z <= cz + span; z++) {
+            const l = grid.get(cellKey(x, y, z));
+            if (!l) continue;
+            for (let k = 0; k < l.length; k++) {
+              const o = gElem[l[k]] * 3;
+              const dx = root[o] - px, dy = root[o + 1] - py, dz = root[o + 2] - pz;
+              const d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 < r * r) visit(l[k], d2);
+            }
+          }
+    };
+    for (let k = 0; k < n; k++) {
+      const i = order[k], o = i * 3;
+      rho[i] = Math.min(0.9 * Math.sqrt(every) * spacing[i], gCell * 3);
+      let taken = every <= 1 || n <= 48 ? false : undefined;
+      if (taken === undefined) {
+        taken = false;
+        // (A guide across a thin wall or on the facing side of a fold does not count.)
+        near(root[o], root[o + 1], root[o + 2], rho[i], (g) => {
+          const p = gElem[g] * 3;
+          if (normal[o] * normal[p] + normal[o + 1] * normal[p + 1] + normal[o + 2] * normal[p + 2] > 0.2) taken = true;
+        });
+      }
+      if (taken) continue;
+      guideOf[i] = gElem.length;
+      const key = cellKey(Math.floor(root[o] / gCell), Math.floor(root[o + 1] / gCell), Math.floor(root[o + 2] / gCell));
+      const l = grid.get(key);
+      if (l) l.push(gElem.length);
+      else grid.set(key, [gElem.length]);
+      gElem.push(i);
+    }
+    const G = (this.guides = gElem.length);
+    this.gElem = Uint32Array.from(gElem);
+    this.gE = new Float32Array(G * 3);
+    this.gEPrev = new Float32Array(G * 3);
+    this.gV = new Float32Array(G * 3);
+    this.gNow = new Float32Array(G * 3);
+    this.gPrev = new Float32Array(G * 3);
+    this.gVel = new Float32Array(G * 3);
+    this.carried = new WaveTable(this.root, n);
+    this.tilt = new Float32Array(n * 4);
+    this.gCur = new Float32Array(G);
+    for (let g = 0; g < G; g++) this.gCur[g] = elements[gElem[g]].current ?? 1;
+
+    // Each element follows the nearest guides standing the same way up, by inverse distance.
+    const cand: { g: number; d2: number; same: boolean }[] = [];
+    const assign = (px: number, py: number, pz: number, nx: number, ny: number, nz: number, r: number, idx: Uint32Array, w: Float32Array, at: number) => {
+      cand.length = 0;
+      for (let grow = 1; grow <= 4 && cand.length < FOLLOW; grow *= 2) {
+        cand.length = 0;
+        near(px, py, pz, r * grow, (g, d2) => {
+          const p = gElem[g] * 3;
+          cand.push({ g, d2, same: nx * normal[p] + ny * normal[p + 1] + nz * normal[p + 2] > 0.2 });
+        });
+      }
+      if (!cand.length) {
+        // Far from every guide (an element on its own): the nearest one, wherever it is.
+        let best = 0, bd = Infinity;
+        for (let g = 0; g < G; g++) {
+          const p = gElem[g] * 3;
+          const d2 = (root[p] - px) ** 2 + (root[p + 1] - py) ** 2 + (root[p + 2] - pz) ** 2;
+          if (d2 < bd) (bd = d2), (best = g);
+        }
+        cand.push({ g: best, d2: bd, same: true });
+      }
+      if (cand.some((c) => c.same)) for (let k = cand.length - 1; k >= 0; k--) if (!cand[k].same) cand.splice(k, 1);
+      cand.sort((x, y) => x.d2 - y.d2);
+      const soft = (0.35 * r) ** 2 + 1e-12;
+      let sum = 0;
+      for (let k = 0; k < FOLLOW; k++) {
+        const c = cand[Math.min(k, cand.length - 1)];
+        idx[at + k] = c.g;
+        w[at + k] = k < cand.length ? 1 / (c.d2 + soft) : 0;
+        sum += w[at + k];
+      }
+      for (let k = 0; k < FOLLOW; k++) w[at + k] /= sum;
+    };
+    this.follow = new Uint32Array(n * FOLLOW);
+    this.followW = new Float32Array(n * FOLLOW);
+    for (let i = 0; i < n; i++) {
+      const o = i * 3, at = i * FOLLOW;
+      if (guideOf[i] >= 0) {
+        this.follow.fill(guideOf[i], at, at + FOLLOW);
+        this.followW[at] = 1;
+      } else assign(root[o], root[o + 1], root[o + 2], normal[o], normal[o + 1], normal[o + 2], rho[i] * 1.6, this.follow, this.followW, at);
+    }
+    // Room to lean: that of the pack around each guide, spread like the motion itself.
+    const gSlack = new Float32Array(G), gSlackN = new Float32Array(G);
+    for (let i = 0; i < n; i++) {
+      const g = this.follow[i * FOLLOW];
+      gSlack[g] += slack[i];
+      gSlackN[g]++;
+    }
+    this.own = new Float32Array(n * 6);
+    {
+      let mean = 0;
+      for (let i = 0; i < n; i++) mean += this.len[i] / Math.max(1, n);
+      let r = 0x2545f491;
+      const next = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);
+      const kk = (Math.PI * 2) / waves.uSize.value;
+      for (let i = 0; i < n; i++) {
+        const o = i * 6, q = i * 3;
+        const rel = Math.min(2.5, Math.max(0.4, this.len[i] / (mean || 1)));
+        // Eddies a few elements across, and each element a little off its neighbours in them.
+        const px = this.root[q] * kk * 6.1, py = this.root[q + 1] * kk * 5.3, pz = this.root[q + 2] * kk * 6.7;
+        this.own[o] = px + 0.6 * pz + next() * 3.2;
+        this.own[o + 1] = py + 0.5 * px + next() * 3.2;
+        this.own[o + 2] = pz + 0.7 * py + next() * 3.2;
+        // Long elements swing slower and further.
+        this.own[o + 3] = (1.5 + 1.3 * next()) / Math.sqrt(rel);
+        this.own[o + 4] = (2.3 + 1.6 * next()) / Math.sqrt(rel);
+        this.own[o + 5] = Math.pow(rel, 1.2) * (0.6 + 0.8 * next()) * (elements[i].current ?? 1);
+      }
+    }
+    let rnd = 0x9e3779b9;
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let k = 0; k < FOLLOW; k++) {
+        const g = this.follow[i * FOLLOW + k];
+        s += (this.followW[i * FOLLOW + k] * gSlack[g]) / Math.max(1, gSlackN[g]);
+      }
+      this.lim[i] = Math.min(0.5, 0.14 + 0.6 * s);
+      rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0;
+      this.gain[i] = guideOf[i] >= 0 ? 1 : 1 + (rnd / 4294967296 - 0.5) * 0.08;
+    }
 
     // Flexible ↔ static: spheres around the upper part of each element (the root region is
     // placed without overlap by construction and cannot move anyway).
@@ -351,52 +637,98 @@ export class CoatPhysics {
       this.sRoot.set([s.root.x, s.root.y, s.root.z], r * 3);
       this.sOffset.set([s.offset.x, s.offset.y, s.offset.z], r * 3);
       this.sRad[r] = s.radius;
+      this.sNow.set([s.root.x + s.offset.x, s.root.y + s.offset.y, s.root.z + s.offset.z], r * 3);
     }
     this.snStart = raw.start;
     this.snList = remapped;
+    this.sCarried = new WaveTable(this.sRoot, this.sCount);
   }
 
-  /** Runs the simulation for a while without rendering, so the first frame is already settled. */
+  /** Settles the coat at rest before the first frame: what overlaps is parted, nothing is animated. */
   relax(seconds: number) {
-    const steps = Math.round(seconds * 60);
-    const saved = physicsSettings.current;
-    const savedIt = physicsSettings.iterations;
-    physicsSettings.current = 0;
-    physicsSettings.iterations = 12;
-    // Stops as soon as nothing moves or overlaps any more (nothing is animated here): a coat
-    // that starts without overlaps settles in a few steps, and the full time is most of what generating a
-    // dense creature costs.
-    const before = new Float32Array(this.tip.length);
-    // …and goes on (up to three times as long) while overlaps are left: seen at the start, they
-    // take seconds to part at the gentle pace of the animated contacts. No approach brake here.
-    const savedFilm = physicsSettings.film;
-    physicsSettings.film = 0;
-    for (let s = 0; s < steps * 3; s++) {
-      if (s >= steps && this.maxPenetration < 0.002) break;
-      const check = s >= 8 && s % 4 === 0;
-      if (check) before.set(this.tip);
-      this.substep(1 / 60, s % SUBSTEPS === 0);
-      if (!check) continue;
-      let moved = 0;
-      for (let i = 0; i < before.length; i++) moved = Math.max(moved, Math.abs(this.tip[i] - before[i]));
-      if (moved < 1e-4 && this.maxPenetration < 0.001) break;
+    if (this.count === 0) return;
+    const sweeps = Math.round(seconds * 40);
+    this.fields(0);
+    for (let s = 0; s < sweeps; s++) {
+      this.compose(1, 1);
+      if (this.contacts(false) < 5e-4 && s >= 2) break;
     }
-    physicsSettings.film = savedFilm;
-    physicsSettings.current = saved;
-    physicsSettings.iterations = savedIt;
     this.writeOffsets();
   }
 
   step(dt: number) {
     if (this.count === 0) return;
     this.age += dt;
-    // The cushion (soft pass) acts once per frame, for all its substeps: it is a gentle force,
-    // and it costs as much as a pass of the hard contacts.
-    for (let s = 0; s < SUBSTEPS; s++) this.substep(Math.min(dt, 1 / 30) / SUBSTEPS, s === 0);
+    this.fields(dt);
+    // The guides advance by whole steps of fixed length; the frame shows the state in between.
+    this.owed += Math.min(dt, 0.1);
+    for (let k = 0; k < 4 && this.owed >= STEP; k++) {
+      this.simulate();
+      this.owed -= STEP;
+    }
+    if (this.owed >= STEP) this.owed = 0;
+    this.compose(this.owed / STEP, physicsSettings.release);
+    // One sweep is enough for a coat whose elements have room; where they press on each other
+    // (heads that overlap at rest and are held apart) a few more, for as long as they get
+    // somewhere. Large coats get fewer: theirs are thin elements with little to part.
+    const most = this.count > 3000 ? Math.min(2, physicsSettings.sweeps) : physicsSettings.sweeps;
+    let left = this.contacts(true);
+    for (let k = 1; k < most && left > physicsSettings.converged; k++) {
+      const now = this.contacts(true);
+      const stuck = now > 0.9 * left;
+      left = now;
+      if (stuck) break;
+    }
     this.writeOffsets();
   }
 
-  /** Distance between the surfaces of two capsules at rest (negative if they overlap). */
+  /** Deepest overlap between elements as they stand now, in creature units (all pairs: for debugging). */
+  get maxPenetration(): number {
+    const n = this.count;
+    const { tip, anchorNow, sNow, sRad } = this;
+    const rootFade = physicsSettings.rootFade;
+    let worst = 0, worstRoot = 0;
+    this.worst = null;
+    for (let i = 0; i < n; i++) {
+      const oi = i * 3;
+      for (let q = this.nbStart[i]; q < this.nbStart[i + 1]; q++) {
+        const j = this.nbList[q];
+        const pen = this.deepest(i, j, 0);
+        const s = this.cs, u = this.cu;
+        const w = s * s + u * u;
+        if (w < 0.04 || pen <= 0) continue;
+        let fade = rootFade > 0 ? (w - 0.04) / rootFade : 1;
+        fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
+        if (pen * fade > worst) {
+          worst = pen * fade;
+          this.worst = { i, j, s, u, kind: 'cap' };
+        }
+        if (pen > worstRoot) worstRoot = pen;
+      }
+      const ax = anchorNow[oi], ay = anchorNow[oi + 1], az = anchorNow[oi + 2];
+      const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
+      const A = d1x * d1x + d1y * d1y + d1z * d1z;
+      for (let q = this.snStart[i]; q < this.snStart[i + 1]; q++) {
+        const r = this.snList[q] * 3;
+        const cx = sNow[r] - ax, cy = sNow[r + 1] - ay, cz = sNow[r + 2] - az;
+        const s = Math.min(1, Math.max(0, (cx * d1x + cy * d1y + cz * d1z) / A));
+        if (s < 0.2) continue;
+        const pen = this.radiusAt(i, s) + sRad[r / 3] - Math.hypot(d1x * s - cx, d1y * s - cy, d1z * s - cz);
+        if (pen <= 0) continue;
+        let fade = rootFade > 0 ? (s - 0.2) / (rootFade * 2) : 1;
+        fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
+        if (pen * fade > worst) {
+          worst = pen * fade;
+          this.worst = { i, sphere: r / 3, s, kind: 'sphere' };
+        }
+        if (pen > worstRoot) worstRoot = pen;
+      }
+    }
+    this.maxRootPenetration = worstRoot;
+    return worst;
+  }
+
+  /** Least room between two capsules at rest (negative if they may overlap). */
   private restGap(i: number, j: number): number {
     const { root, rest } = this;
     const oi = i * 3, oj = j * 3;
@@ -411,36 +743,37 @@ export class CoatPhysics {
     if (u < 0) (u = 0), (s = Math.min(1, Math.max(0, -C / A)));
     else if (u > 1) (u = 1), (s = Math.min(1, Math.max(0, (B - C) / A)));
     const dx = rx + d1x * s - d2x * u, dy = ry + d1y * s - d2y * u, dz = rz + d1z * s - d2z * u;
-    this.restRad = this.radiusAt(i, s) + this.radiusAt(j, u);
+    // With the widest radius of each, wherever along them the axes are closest: the head of a club
+    // is not where its thin stalk passes nearest to a neighbour, and it is the head that will touch.
+    this.restRad = Math.max(this.shaft[i], this.head[i]) + Math.max(this.shaft[j], this.head[j]);
     return Math.hypot(dx, dy, dz) - this.restRad;
   }
-  private restRad = 0;
 
   /**
-   * Closest points of the axes of capsules i and j in their current pose (Ericson, Real-Time
-   * Collision Detection 5.1.9). Returns the squared distance and leaves the fractions in cs / cu
-   * and the (unnormalised) direction from i to j in cn*; see contact().
+   * Closest points of the axes of capsules at offsets oi and oj in their current pose (Ericson,
+   * Real-Time Collision Detection 5.1.9), looking only above fractions ki and kj of their lengths.
+   * Returns the squared distance; leaves the fractions in cs / cu and the vector from i to j in cn*.
+   * @param bias sin² of the angle under which nearly parallel axes take their contact at the tips
    */
-  private closest(oi: number, oj: number): number {
+  private cs = 0;
+  private cu = 0;
+  private cnx = 0;
+  private cny = 0;
+  private cnz = 0;
+  private closest(oi: number, oj: number, ki: number, kj: number, bias: number): number {
     const { tip, anchorNow } = this;
-    const ax = anchorNow[oi], ay = anchorNow[oi + 1], az = anchorNow[oi + 2];
-    const bx = anchorNow[oj], by = anchorNow[oj + 1], bz = anchorNow[oj + 2];
-    const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
-    const d2x = tip[oj] - bx, d2y = tip[oj + 1] - by, d2z = tip[oj + 2] - bz;
-    const rx = ax - bx, ry = ay - by, rz = az - bz;
+    const li = 1 - ki, lj = 1 - kj;
+    const d1x = (tip[oi] - anchorNow[oi]) * li, d1y = (tip[oi + 1] - anchorNow[oi + 1]) * li, d1z = (tip[oi + 2] - anchorNow[oi + 2]) * li;
+    const d2x = (tip[oj] - anchorNow[oj]) * lj, d2y = (tip[oj + 1] - anchorNow[oj + 1]) * lj, d2z = (tip[oj + 2] - anchorNow[oj + 2]) * lj;
+    const rx = tip[oi] - d1x - tip[oj] + d2x, ry = tip[oi + 1] - d1y - tip[oj + 1] + d2y, rz = tip[oi + 2] - d1z - tip[oj + 2] + d2z;
     const A = d1x * d1x + d1y * d1y + d1z * d1z;
     const E = d2x * d2x + d2y * d2y + d2z * d2z;
     const F = d2x * rx + d2y * ry + d2z * rz;
     const C = d1x * rx + d1y * ry + d1z * rz;
     const B = d1x * d2x + d1y * d2y + d1z * d2z;
-    const den = A * E - B * B;
-    // Nearly parallel axes are equally close all along, and the closest pair of points jumps from
-    // one end to the other at the slightest turn, taking the leverage of the contact with it: the
-    // elements twitch. The solution is drawn towards the tips (where parallel elements first
-    // meet, and the only place they can part) the more parallel the axes are: at 4° apart half
-    // way, beyond 12° hardly at all.
-    const bias = PARALLEL * A * E;
-    let s = Math.min(1, Math.max(0, (B * F - C * E + bias) / (den + bias)));
+    const b = bias * A * E;
+    const den = A * E - B * B + b;
+    let s = den > 1e-9 * A * E ? Math.min(1, Math.max(0, (B * F - C * E + b) / den)) : 1;
     let u = (B * s + F) / E;
     if (u < 0) {
       u = 0;
@@ -449,29 +782,29 @@ export class CoatPhysics {
       u = 1;
       s = Math.min(1, Math.max(0, (B - C) / A));
     }
-    const nx = bx + d2x * u - ax - d1x * s, ny = by + d2y * u - ay - d1y * s, nz = bz + d2z * u - az - d1z * s;
-    this.cs = s; this.cu = u;
+    const nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
+    this.cs = ki + li * s; this.cu = kj + lj * u;
     this.cnx = nx; this.cny = ny; this.cnz = nz;
     return nx * nx + ny * ny + nz * nz;
   }
 
   /**
-   * Second half of closest(), only worth doing for the pairs that are near enough: the distance
-   * (cd) from its square, and the direction made a unit vector.
+   * Where elements i and j are deepest into each other: at the closest points of their axes or,
+   * if they have heads, of their heads. Returns the overlap (negative: clearance); cs / cu / cn*
+   * as closest().
    */
-  private contact(dd: number, oi: number, oj: number) {
-    let d = Math.sqrt(dd);
-    if (d < 1e-7) {
-      // Axes cross exactly: separate along the line between the roots.
-      const { anchorNow } = this;
-      const nx = anchorNow[oj] - anchorNow[oi], ny = anchorNow[oj + 1] - anchorNow[oi + 1], nz = anchorNow[oj + 2] - anchorNow[oi + 2];
-      d = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      this.cnx = nx / d; this.cny = ny / d; this.cnz = nz / d;
-      this.cd = 0;
-    } else {
-      this.cnx /= d; this.cny /= d; this.cnz /= d;
-      this.cd = d;
+  private deepest(i: number, j: number, bias: number): number {
+    const dd = this.closest(i * 3, j * 3, 0, 0, bias);
+    let pen = this.radiusAt(i, this.cs) + this.radiusAt(j, this.cu) - Math.sqrt(dd);
+    const ki = this.headAt[i], kj = this.headAt[j];
+    if (ki > 0 || kj > 0) {
+      const s = this.cs, u = this.cu, nx = this.cnx, ny = this.cny, nz = this.cnz;
+      const dd2 = this.closest(i * 3, j * 3, ki, kj, bias);
+      const pen2 = this.radiusAt(i, this.cs) + this.radiusAt(j, this.cu) - Math.sqrt(dd2);
+      if (pen2 > pen) pen = pen2;
+      else (this.cs = s), (this.cu = u), (this.cnx = nx), (this.cny = ny), (this.cnz = nz);
     }
+    return pen;
   }
 
   /** Collision radius of element i at fraction t of its length. */
@@ -482,340 +815,366 @@ export class CoatPhysics {
     return this.shaft[i] + (this.head[i] - this.shaft[i]) * k * k * (3 - 2 * k);
   }
 
-  private substep(dt: number, cushion = true) {
-    const n = this.count;
-    const { root, rest, normal, len, tip, prev, anchorNow, swing, swingLen, phase, cur, floor } = this;
-    const beat = waves.uTime.value * waves.uWaveSpeed.value * physicsSettings.swingSpeed;
-    const swingAmp = physicsSettings.swing;
+  /**
+   * What the body does to the coat this frame: where its waves carry the roots and the rigid
+   * elements (exactly as the shader moves the body), how the gait tilts the surface under each
+   * element, and how fast the guides' roots go through the water.
+   */
+  private fields(dt: number) {
+    const { root, anchorNow, gElem, gPrev, gVel } = this;
+    this.carried.carry(anchorNow, null, this.tilt);
+    this.sCarried.carry(this.sNow, this.sOffset, null);
+    // The roots' velocity is what the coat trails behind; smoothed over a few frames (frame
+    // times are not even).
+    const blend = dt > 0 && this.started ? 1 - Math.exp(-dt / 0.07) : 0;
+    for (let g = 0; g < this.guides; g++) {
+      const o = gElem[g] * 3, p = g * 3;
+      for (let c = 0; c < 3; c++) {
+        const moved = anchorNow[o + c] - root[o + c];
+        if (blend > 0) gVel[p + c] += ((moved - gPrev[p + c]) / dt - gVel[p + c]) * blend;
+        gPrev[p + c] = moved;
+      }
+    }
+    this.started = true;
+  }
+
+  /** One fixed step of the guides: a damped spring on the deflection, driven by the water. */
+  private simulate() {
+    const { root, gElem, gE, gEPrev, gV, gVel, tilt, gCur } = this;
     const omega = Math.PI * 2 * physicsSettings.stiffness;
-    const kSpring = omega * omega;
-    const damping = physicsSettings.damping;
+    const kSpring = omega * omega * STEP;
+    const damp = Math.pow(physicsSettings.damping, STEP * 120);
     const t = waves.uTime.value * waves.uWaveSpeed.value;
     // The water's push comes in over the first seconds of a creature's life: it was settled in
-    // still water (relax), and the whole coat leaning at once drove stems into their neighbours.
+    // still water (relax).
     const ease = Math.min(1, this.age / 2.5), onset = ease * ease * (3 - 2 * ease);
     const current = physicsSettings.current * waves.uSway.value * onset;
     const k = (Math.PI * 2) / waves.uSize.value;
-    const flow = physicsSettings.flow, drag = physicsSettings.drag;
-    const gAxis = waves.uGaitAxis.value, gSide = waves.uGaitSide.value, gUp = waves.uGaitUp.value;
-    const gAmp = waves.uGaitAmp.value, gWave = waves.uGaitWave.value, gEnv = waves.uGaitEnv.value, gAnchor = waves.uAnchor.value;
-    const gScale = waves.uSize.value * 0.022;
-    const gClock = waves.uGaitPhase.value;
-    const gaitOn = gAmp.lengthSq() > 0;
-    const gaitCoat = physicsSettings.gaitCoat * Math.min(1, waves.uGaitAmp.value.length()) * onset;
-
-    // Body undulation carries the roots, and the rigid elements with them.
-    for (let i = 0; i < n; i++) {
-      const o = i * 3;
-      waveDisp(root[o], root[o + 1], root[o + 2], anchorNow, o);
-      anchorNow[o] += root[o];
-      anchorNow[o + 1] += root[o + 1];
-      anchorNow[o + 2] += root[o + 2];
-    }
-    const { sRoot, sOffset, sNow } = this;
-    for (let r = 0; r < this.sCount; r++) {
-      const o = r * 3;
-      waveDisp(sRoot[o], sRoot[o + 1], sRoot[o + 2], sNow, o);
-      sNow[o] += sRoot[o] + sOffset[o];
-      sNow[o + 1] += sRoot[o + 1] + sOffset[o + 1];
-      sNow[o + 2] += sRoot[o + 2] + sOffset[o + 2];
-    }
-
-    // Integrate: spring towards rest + travelling current, Verlet with damping.
-    const dt2 = dt * dt;
-    for (let i = 0; i < n; i++) {
-      const o = i * 3;
-      // Target: the rest pose, swung by the choreography (kept at the element's length).
-      const lift = 0.5 + 0.5 * Math.sin(phase[i] - beat);
-      const sw = swingAmp * lift * lift * (3 - 2 * lift);
-      let ux = rest[o] + swing[o] * sw, uy = rest[o + 1] + swing[o + 1] * sw, uz = rest[o + 2] + swing[o + 2] * sw;
-      // The gait bends the body under the element: it keeps standing on the surface, so it tilts
-      // with it. The wave shears the body (displacement e·a·f(θ), θ = w·r), which turns surface
-      // normals by −w (e·n) a f′(θ). The shader aims the drawn element at the simulated tip, so
-      // tilting the target here is all it takes.
-      let rock = 0;
-      if (gaitOn) {
-        const rx0 = root[o] - gAnchor.x, ry0 = root[o + 1] - gAnchor.y, rz0 = root[o + 2] - gAnchor.z;
-        const tail = 0.45 + 0.55 * Math.min(1, Math.max(0, 0.5 - 0.5 * (rx0 * gEnv.x + ry0 * gEnv.y + rz0 * gEnv.z)));
-        const g = (tail + (waveFlex(root[o], root[o + 1], root[o + 2]) - tail) * gEnv.w) * gScale;
-        const th = rx0 * gWave.x + ry0 * gWave.y + rz0 * gWave.z + gClock;
-        const c0 = Math.cos(th), c1 = Math.cos(th + 1.3), s0 = Math.sin(th);
-        // The elements also rock fore and aft as the wave passes under them.
-        rock = kSpring * len[i] * gaitCoat * c0;
-        const tilt =
-          g *
-          ((gSide.x * ux + gSide.y * uy + gSide.z * uz) * gAmp.x * c0 +
-            (gUp.x * ux + gUp.y * uy + gUp.z * uz) * gAmp.y * c1 -
-            (gAxis.x * ux + gAxis.y * uy + gAxis.z * uz) * gAmp.z * s0);
-        ux -= gWave.x * tilt;
-        uy -= gWave.y * tilt;
-        uz -= gWave.z * tilt;
-        // The surface the element must stay above tilts the same way.
-        const nx0 = normal[o], ny0 = normal[o + 1], nz0 = normal[o + 2];
-        const nt =
-          g *
-          ((gSide.x * nx0 + gSide.y * ny0 + gSide.z * nz0) * gAmp.x * c0 +
-            (gUp.x * nx0 + gUp.y * ny0 + gUp.z * nz0) * gAmp.y * c1 -
-            (gAxis.x * nx0 + gAxis.y * ny0 + gAxis.z * nz0) * gAmp.z * s0);
-        const nx1 = nx0 - gWave.x * nt, ny1 = ny0 - gWave.y * nt, nz1 = nz0 - gWave.z * nt;
-        const nl = 1 / (Math.sqrt(nx1 * nx1 + ny1 * ny1 + nz1 * nz1) || 1);
-        floor[o] = nx1 * nl;
-        floor[o + 1] = ny1 * nl;
-        floor[o + 2] = nz1 * nl;
-      } else {
-        floor[o] = normal[o];
-        floor[o + 1] = normal[o + 1];
-        floor[o + 2] = normal[o + 2];
-      }
-      const ul = len[i] / (Math.hypot(ux, uy, uz) || 1);
-      ux *= ul; uy *= ul; uz *= ul;
-      const rx = anchorNow[o] + ux, ry = anchorNow[o + 1] + uy, rz = anchorNow[o + 2] + uz;
+    const flow = physicsSettings.flow, drag = physicsSettings.drag * onset;
+    const fx = flow.x * drag, fy = flow.y * drag, fz = flow.z * drag;
+    const gAxis = waves.uGaitAxis.value;
+    const rock = physicsSettings.gaitCoat * Math.min(1, waves.uGaitAmp.value.length()) * onset;
+    const trail = (-physicsSettings.trail * onset) / waves.uSize.value;
+    for (let g = 0; g < this.guides; g++) {
+      const o = gElem[g] * 3, p = g * 3;
       const px = root[o] * k, py = root[o + 1] * k, pz = root[o + 2] * k;
       // The current is a sum of waves travelling across the creature: neighbours move together, with a phase lag.
+      const c = current * gCur[g];
       const cx = Math.sin(px * 1.3 + py * 0.4 - t * 1.6) + 0.5 * Math.sin(pz * 1.7 - py * 0.6 - t * 2.3 + 1.1);
       const cy = 0.35 * Math.sin(py * 1.1 + pz * 0.5 - t * 1.25 + 0.7);
       const cz = Math.cos(pz * 1.2 + px * 0.5 - t * 1.4 + 2.0) + 0.5 * Math.sin(px * 1.9 + py * 0.3 - t * 2.1);
-      const f = kSpring * len[i] * current * cur[i];
-      // Travel: the water streams over the coat.
-      const fl = kSpring * len[i] * drag * onset;
-      const ax = kSpring * (rx - tip[o]) + f * cx + fl * flow.x + rock * gAxis.x;
-      const ay = kSpring * (ry - tip[o + 1]) + f * cy + fl * flow.y + rock * gAxis.y;
-      const az = kSpring * (rz - tip[o + 2]) + f * cz + fl * flow.z + rock * gAxis.z;
-      const vx = (tip[o] - prev[o]) * damping;
-      const vy = (tip[o + 1] - prev[o + 1]) * damping;
-      const vz = (tip[o + 2] - prev[o + 2]) * damping;
-      prev[o] = tip[o];
-      prev[o + 1] = tip[o + 1];
-      prev[o + 2] = tip[o + 2];
-      tip[o] += vx + ax * dt2;
-      tip[o + 1] += vy + ay * dt2;
-      tip[o + 2] += vz + az * dt2;
-      // Every point of a rigidly turning element moves at most as much as its tip. Measured from
-      // the pose the gait tilts it to (neighbours tilt together, which does not bring them closer),
-      // plus what the choreography swings it by.
-      const ex = tip[o] - rx, ey = tip[o + 1] - ry, ez = tip[o + 2] - rz;
-      this.disp[i] = (Math.sqrt(ex * ex + ey * ey + ez * ez) + sw * swingLen[i]) * 1.25 + 1e-4;
+      // …plus the water streaming over a creature that travels, the fore-aft rocking as the gait
+      // wave passes under the element, and the drag of the root's own motion through the water.
+      const r = rock * tilt[gElem[g] * 4 + 3];
+      const Fx = c * cx + fx + r * gAxis.x + trail * gVel[p];
+      const Fy = c * cy + fy + r * gAxis.y + trail * gVel[p + 1];
+      const Fz = c * cz + fz + r * gAxis.z + trail * gVel[p + 2];
+      gEPrev[p] = gE[p];
+      gEPrev[p + 1] = gE[p + 1];
+      gEPrev[p + 2] = gE[p + 2];
+      gV[p] = (gV[p] + kSpring * (Fx - gE[p])) * damp;
+      gV[p + 1] = (gV[p + 1] + kSpring * (Fy - gE[p + 1])) * damp;
+      gV[p + 2] = (gV[p + 2] + kSpring * (Fz - gE[p + 2])) * damp;
+      gE[p] += gV[p] * STEP;
+      gE[p + 1] += gV[p + 1] * STEP;
+      gE[p + 2] += gV[p + 2] * STEP;
     }
-    // Strain of the wave field: two roots a distance apart move against each other by up to that
-    // much of it (shear), of which a quarter at most brings the elements closer; the clearance
-    // tests of the contact passes have to allow for it (the gait bends the body far more than
-    // the ambient waves).
-    const strain = 0.25 * (gScale * gWave.length() * (Math.abs(gAmp.x) + Math.abs(gAmp.y) + Math.abs(gAmp.z)) + 0.12 * waves.uWaveAmp.value);
-    // The stages are separate methods so that each stays small enough for the JIT to optimise
-    // (as one function the step ran twice as slow).
-    if (cushion && physicsSettings.skin > 0) this.cushion(strain, kSpring * physicsSettings.repel * dt2 * SUBSTEPS);
-    this.pred.set(tip);
-    this.solve(strain);
-    this.settle();
   }
 
   /**
-   * Soft pass, once per substep: the cushion of water between two elements that come closer
-   * than they are at rest. It pushes them apart gently (a spring that starts from nothing at
-   * the edge of the cushion) and takes away part of their approach speed (squeeze film), so a
-   * contact is eased into and sliding stays free. The hard contacts only catch what is left.
+   * Every element from its guides: rest pose tilted with the surface
+   * the gait bends, lean taken from the guides (saturating), plus what is kept of the contacts.
+   * @param alpha where the frame stands between the guides' last two steps
+   * @param keep fraction of the contact corrections carried over
    */
-  private cushion(strain: number, repel: number) {
+  private compose(alpha: number, keep: number) {
     const n = this.count;
-    const { tip, prev, disp, nbGap, nbRad, nbRoot } = this;
-    const skin = physicsSettings.skin, film = physicsSettings.film;
+    const { rest, normal, len, tip, anchorNow, base, corr, floor, lean: leant, lim, gain, follow, followW, gE, gEPrev, gNow, tilt: tilts } = this;
+    for (let p = 0; p < this.guides * 3; p++) gNow[p] = gEPrev[p] + (gE[p] - gEPrev[p]) * alpha;
+    const S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value, W = waves.uGaitWave.value;
+    const gaitOn = waves.uGaitAmp.value.lengthSq() > 0;
+    const lean = physicsSettings.lean;
+    const { own } = this;
+    const t = waves.uTime.value * waves.uWaveSpeed.value;
+    const ease = Math.min(1, this.age / 2.5);
+    const eddy = physicsSettings.individuality * physicsSettings.current * waves.uSway.value * ease * ease * (3 - 2 * ease);
+    for (let i = 0; i < n; i++) {
+      const o = i * 3, f = i * FOLLOW;
+      const g0 = follow[f], g1 = follow[f + 1], g2 = follow[f + 2];
+      const w0 = followW[f], w1 = followW[f + 1], w2 = followW[f + 2];
+      const a0 = g0 * 3, a1 = g1 * 3, a2 = g2 * 3;
+      let ex = w0 * gNow[a0] + w1 * gNow[a1] + w2 * gNow[a2];
+      let ey = w0 * gNow[a0 + 1] + w1 * gNow[a1 + 1] + w2 * gNow[a2 + 1];
+      let ez = w0 * gNow[a0 + 2] + w1 * gNow[a1 + 2] + w2 * gNow[a2 + 2];
+      if (eddy > 0) {
+        const w = i * 6, a = eddy * own[w + 5], t1 = t * own[w + 3], t2 = t * own[w + 4];
+        ex += a * (Math.sin(own[w] + t1) + 0.5 * Math.sin(own[w + 2] * 1.7 - t2));
+        ey += a * 0.4 * Math.sin(own[w + 1] + t2);
+        ez += a * (Math.cos(own[w + 2] + t1 * 0.87) + 0.5 * Math.sin(own[w] * 1.6 - t2 * 1.13));
+      }
+      // Soft saturation: the lean tends to what the pack leaves room for and never beyond.
+      const m = Math.sqrt(ex * ex + ey * ey + ez * ez) * gain[i];
+      const sat = gain[i] / (1 + m / (lim[i] * lean + 1e-6));
+      ex *= sat; ey *= sat; ez *= sat;
+      let ux = rest[o], uy = rest[o + 1], uz = rest[o + 2];
+      let nx = normal[o], ny = normal[o + 1], nz = normal[o + 2];
+      if (gaitOn) {
+        // The gait bends the body under the element: it keeps standing on the surface, so it tilts
+        // with it. The wave shears the body (displacement e·a·f(θ), θ = w·r), which turns surface
+        // normals by −w (e·n) a f′(θ).
+        const G0 = tilts[i * 4], G1 = tilts[i * 4 + 1], G2 = tilts[i * 4 + 2];
+        const tilt = (S.x * ux + S.y * uy + S.z * uz) * G0 + (U.x * ux + U.y * uy + U.z * uz) * G1 - (A.x * ux + A.y * uy + A.z * uz) * G2;
+        ux -= W.x * tilt; uy -= W.y * tilt; uz -= W.z * tilt;
+        // The surface the element must stay above tilts the same way.
+        const nt = (S.x * nx + S.y * ny + S.z * nz) * G0 + (U.x * nx + U.y * ny + U.z * nz) * G1 - (A.x * nx + A.y * ny + A.z * nz) * G2;
+        nx -= W.x * nt; ny -= W.y * nt; nz -= W.z * nt;
+        const nl = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        nx *= nl; ny *= nl; nz *= nl;
+      }
+      floor[o] = nx; floor[o + 1] = ny; floor[o + 2] = nz;
+      const L = len[i];
+      const ul = L / (Math.sqrt(ux * ux + uy * uy + uz * uz) || 1);
+      ux *= ul; uy *= ul; uz *= ul;
+      let dx = ux + L * ex, dy = uy + L * ey, dz = uz + L * ez;
+      const dl = L / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+      dx *= dl; dy *= dl; dz *= dl;
+      base[o] = dx; base[o + 1] = dy; base[o + 2] = dz;
+      // (From the rest pose itself: neighbours that stand at different angles on a body the gait
+      // bends are not tilted alike.)
+      const kx = dx - rest[o], ky = dy - rest[o + 1], kz = dz - rest[o + 2];
+      leant[i] = Math.sqrt(kx * kx + ky * ky + kz * kz) * 1.1 + 1e-4;
+      tip[o] = anchorNow[o] + dx + corr[o] * keep;
+      tip[o + 1] = anchorNow[o + 1] + dy + corr[o + 1] * keep;
+      tip[o + 2] = anchorNow[o + 2] + dz + corr[o + 2] * keep;
+      this.constrain(i, 1e9);
+    }
+  }
+
+  /**
+   * Puts the tip of element i back at its length from the root and above the body, then notes
+   * what the contacts changed (corr), which may grow by at most `most` per call.
+   */
+  private constrain(i: number, most: number) {
+    const { tip, anchorNow, base, corr, floor, rest, normal, len } = this;
+    const o = i * 3;
+    let cx = tip[o] - anchorNow[o] - base[o], cy = tip[o + 1] - anchorNow[o + 1] - base[o + 1], cz = tip[o + 2] - anchorNow[o + 2] - base[o + 2];
+    // No pops: a contact moves a tip by a bounded amount per frame.
+    const jx = cx - corr[o], jy = cy - corr[o + 1], jz = cz - corr[o + 2];
+    const j2 = jx * jx + jy * jy + jz * jz;
+    if (j2 > most * most) {
+      const k = most / Math.sqrt(j2);
+      cx = corr[o] + jx * k; cy = corr[o + 1] + jy * k; cz = corr[o + 2] + jz * k;
+    }
+    let dx = base[o] + cx, dy = base[o + 1] + cy, dz = base[o + 2] + cz;
+    // Leaning at most ~60° so the base never sinks into the body, or no lower than it already
+    // lies at rest (stems fanned out flat on the body).
+    const nx = floor[o], ny = floor[o + 1], nz = floor[o + 2];
+    const along = dx * nx + dy * ny + dz * nz;
+    const minAlong = Math.min(len[i] * 0.5, (rest[o] * normal[o] + rest[o + 1] * normal[o + 1] + rest[o + 2] * normal[o + 2]) * 0.85);
+    if (along < minAlong) {
+      dx += nx * (minAlong - along);
+      dy += ny * (minAlong - along);
+      dz += nz * (minAlong - along);
+    }
+    const s = len[i] / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+    dx *= s; dy *= s; dz *= s;
+    cx = corr[o] = dx - base[o];
+    cy = corr[o + 1] = dy - base[o + 1];
+    cz = corr[o + 2] = dz - base[o + 2];
+    // (What a contact moved may meet a third element: the clearance tests count it.)
+    this.disp[i] = this.lean[i] + Math.sqrt(cx * cx + cy * cy + cz * cz) * 1.1;
+    tip[o] = anchorNow[o] + dx;
+    tip[o + 1] = anchorNow[o + 1] + dy;
+    tip[o + 2] = anchorNow[o + 2] + dz;
+  }
+
+  /**
+   * One sweep of the contacts (capsule ↔ capsule, capsule ↔ rigid sphere). Returns the deepest
+   * overlap it found before parting it.
+   * @param gentle bound what a contact moves a tip by this frame (off while settling at rest)
+   */
+  private contacts(gentle: boolean): number {
+    const n = this.count;
+    const { root, tip, anchorNow, disp, nbGap, sNow, sRad, hit, len, headAt } = this;
+    const parallel = physicsSettings.parallel;
+    const rootFade = physicsSettings.rootFade;
+    const skin = physicsSettings.skin, soft = physicsSettings.soft;
+    let worst = 0;
     for (let i = 0; i < n; i++) {
       const oi = i * 3;
+      const ax = anchorNow[oi], ay = anchorNow[oi + 1], az = anchorNow[oi + 2];
       for (let q = this.nbStart[i]; q < this.nbStart[i + 1]; q++) {
         const j = this.nbList[q];
-        const shell = skin * nbRad[q];
-        if (nbGap[q] - shell > disp[i] + disp[j] + strain * nbRoot[q]) continue;
+        const gap = nbGap[q];
         const oj = j * 3;
-        const dd = this.closest(oi, oj);
-        const s = this.cs, u = this.cu;
-        const w = s * s + u * u;
-        if (w < 0.04) continue;
-        const reach = this.radiusAt(i, s) + this.radiusAt(j, u) + shell;
+        // Too far apart to touch yet? The room they have at rest, against how far the two tips
+        // have moved and how far the body's waves have moved one root against the other.
+        const room = gap - disp[i] - disp[j];
+        if (room > 0) {
+          const wx = ax - root[oi] - anchorNow[oj] + root[oj], wy = ay - root[oi + 1] - anchorNow[oj + 1] + root[oj + 1], wz = az - root[oi + 2] - anchorNow[oj + 2] + root[oj + 2];
+          if (room * room > wx * wx + wy * wy + wz * wz) continue;
+        }
+        // Closest points of the two axes (Ericson 5.1.9), written out: this is the hot loop.
+        // Nearly parallel axes are equally close all along, and the closest pair of points jumps
+        // from one end to the other at the slightest turn: the solution is drawn towards the tips
+        // (where parallel elements first meet, and the only place they can part).
+        const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
+        const bx = anchorNow[oj], by = anchorNow[oj + 1], bz = anchorNow[oj + 2];
+        const d2x = tip[oj] - bx, d2y = tip[oj + 1] - by, d2z = tip[oj + 2] - bz;
+        const rx = ax - bx, ry = ay - by, rz = az - bz;
+        const A = d1x * d1x + d1y * d1y + d1z * d1z;
+        const E = d2x * d2x + d2y * d2y + d2z * d2z;
+        const F = d2x * rx + d2y * ry + d2z * rz;
+        const C = d1x * rx + d1y * ry + d1z * rz;
+        const B = d1x * d2x + d1y * d2y + d1z * d2z;
+        const bias = parallel * A * E;
+        let s = Math.min(1, Math.max(0, (B * F - C * E + bias) / (A * E - B * B + bias)));
+        let u = (B * s + F) / E;
+        if (u < 0) {
+          u = 0;
+          s = Math.min(1, Math.max(0, -C / A));
+        } else if (u > 1) {
+          u = 1;
+          s = Math.min(1, Math.max(0, (B - C) / A));
+        }
+        let nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
+        let minD = this.radiusAt(i, s) + this.radiusAt(j, u);
+        let dd = nx * nx + ny * ny + nz * nz;
+        if (headAt[i] > 0 || headAt[j] > 0) {
+          // Heads: where they are closest to each other, if that is where the two are deepest.
+          const dd2 = this.closest(oi, oj, headAt[i], headAt[j], parallel);
+          const minD2 = this.radiusAt(i, this.cs) + this.radiusAt(j, this.cu);
+          if (minD2 - Math.sqrt(dd2) > minD - Math.sqrt(dd)) {
+            s = this.cs; u = this.cu;
+            nx = this.cnx; ny = this.cny; nz = this.cnz;
+            dd = dd2; minD = minD2;
+          }
+        }
+        // The cushion of water between them, no thicker than the room they have at rest.
+        const cushion = Math.min(skin * minD, gap > 0 ? gap : 0);
+        const reach = minD + cushion;
         if (dd >= reach * reach) continue;
-        this.contact(dd, oi, oj);
-        const gap = this.cd - reach + shell;
-        const x = gap <= 0 ? 1 : 1 - gap / shell;
-        const nx = this.cnx, ny = this.cny, nz = this.cnz;
-        // Contacts close to both roots fade out: nothing can move there.
-        let fade = (w - 0.04) / 0.08;
+        const w = s * s + u * u;
+        if (w < 0.04) continue; // both contacts at the roots: placement already keeps them apart
+        let d = Math.sqrt(dd);
+        if (d < 1e-7) {
+          // Axes cross exactly: separate along the line between the roots.
+          nx = -rx; ny = -ry; nz = -rz;
+          d = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+          nx /= d; ny /= d; nz /= d;
+          d = 0;
+        } else {
+          nx /= d; ny /= d; nz /= d;
+        }
+        // Contacts next to the roots come in gradually: a contact there moves the tips five times
+        // as far as it is deep.
+        let fade = rootFade > 0 ? (w - 0.04) / rootFade : 1;
         fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
-        // Spring: only the compression beyond the rest pose counts, so that elements standing
-        // close together at rest are not pushed apart for ever.
-        const x0 = nbGap[q] <= 0 ? 1 : nbGap[q] >= shell ? 0 : 1 - nbGap[q] / shell;
-        let push = (x * x - x0 * x0) * shell * repel * fade;
-        if (push < 0) push = 0;
-        // Squeeze film: speed at which the two contact points approach along the normal.
-        const vn =
-          ((tip[oj] - prev[oj]) * u - (tip[oi] - prev[oi]) * s) * nx +
-          ((tip[oj + 1] - prev[oj + 1]) * u - (tip[oi + 1] - prev[oi + 1]) * s) * ny +
-          ((tip[oj + 2] - prev[oj + 2]) * u - (tip[oi + 2] - prev[oi + 2]) * s) * nz;
-        const brake = vn < 0 ? (-vn * film * x * x * fade) / w : 0;
-        const ci = (push + brake) * s, cj = (push + brake) * u;
+        const pen = minD - d;
+        if (pen * fade > worst) worst = pen * fade;
+        // Overlap is parted in full; inside the cushion the push is a share of the way out.
+        const push = ((pen > 0 ? pen + soft * cushion : soft * (reach - d)) * fade) / w;
+        const ci = push * s, cj = push * u;
         tip[oi] -= nx * ci;
         tip[oi + 1] -= ny * ci;
         tip[oi + 2] -= nz * ci;
         tip[oj] += nx * cj;
         tip[oj + 1] += ny * cj;
         tip[oj + 2] += nz * cj;
+        hit[i] = 1;
+        hit[j] = 1;
+      }
+      // Capsule ↔ rigid sphere.
+      for (let q = this.snStart[i]; q < this.snStart[i + 1]; q++) {
+        const r = this.snList[q] * 3;
+        const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
+        const A = d1x * d1x + d1y * d1y + d1z * d1z;
+        const cx = sNow[r] - ax, cy = sNow[r + 1] - ay, cz = sNow[r + 2] - az;
+        const s = Math.min(1, Math.max(0, (cx * d1x + cy * d1y + cz * d1z) / A));
+        if (s < 0.2) continue;
+        const dx = d1x * s - cx, dy = d1y * s - cy, dz = d1z * s - cz;
+        const minD = this.radiusAt(i, s) + sRad[r / 3];
+        const dd = dx * dx + dy * dy + dz * dz;
+        if (dd >= minD * minD || dd < 1e-14) continue;
+        const d = Math.sqrt(dd);
+        const pen = minD - d;
+        // Same fade-in near the root as between capsules.
+        let fade = rootFade > 0 ? (s - 0.2) / (rootFade * 2) : 1;
+        fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
+        if (pen * fade > worst) worst = pen * fade;
+        const c = (pen * fade) / (d * s);
+        tip[oi] += dx * c;
+        tip[oi + 1] += dy * c;
+        tip[oi + 2] += dz * c;
+        hit[i] = 1;
       }
     }
-  }
-
-  /** Hard contacts (capsule ↔ capsule, capsule ↔ rigid sphere), inextensibility and the floor. */
-  private solve(strain: number) {
-    const n = this.count;
-    const { rest, normal, len, tip, anchorNow, floor, disp, nbGap, nbRoot, sNow, sRad } = this;
-    // Small, tightly packed populations (the crest's fans of stems) need more passes to untangle
-    // and cost next to nothing.
-    const rootFade = physicsSettings.rootFade;
-    const iterations = Math.max(physicsSettings.iterations, n < 1500 ? 12 : n < 3000 ? physicsSettings.midIterations : 0);
-    for (let it = 0; it < iterations; it++) {
-      const last = it === iterations - 1;
-      let worst = 0, worstRoot = 0;
-      let wi = -1, wj = 0, ws = 0, wu = 0, wm = 0;
-      for (let i = 0; i < n; i++) {
-        const oi = i * 3;
-        const ax = anchorNow[oi], ay = anchorNow[oi + 1], az = anchorNow[oi + 2];
-        for (let q = this.nbStart[i]; q < this.nbStart[i + 1]; q++) {
-          const j = this.nbList[q];
-          if (nbGap[q] > disp[i] + disp[j] + strain * nbRoot[q]) continue; // too far apart to touch yet
-          const oj = j * 3;
-          // Closest points of the two axes, as in closest() but written out: this is the hot
-          // loop, and locals stay in registers where the method's results go through memory.
-          const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
-          const bx = anchorNow[oj], by = anchorNow[oj + 1], bz = anchorNow[oj + 2];
-          const d2x = tip[oj] - bx, d2y = tip[oj + 1] - by, d2z = tip[oj + 2] - bz;
-          const rx = ax - bx, ry = ay - by, rz = az - bz;
-          const A = d1x * d1x + d1y * d1y + d1z * d1z;
-          const E = d2x * d2x + d2y * d2y + d2z * d2z;
-          const F = d2x * rx + d2y * ry + d2z * rz;
-          const C = d1x * rx + d1y * ry + d1z * rz;
-          const B = d1x * d2x + d1y * d2y + d1z * d2z;
-          const bias = PARALLEL * A * E;
-          let s = Math.min(1, Math.max(0, (B * F - C * E + bias) / (A * E - B * B + bias)));
-          let u = (B * s + F) / E;
-          if (u < 0) {
-            u = 0;
-            s = Math.min(1, Math.max(0, -C / A));
-          } else if (u > 1) {
-            u = 1;
-            s = Math.min(1, Math.max(0, (B - C) / A));
-          }
-          let nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
-          const minD = this.radiusAt(i, s) + this.radiusAt(j, u);
-          const dd = nx * nx + ny * ny + nz * nz;
-          if (dd >= minD * minD) continue;
-          const w = s * s + u * u;
-          if (w < 0.04) continue; // both contacts at the roots: placement already keeps them apart
-          let d = Math.sqrt(dd);
-          if (d < 1e-7) {
-            // Axes cross exactly: separate along the line between the roots.
-            nx = -rx; ny = -ry; nz = -rz;
-            d = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-            nx /= d; ny /= d; nz /= d;
-            d = 0;
-          } else {
-            nx /= d; ny /= d; nz /= d;
-          }
-          const pen = minD - d;
-          // The correction grows from nothing at that limit instead of switching on at full
-          // leverage (a contact near the roots moves the tips five times as far as it is deep, and
-          // an overlap that drifted out of the ignored region used to be popped in one step).
-          let fade = rootFade > 0 ? (w - 0.04) / rootFade : 1;
-          fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
-          // The overlap the solver means to remove; the raw depth in the fade-in band (which
-          // continues the ignored root region) is reported apart.
-          if (pen * fade > worst) {
-            worst = pen * fade;
-            wi = i; wj = j; ws = s; wu = u; wm = minD;
-          }
-          if (pen > worstRoot) worstRoot = pen;
-          const ci = (pen * fade * s) / w, cj = (pen * fade * u) / w;
-          tip[oi] -= nx * ci;
-          tip[oi + 1] -= ny * ci;
-          tip[oi + 2] -= nz * ci;
-          tip[oj] += nx * cj;
-          tip[oj + 1] += ny * cj;
-          tip[oj + 2] += nz * cj;
-        }
-        // Capsule ↔ rigid sphere.
-        for (let q = this.snStart[i]; q < this.snStart[i + 1]; q++) {
-          const r = this.snList[q] * 3;
-          const d1x = tip[oi] - ax, d1y = tip[oi + 1] - ay, d1z = tip[oi + 2] - az;
-          const A = d1x * d1x + d1y * d1y + d1z * d1z;
-          const cx = sNow[r] - ax, cy = sNow[r + 1] - ay, cz = sNow[r + 2] - az;
-          const s = Math.min(1, Math.max(0, (cx * d1x + cy * d1y + cz * d1z) / A));
-          if (s < 0.2) continue;
-          const dx = ax + d1x * s - sNow[r], dy = ay + d1y * s - sNow[r + 1], dz = az + d1z * s - sNow[r + 2];
-          const minD = this.radiusAt(i, s) + sRad[r / 3];
-          const dd = dx * dx + dy * dy + dz * dz;
-          if (dd >= minD * minD || dd < 1e-14) continue;
-          const d = Math.sqrt(dd);
-          const pen = minD - d;
-          // Same fade-in near the root as between capsules.
-          let fade = rootFade > 0 ? (s - 0.2) / (rootFade * 2) : 1;
-          fade = fade > 1 ? 1 : fade * fade * (3 - 2 * fade);
-          if (pen * fade > worst) worst = pen * fade;
-          if (pen > worstRoot) worstRoot = pen;
-          const c = (pen * fade) / (d * s);
-          tip[oi] += dx * c;
-          tip[oi + 1] += dy * c;
-          tip[oi + 2] += dz * c;
-        }
-      }
-      // A pass that found next to nothing to push apart is the last: a coat at rest, or one whose
-      // contacts the first passes settled, does not pay for the others (most frames of a big coat).
-      const done = last || worst < physicsSettings.converged;
-      if (done) {
-        this.maxPenetration = worst;
-        this.maxRootPenetration = worstRoot;
-        if (wi >= 0) this.worst = { i: wi, j: wj, s: ws, u: wu, minD: wm, kind: 'cap' };
-      }
-      // Inextensible, and leaning at most ~60° so the base never sinks into the body.
-      for (let i = 0; i < n; i++) {
-        const o = i * 3;
-        let dx = tip[o] - anchorNow[o], dy = tip[o + 1] - anchorNow[o + 1], dz = tip[o + 2] - anchorNow[o + 2];
-        const nx = floor[o], ny = floor[o + 1], nz = floor[o + 2];
-        const along = dx * nx + dy * ny + dz * nz;
-        // …or no lower than it already lies at rest (stems fanned out flat on the body).
-        const minAlong = Math.min(len[i] * 0.5, (rest[o] * normal[o] + rest[o + 1] * normal[o + 1] + rest[o + 2] * normal[o + 2]) * 0.85);
-        if (along < minAlong) {
-          dx += nx * (minAlong - along);
-          dy += ny * (minAlong - along);
-          dz += nz * (minAlong - along);
-        }
-        const d = Math.hypot(dx, dy, dz) || 1;
-        const s = len[i] / d;
-        tip[o] = anchorNow[o] + dx * s;
-        tip[o + 1] = anchorNow[o + 1] + dy * s;
-        tip[o + 2] = anchorNow[o + 2] + dz * s;
-      }
-      if (done) break;
+    const maxStep = gentle ? physicsSettings.maxStep : 1e9;
+    for (let i = 0; i < n; i++) {
+      if (!hit[i]) continue;
+      hit[i] = 0;
+      this.constrain(i, maxStep * len[i]);
     }
+    return worst;
   }
 
   /**
-   * Contacts are plastic. In a Verlet scheme whatever the contacts moved a tip by becomes
-   * velocity on the next step, so a tip pushed out of an overlap would be flung on (about
-   * sixteen times the depth of the overlap at the usual damping). A contact may stop the motion
-   * that led into it and nothing more: the rest of the correction is taken out of the velocity.
+   * Deepest overlap between the elements as they are drawn on a ribbon (flesh.ts, setRibbon):
+   * the simulation runs on the flat sheet, and each element is then turned and scaled about its
+   * root onto the folded one, where elements that are far apart on the sheet face each other.
+   * All pairs are tested, so this is for checking (creatureDebug), not for every frame.
    */
-  private settle() {
+  foldedPenetration(): number {
     const n = this.count;
-    const { tip, prev, pred } = this;
+    const { root, tip, anchorNow } = this;
+    const A = new Float32Array(n * 3), D = new Float32Array(n * 3), K = new Float32Array(n);
+    const at = { x: 0, z: 0, turn: 0, scale: 1 };
+    let cellSize = 1e-3;
     for (let i = 0; i < n; i++) {
       const o = i * 3;
-      const cx = tip[o] - pred[o], cy = tip[o + 1] - pred[o + 1], cz = tip[o + 2] - pred[o + 2];
-      const c2 = cx * cx + cy * cy + cz * cz;
-      if (c2 < 1e-16) continue;
-      const c = Math.sqrt(c2);
-      // Speed of the predicted motion into the contact, i.e. against the correction.
-      const into = -((pred[o] - prev[o]) * cx + (pred[o + 1] - prev[o + 1]) * cy + (pred[o + 2] - prev[o + 2]) * cz) / c;
-      const keep = into <= 0 ? 0 : into >= c ? 1 : into / c;
-      prev[o] += cx * (1 - keep);
-      prev[o + 1] += cy * (1 - keep);
-      prev[o + 2] += cz * (1 - keep);
+      ribbonAt(root[o], root[o + 2], at);
+      const c = Math.cos(at.turn), s = Math.sin(at.turn);
+      const dx = tip[o] - anchorNow[o], dy = tip[o + 1] - anchorNow[o + 1], dz = tip[o + 2] - anchorNow[o + 2];
+      A[o] = at.x + anchorNow[o] - root[o];
+      A[o + 1] = anchorNow[o + 1];
+      A[o + 2] = at.z + anchorNow[o + 2] - root[o + 2];
+      D[o] = (dx * c - dz * s) * at.scale;
+      D[o + 1] = dy * at.scale;
+      D[o + 2] = (dx * s + dz * c) * at.scale;
+      K[i] = at.scale;
+      cellSize = Math.max(cellSize, this.len[i] + 2 * Math.max(this.shaft[i], this.head[i]));
     }
+    const mid = (i: number, out: number[]) => {
+      out[0] = A[i * 3] + D[i * 3] * 0.5;
+      out[1] = A[i * 3 + 1] + D[i * 3 + 1] * 0.5;
+      out[2] = A[i * 3 + 2] + D[i * 3 + 2] * 0.5;
+    };
+    const query = spatialHash(n, cellSize, mid);
+    const a = [0, 0, 0];
+    let worst = 0;
+    for (let i = 0; i < n; i++) {
+      const oi = i * 3;
+      mid(i, a);
+      query(a[0], a[1], a[2], (j) => {
+        if (j <= i) return;
+        const oj = j * 3;
+        const d1x = D[oi], d1y = D[oi + 1], d1z = D[oi + 2], d2x = D[oj], d2y = D[oj + 1], d2z = D[oj + 2];
+        const rx = A[oi] - A[oj], ry = A[oi + 1] - A[oj + 1], rz = A[oi + 2] - A[oj + 2];
+        const AA = d1x * d1x + d1y * d1y + d1z * d1z, E = d2x * d2x + d2y * d2y + d2z * d2z;
+        const F = d2x * rx + d2y * ry + d2z * rz, C = d1x * rx + d1y * ry + d1z * rz, B = d1x * d2x + d1y * d2y + d1z * d2z;
+        const den = AA * E - B * B;
+        let s = den > 1e-9 * AA * E ? Math.min(1, Math.max(0, (B * F - C * E) / den)) : 1;
+        let u = (B * s + F) / E;
+        if (u < 0) (u = 0), (s = Math.min(1, Math.max(0, -C / AA)));
+        else if (u > 1) (u = 1), (s = Math.min(1, Math.max(0, (B - C) / AA)));
+        // (Contacts at both roots are left out, as in solve: placement keeps those apart.)
+        if (s * s + u * u < 0.04) return;
+        const dx = rx + d1x * s - d2x * u, dy = ry + d1y * s - d2y * u, dz = rz + d1z * s - d2z * u;
+        const pen = this.radiusAt(i, s) * K[i] + this.radiusAt(j, u) * K[j] - Math.hypot(dx, dy, dz);
+        if (pen > worst) worst = pen;
+      });
+    }
+    return worst;
   }
 
   /** Offset of each tip from its carried rest position, read by the vertex shader. */

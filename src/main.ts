@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildStudio } from './studio';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
@@ -11,7 +10,7 @@ import { ARCHETYPES, DEFAULT_PARAMS, generateCreature, type Creature, type Creat
 import { PALETTE_NAMES } from './palettes';
 import { randomSeed } from './rng';
 import { SHADOW_RANGE, sss, waves } from './flesh';
-import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, SubsurfacePass } from './post';
+import { BitmaskGIPass, DepthProbe, DofPass, FinishShader, GBufferPass, ScenePass, SubsurfacePass } from './post';
 import { physicsSettings } from './physics';
 import { Locomotion, motion } from './motion';
 import { SHOTS, type Shot } from './shots';
@@ -20,7 +19,8 @@ import type { PathTraceView } from './pathtrace';
 // ----- renderer, scene, camera -------------------------------------------------------
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const BASE_RATIO = Math.min(window.devicePixelRatio, 1.5);
+renderer.setPixelRatio(BASE_RATIO);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -56,7 +56,9 @@ const keys: THREE.SpotLight[] = [];
 for (let i = 0; i < KEY_SAMPLES; i++) {
   const l = new THREE.SpotLight(0xfff4ea, 1, 0, 0.75, 1, 2);
   l.castShadow = true;
-  l.shadow.mapSize.set(2048, 2048);
+  // (1024 with this blur radius is indistinguishable from 2048 on these soft, overlapping
+  // shadows, and four maps of 2048 were a fifth of the frame.)
+  l.shadow.mapSize.set(1024, 1024);
   l.shadow.radius = 3;
   l.shadow.bias = -0.0005;
   l.shadow.normalBias = 0.03;
@@ -108,11 +110,12 @@ function paintBackdrop(centre: THREE.Color, edge: THREE.Color) {
 
 // ----- post-processing ---------------------------------------------------------------
 
-const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, composerTarget);
 const gbuffer = new GBufferPass(scene, camera);
 composer.addPass(gbuffer);
-composer.addPass(new RenderPass(scene, camera));
+const scenePass = new ScenePass(scene, camera);
+composer.addPass(scenePass);
 // Ambient occlusion and one bounce of indirect light from everything on screen.
 const gi = new BitmaskGIPass(camera, gbuffer.target.depthTexture!, gbuffer.target.texture);
 composer.addPass(gi);
@@ -203,6 +206,8 @@ const render = {
 // the reference revealed by a vertical wipe (C toggles reference / render / wipe).
 const shot: Shot | null = SHOTS[new URLSearchParams(location.hash.slice(1)).get('ref') ?? ''] ?? null;
 const compare = { split: 0.5 };
+/** Frame pacing state (see the loop). */
+const pacing = { adaptive: !shot, scale: 1, missRate: 0, vsync: 1000 / 60, cadence: 1, fps: 0 };
 const refImage = document.createElement('img');
 if (shot) {
   Object.assign(params, shot.params);
@@ -259,6 +264,10 @@ const hud = document.getElementById('hud')!;
 
 function regenerate() {
   const previous = creature;
+  // A new creature is a new load: forget what the last one could not hold, and don't take the
+  // hitch of building it (shaders compiling, buffers uploading) for a GPU that can't keep up.
+  tally.retryAfter = 2;
+  tally.graceUntil = performance.now() + 1500;
   const t0 = performance.now();
   creature = generateCreature(params);
   locomotion.setCreature(creature, previous);
@@ -318,14 +327,21 @@ fM.add(motion, 'wander', 0, 2.5, 0.01).name('errance (cap, roulis)');
 fM.add(motion, 'lag', 0.1, 3, 0.01).name('retard caméra (s)');
 fM.add(motion, 'motes', 0, 2, 0.01).name('particules en suspension');
 fM.add(physicsSettings, 'drag', 0, 1, 0.01).name('traînée du pelage');
-fM.add(physicsSettings, 'skin', 0, 2, 0.01).name('coussin de contact');
-fM.add(physicsSettings, 'film', 0, 0.9, 0.01).name('frein à l’approche');
+fM.add(physicsSettings, 'lean', 0.3, 2.5, 0.01).name('souplesse du pelage');
+fM.add(physicsSettings, 'trail', 0, 8, 0.05).name('traîne (inertie des tiges)');
+fM.add(waves.uSoft, 'value', 0, 1, 0.01).name('courbure des tiges');
+fM.add(physicsSettings, 'individuality', 0, 2, 0.01).name('indépendance des tiges');
+fM.add(physicsSettings, 'skin', 0, 1, 0.01).name('coussin de contact');
 
 const fR = gui.addFolder('Rendu');
+fR.add(pacing, 'adaptive').name('résolution adaptative').onChange((on: boolean) => { if (!on) setScale(1); });
 fR.add(render, 'exposure', 0.3, 2, 0.01).name('exposition');
 fR.add(render, 'environment', 0, 2, 0.01).name('environnement');
 fR.add(render, 'keyLight', 0, 6, 0.01).name('lumière principale');
 fR.add(render, 'backLight', 0, 8, 0.01).name('contre-jour');
+fR.add(waves.uOrganic, 'value', 0, 2, 0.01).name('irrégularité organique');
+fR.add(sss.uMottle, 'value', 0, 2, 0.01).name('marbrure de la peau');
+fR.add(sss.uSpeck, 'value', 0, 2, 0.01).name('grains sombres');
 fR.add(sss.uSssScale, 'value', 0, 5, 0.01).name('translucidité');
 fR.add(sss.uSssAmbient, 'value', 0, 1.5, 0.01).name('diffusion ambiante');
 fR.add(sss.uSssThrough, 'value', 0, 4, 0.01).name('lumière traversante');
@@ -362,6 +378,16 @@ fL.add(render, 'vignette', 0, 1, 0.01);
 fL.add(render, 'aberration', 0, 0.006, 0.0001).name('aberration');
 fL.add(render, 'gradeSat', 0, 1.5, 0.01).name('étalonnage saturation');
 gui.add({ png: () => exportPNG(2) }, 'png').name('Exporter PNG (x2)');
+// Switches for telling which part of the pipeline an artefact comes from.
+const fD = gui.addFolder('Diagnostic');
+fD.add(scenePass, 'prepass').name('pré-passe de profondeur');
+fD.add(gi, 'enabled').name('éclairage indirect (GI)');
+fD.add(subsurface, 'enabled').name('flou sous la peau');
+fD.add(dof, 'enabled').name('profondeur de champ');
+fD.add(smaa, 'enabled').name('anticrénelage (SMAA)');
+fD.add(finish, 'enabled').name('grain, vignette, étalonnage');
+fD.add({ shadows: true }, 'shadows').name('ombres portées').onChange((on: boolean) => keys.forEach((l) => (l.castShadow = on)));
+fD.close();
 const fP = gui.addFolder('Path tracing (hors temps réel)');
 const pt = { sss: false, bounces: 8, toggle: () => void togglePathTrace() };
 fP.add(pt, 'toggle').name('Lancer / arrêter (P)');
@@ -502,7 +528,7 @@ async function togglePathTrace(on?: boolean): Promise<string> {
 
 function exportPNG(scale: number) {
   const pr = renderer.getPixelRatio();
-  renderer.setPixelRatio(pr * scale);
+  renderer.setPixelRatio(BASE_RATIO * scale);
   resize();
   applySettings();
   composer.render(0);
@@ -534,10 +560,108 @@ async function capture(name: string): Promise<string> {
 
 // ----- loop ------------------------------------------------------------------------------
 
-const clock = new THREE.Clock();
 let physicsMs = 0;
-function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+let lastFrame = -1;
+
+/**
+ * Frame pacing. Handing the GPU more frames than it can draw doesn't show as a lower frame rate
+ * but as a stutter: the queue fills for a few frames, then the browser stalls until it drains
+ * (measured: eleven frames at 8 to 17 ms, then one of 95). So:
+ *  - a frame is only submitted once the one before the previous has left the GPU (fences);
+ *  - frames are drawn every `cadence` display refreshes, so that they are evenly spaced
+ *    (60 per second at most);
+ *  - a frame not ready for its slot is a miss; the rate of misses, not a GPU time, drives the
+ *    resolution (outside the comparison shots) and then the cadence. GPU times mislead: the
+ *    GPU slows its clock when it has spare time (the same frame took 13 ms back to back and
+ *    25 ms with pauses), so a time budget with a margin chases it all the way down.
+ */
+const gl = renderer.getContext() as WebGL2RenderingContext;
+const fences: WebGLSync[] = [];
+let lastRaf = -1;
+let missed = false;
+const refreshes: number[] = [];
+const tally = { frames: 0, misses: 0, clean: 0, retryAfter: 2, tried: false, graceUntil: 0 };
+
+/**
+ * True unless two frames are still on the GPU. One in flight is normal (the GPU draws a frame
+ * while the next is being prepared); two means it isn't keeping up.
+ */
+function gpuReady(): boolean {
+  while (fences.length && gl.clientWaitSync(fences[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(fences.shift()!);
+  return fences.length < 2;
+}
+
+function setScale(scale: number) {
+  pacing.scale = scale;
+  renderer.setPixelRatio(BASE_RATIO * scale);
+  resize();
+}
+
+/** One notch lighter (dir -1) or heavier (+1): resolution first, then cadence. False at the end stop. */
+function notch(dir: number): boolean {
+  const base = Math.max(1, Math.round(1000 / 60 / pacing.vsync));
+  const floor = Math.max(0.6, Math.min(1, 1 / BASE_RATIO));
+  if (dir < 0) {
+    if (pacing.adaptive && pacing.scale > floor + 1e-3) setScale(Math.max(floor, pacing.scale - 0.05));
+    else if (pacing.cadence < base * 4) pacing.cadence++;
+    else return false;
+  } else {
+    if (pacing.cadence > base) pacing.cadence--;
+    else if (pacing.adaptive && pacing.scale < 1 - 1e-3) setScale(Math.min(1, pacing.scale + 0.05));
+    else return false;
+  }
+  return true;
+}
+
+/** Every half second or so: lighter if frames miss their slot, a careful try at heavier if none does. */
+function pace() {
+  const base = Math.max(1, Math.round(1000 / 60 / pacing.vsync));
+  if (pacing.cadence < base) pacing.cadence = base;
+  if (++tally.frames < 30) return;
+  const rate = tally.misses / tally.frames;
+  pacing.missRate = rate;
+  const seconds = (tally.frames * pacing.cadence * pacing.vsync) / 1000;
+  tally.frames = tally.misses = 0;
+  if (rate > 0.1) {
+    // A try that failed: back off, and wait twice as long before the next one.
+    if (tally.tried) tally.retryAfter = Math.min(60, tally.retryAfter * 2);
+    tally.tried = false;
+    tally.clean = 0;
+    notch(-1);
+    if (rate > 0.5) notch(-1);
+    return;
+  }
+  tally.tried = false;
+  tally.clean = rate === 0 ? tally.clean + seconds : 0;
+  if (tally.clean >= tally.retryAfter) {
+    tally.clean = 0;
+    tally.tried = notch(1);
+  }
+}
+
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  if (lastRaf >= 0) {
+    refreshes.push(now - lastRaf);
+    if (refreshes.length > 90) refreshes.shift();
+    // The display's period: the shortest gap between callbacks that isn't a glitch.
+    const sorted = [...refreshes].sort((a, b) => a - b);
+    pacing.vsync = Math.max(4, sorted[Math.floor(sorted.length * 0.1)]);
+  }
+  lastRaf = now;
+  if (lastFrame >= 0 && now - lastFrame < (pacing.cadence - 0.5) * pacing.vsync) return;
+  if (!gpuReady()) {
+    if (!missed && performance.now() > tally.graceUntil) tally.misses++;
+    missed = true;
+    return;
+  }
+  missed = false;
+  // Time comes from the display's own frame timestamps: they are even, where the moment the
+  // callback happens to run is not, and an uneven clock shows as a hitch in every wave at once.
+  const dt = lastFrame < 0 ? 1 / 60 : Math.min(Math.max((now - lastFrame) / 1000, 0), 0.05);
+  lastFrame = now;
+  if (dt > 0) pacing.fps += (1 / dt - pacing.fps) * 0.05;
+  pace();
   if (render.animate && !pathView?.active) {
     waves.uTime.value += dt;
     const t0 = performance.now();
@@ -554,18 +678,19 @@ function frame() {
   applySettings();
   if (pathView?.active) {
     hud.textContent = `path tracing : ${pathView.status} · ${Math.round(pathView.samples)} échantillons   —   P : revenir au temps réel`;
-    requestAnimationFrame(frame);
     return;
   }
   composer.render(dt);
   // Read the depth of the frame just drawn (the G-buffer is complete at this point).
   if (focusFrame++ % 12 === 0) autoFocus();
-  requestAnimationFrame(frame);
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (fence) fences.push(fence);
+  gl.flush();
 }
 
 resize();
 regenerate();
-frame();
+requestAnimationFrame(frame);
 
 // Handy from the devtools console.
-Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { params, regenerate, render, scene, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, motion, locomotion, physicsMs: () => physicsMs, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });
+Object.assign(window as unknown as Record<string, unknown>, { creatureDebug: { params, regenerate, render, scene, scenePass, key, keys, subsurface, back, fill, gi, dof, smaa, composer, waves, sss, physicsSettings, motion, locomotion, physicsMs: () => physicsMs, pacing, creature: () => creature, focusPoint, surfaceAt, camera, capture, pathTrace: togglePathTrace, pathView: () => pathView, pt } });

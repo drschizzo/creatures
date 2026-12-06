@@ -10,6 +10,10 @@ import * as THREE from 'three';
  * injected right after <begin_vertex>, so shadows, AO and depth of field follow the motion.
  */
 export const sss = {
+  /** Mottling of the skin (slow wander of tone and roughness), as a multiplier of each material's own. */
+  uMottle: { value: 0.3 },
+  /** Dark grains on the skin, same. */
+  uSpeck: { value: 0 },
   uSssDistortion: { value: 0.35 },
   uSssPower: { value: 2.2 },
   uSssScale: { value: 1.12 },
@@ -47,6 +51,10 @@ export const SHADOW_RANGE = { near: 1, far: 20 };
 export const waves = {
   uTime: { value: 0 },
   uWaveAmp: { value: 0.37 },
+  /** Irregularity of the elements' shapes (sideways meander, swellings): 0 = straight off the lathe. */
+  uOrganic: { value: 1 },
+  /** How much a leaning element bends instead of turning stiffly about its root (0 rigid, 1 a clamped rod). */
+  uSoft: { value: 0.6 },
   uWaveSpeed: { value: 1.28 },
   uSway: { value: 1 },
   uRipple: { value: 1 },
@@ -67,14 +75,95 @@ export const waves = {
   uGaitEnv: { value: new THREE.Vector4() },
   /** Phase of the stride, radians; advanced by motion.ts at its own cadence (not the ambient waves'). */
   uGaitPhase: { value: 0 },
+  // Ribbon (a sheet built flat along x and rolled into meanders by the shader, see setRibbon):
+  // x = wave number along the sheet, y = steepest angle of the folds, z = 1 when on, w = J0(angle).
+  uRibbon: { value: new THREE.Vector4() },
+  // Harmonics of the centreline, across (x) and in depth (z).
+  uRibbonX: { value: new THREE.Vector2() },
+  uRibbonZ: { value: new THREE.Vector3() },
+  // x = length the elements must fit in a hollow, y = half the wall, z = radians of fold per radian of stride.
+  uRibbonL: { value: new THREE.Vector3() },
+  // x = sky visibility at the bottom of a fold, y = height of the rim, z = depth over which the folds darken.
+  uRibbonO: { value: new THREE.Vector3( 1, 0, 1 ) },
 };
+
+/** Bessel function of the first kind (series; fine for the small arguments used here). */
+function besselJ(n: number, x: number): number {
+  let sum = 0, term = Math.pow(x / 2, n);
+  for (let k = 1; k <= n; k++) term /= k;
+  for (let m = 0; m < 20; m++) {
+    sum += term;
+    term *= -(x * x) / 4 / ((m + 1) * (m + 1 + n));
+  }
+  return sum;
+}
+
+export interface Ribbon {
+  /** Wave number of the folds along the sheet (radians per unit of its length). */
+  kappa: number;
+  /** Steepest angle of the centreline to the direction the folds run in, radians. */
+  angle: number;
+  /** Longest element of the coat, and half the thickness of the wall. */
+  length: number;
+  half: number;
+  /** Height of the rim, and how dark the bottom of a fold is (sky visibility). */
+  top: number;
+  shade: number;
+}
+
+/**
+ * A ribbon is a sheet built flat (length along x, thickness along z) whose centreline the shader
+ * bends into a sine-generated curve: its angle to x is angle·sin(κs + phase), the shape of river
+ * meanders, which keeps the sheet's length. As the phase advances the folds travel along the
+ * sheet for ever, like a train of waves, while each point of it only goes round a small loop.
+ * The curve has a closed form (Jacobi–Anger): x = J0·s + Σ J2k/(kκ)·sin 2kψ, z = −Σ 2J2k+1/((2k+1)κ)·cos (2k+1)ψ.
+ */
+export function setRibbon(r: Ribbon | null) {
+  if (!r) {
+    waves.uRibbon.value.set(0, 0, 0, 1);
+    return;
+  }
+  const J = (n: number) => besselJ(n, r.angle);
+  waves.uRibbon.value.set(r.kappa, r.angle, 1, J(0));
+  waves.uRibbonX.value.set(J(2) / r.kappa, J(4) / (2 * r.kappa));
+  waves.uRibbonZ.value.set((2 * J(1)) / r.kappa, (2 * J(3)) / (3 * r.kappa), (2 * J(5)) / (5 * r.kappa));
+  waves.uRibbonL.value.set(r.length, r.half, waves.uRibbonL.value.z || 1);
+  waves.uRibbonO.value.set(r.shade, r.top, 0.9);
+}
+
+/** Fraction of the flat sheet's length that the folded one spans. */
+export function ribbonSpan(angle: number): number {
+  return besselJ(0, angle);
+}
+
+/**
+ * CPU mirror of the ribbon (ribbonLine, ribbonScale in the shader): where the point of the flat
+ * sheet at (s, o) is carried, the angle it is turned by, and the scale of an element rooted there.
+ */
+export function ribbonAt(s: number, o: number, out: { x: number; z: number; turn: number; scale: number }) {
+  const R = waves.uRibbon.value, X = waves.uRibbonX.value, Z = waves.uRibbonZ.value, L = waves.uRibbonL.value;
+  const psi = R.x * s + L.z * waves.uGaitPhase.value;
+  const th = R.y * Math.sin(psi);
+  const cx = R.w * s + X.x * Math.sin(2 * psi) + X.y * Math.sin(4 * psi);
+  const cz = -(Z.x * Math.cos(psi) + Z.y * Math.cos(3 * psi) + Z.z * Math.cos(5 * psi));
+  out.x = cx - Math.sin(th) * o;
+  out.z = cz + Math.cos(th) * o;
+  out.turn = th;
+  const hollow = Math.max(0, R.y * R.x * Math.cos(psi) * Math.min(1, Math.max(-1, o / L.y)));
+  out.scale = 1 / (1 + (L.x * hollow) / (1 - hollow * L.y));
+}
 
 
 const WAVE_PARS = /* glsl */ `
-uniform float uTime, uWaveAmp, uWaveSpeed, uSway, uRipple, uSize, uReach, uGaitPhase;
+// (The colour pass is drawn after a depth-only go of the same geometry: see ScenePass.)
+invariant gl_Position;
+uniform float uOrganic, uSoft, uTime, uWaveAmp, uWaveSpeed, uSway, uRipple, uSize, uReach, uGaitPhase;
 uniform vec3 uAnchor;
 uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave;
 uniform vec4 uGaitEnv;
+uniform vec4 uRibbon;
+uniform vec2 uRibbonX;
+uniform vec3 uRibbonZ, uRibbonL, uRibbonO;
 #ifdef USE_INSTANCING
 attribute float aGrad;
 // rgb: colour at the root; w: static curl (attributes are scarce: WebGL allows 16).
@@ -110,39 +199,157 @@ vec3 gaitField( vec3 p, float flex ) {
   return g * ( mix( tail, flex, uGaitEnv.w ) * uSize * 0.022 );
 }
 
+// Ribbon (see setRibbon): centreline of the folded sheet at length s along the flat one, the
+// angle it is turned by there and its curvature. Mirrored on the CPU (ribbonAt).
+vec2 ribbonLine( float s, out float turn, out float curve ) {
+  float psi = uRibbon.x * s + uRibbonL.z * uGaitPhase;
+  turn = uRibbon.y * sin( psi );
+  curve = uRibbon.y * uRibbon.x * cos( psi );
+  return vec2(
+    uRibbon.w * s + uRibbonX.x * sin( 2.0 * psi ) + uRibbonX.y * sin( 4.0 * psi ),
+    -( uRibbonZ.x * cos( psi ) + uRibbonZ.y * cos( 3.0 * psi ) + uRibbonZ.z * cos( 5.0 * psi ) ) );
+}
+vec3 ribbonTurn( vec3 v, float turn ) {
+  float c = cos( turn ), s = sin( turn );
+  return vec3( v.x * c - v.z * s, v.y, v.x * s + v.z * c );
+}
+// Point p of the flat sheet (length along x, thickness along z), carried onto the folded one.
+vec3 ribbonPoint( vec3 p, out float turn, out float curve ) {
+  vec2 c = ribbonLine( p.x, turn, curve );
+  return vec3( c.x - sin( turn ) * p.z, p.y, c.y + cos( turn ) * p.z );
+}
+// In the hollow of a fold the wall closes in on what grows out of it: elements rooted at depth o
+// shrink by as much as the wall converges over their length, so they stand exactly as close
+// together (relative to their size) as on the flat sheet their collisions are solved on.
+float ribbonScale( float o, float curve ) {
+  float hollow = max( 0.0, curve * clamp( o / uRibbonL.y, -1.0, 1.0 ) );
+  return 1.0 / ( 1.0 + uRibbonL.x * hollow / ( 1.0 - hollow * uRibbonL.y ) );
+}
+// Sky seen from a face of the sheet: all of it on a crest, little at the bottom of a fold
+// (each face lines one fold from crest to crest), opening out again towards the rim.
+float ribbonOpen( vec3 p ) {
+  if ( uRibbon.z < 0.5 ) return 1.0;
+  float psi = uRibbon.x * p.x + uRibbonL.z * uGaitPhase;
+  float u = 0.5 - 0.5 * clamp( p.z / uRibbonL.y, -1.0, 1.0 ) * cos( psi );
+  float open = mix( uRibbonO.x, 1.0, u * u * ( 3.0 - 2.0 * u ) );
+  return mix( open, 1.0, smoothstep( uRibbonO.y - uRibbonO.z, uRibbonO.y + 0.1, p.y ) );
+}
+
 vec3 waveDisp( vec3 p ) {
   float flex = waveFlex( p );
   return waveField( p ) * flex + gaitField( p, flex );
 }
 
-// Rotation taking unit vector a onto unit vector b (Rodrigues), applied to v.
-vec3 coatRotate( vec3 v, vec3 a, vec3 b ) {
+// Rotation taking unit vector a towards unit vector b (Rodrigues), by "part" of the angle
+// between them, applied to v.
+vec3 coatRotate( vec3 v, vec3 a, vec3 b, float part ) {
   vec3 k = cross( a, b );
   float s = length( k );
-  float c = dot( a, b );
   if ( s < 1e-6 ) return v;
   k /= s;
-  return v * c + cross( k, v ) * s + k * dot( k, v ) * ( 1.0 - c );
+  float angle = atan( s, dot( a, b ) ) * part;
+  float c = cos( angle );
+  return v * c + cross( k, v ) * sin( angle ) + k * dot( k, v ) * ( 1.0 - c );
 }
+// A leaning element bends like a rod held at its root rather than turning stiffly about it:
+// the share of the lean reached at height g (0 root, 1 tip) is the chord of a clamped rod
+// pushed at its end, g(3 - g)/2. The tip still lands exactly where the physics put it, and the
+// head, near the tip, stays within a hair of the capsule that was collided.
+float coatChord( float g ) {
+  return mix( 1.0, g * ( 3.0 - g ) * 0.5, uSoft );
+}
+// The same for directions: the slope of that rod at g.
+float coatSlope( float g ) {
+  return mix( 1.0, g * ( 3.0 - 1.5 * g ), uSoft );
+}
+#ifdef USE_INSTANCING
+// Nothing that grew is straight off a lathe: each element meanders a little on its way up and
+// swells and narrows along its length, which is most of what makes a coat read as living tissue
+// rather than as moulded plastic.
+vec3 coatHash( vec3 p ) {
+  p = fract( p * vec3( 443.897, 441.423, 437.195 ) );
+  p += dot( p, p.yzx + 19.19 );
+  return fract( ( p.xxy + p.yzz ) * p.zyx );
+}
+// Sideways offset of the axis at height g (0 root, 1 tip), in the instance's own x / z, in widths.
+// It is nil at the root and returns to the axis, flat, at the tip: the head stays on the capsule
+// the physics collides. Most of it follows a field that varies slowly over the body, so that
+// neighbours lean the same way (groomed, and they do not meander into each other); the rest is
+// the element's own. "slope" is its derivative in g.
+vec2 organicBow( vec3 root, mat3 M, float g, out vec2 slope ) {
+  vec3 h = coatHash( root / uSize * 7.31 + 0.137 );
+  vec3 q = root / uSize * 7.0;
+  vec3 field = vec3( sin( q.y * 1.3 + 1.7 * sin( q.z ) ), sin( q.z * 1.1 + 1.3 * sin( q.x ) ), sin( q.x * 1.2 + 1.9 * sin( q.y ) ) );
+  vec2 d1 = vec2( dot( field, normalize( M[ 0 ] ) ), dot( field, normalize( M[ 2 ] ) ) );
+  float a = 6.2831853 * h.x;
+  d1 = d1 * 0.75 + vec2( cos( a ), sin( a ) ) * 0.3;
+  float b = 6.2831853 * h.y;
+  vec2 d2 = vec2( cos( b ), sin( b ) ) * ( 0.1 + 0.3 * h.z );
+  float k = 1.0 - g;
+  float b1 = 6.75 * g * k * k, s1 = 6.75 * k * ( 1.0 - 3.0 * g );
+  float b2 = 1.5 * sin( 6.2831853 * g ) * k, s2 = 1.5 * ( 6.2831853 * cos( 6.2831853 * g ) * k - sin( 6.2831853 * g ) );
+  slope = ( d1 * s1 + d2 * s2 ) * uOrganic;
+  return ( d1 * b1 + d2 * b2 ) * uOrganic;
+}
+// Width at height g, as a factor (around 1); "slope" is its derivative in g.
+float organicSwell( vec3 root, float g, out float slope ) {
+  vec3 h = coatHash( root / uSize * 5.17 + 0.731 );
+  float f1 = 4.0 + 5.0 * h.x, p1 = 6.2831853 * h.y;
+  float f2 = 11.0 + 6.0 * h.z, p2 = 6.2831853 * h.x;
+  float a1 = 0.085 * uOrganic, a2 = 0.035 * uOrganic;
+  // (Nil at the root, where neighbours stand closest and nothing can move apart.)
+  float rise = smoothstep( 0.0, 0.25, g ), dRise = 6.0 * ( g / 0.25 ) * ( 1.0 - g / 0.25 ) / 0.25 * step( g, 0.25 );
+  float w = a1 * sin( f1 * g + p1 ) + a2 * sin( f2 * g + p2 ) + ( h.y - 0.5 ) * 0.1 * uOrganic;
+  slope = dRise * w + rise * ( a1 * f1 * cos( f1 * g + p1 ) + a2 * f2 * cos( f2 * g + p2 ) );
+  return 1.0 + rise * w;
+}
+#endif
 `;
 
-function waveDeform(opts: { sway: number; ripple: boolean; height: number }): string {
+interface WaveOptions {
+  sway: number;
+  ripple: boolean;
+  height: number;
+  /** Strength of the organic irregularity of the shape (0 for rigid things). */
+  organic: number;
+}
+
+function waveDeform(opts: WaveOptions): string {
   return /* glsl */ `
 #ifdef USE_INSTANCING
   {
     vec3 root = instanceMatrix[ 3 ].xyz;
     mat3 M = mat3( instanceMatrix );
     ${coatAxes(opts.height)}
+    ${
+      opts.organic > 0
+        ? `{
+      vec2 bowSlope; float swellSlope;
+      float swell = organicSwell( root, aGrad, swellSlope );
+      transformed.xz = transformed.xz * swell + organicBow( root, M, aGrad, bowSlope ) * ${(0.5 * opts.organic).toFixed(3)};
+    }`
+        : ''
+    }
     // Static curl, sideways along the instance's own X axis.
     vec3 local = M * transformed + normalize( M[ 0 ] ) * iBend * aGrad * aGrad * coatLen;
-    // The element turns rigidly about its root so its tip lands where the physics put it
-    // (iOffset, see physics.ts): the drawn shape is exactly the capsule that was collided.
-    local = coatRotate( local, coatA, coatB );
-    transformed = inverse( M ) * ( local + waveDisp( root ) );
+    // The element leans from its root so that its tip lands where the physics put it
+    // (iOffset, see physics.ts), bending on the way (coatChord).
+    local = coatRotate( local, coatA, coatB, coatChord( aGrad ) );
+    vec3 carried = waveDisp( root );
+    if ( uRibbon.z > 0.5 ) {
+      float turn, curve;
+      carried += ribbonPoint( root, turn, curve ) - root;
+      local = ribbonTurn( local, turn ) * ribbonScale( root.z, curve );
+    }
+    transformed = inverse( M ) * ( local + carried );
   }
 #else
   {
     vec3 delta = waveDisp( transformed );
+    if ( uRibbon.z > 0.5 ) {
+      float turn, curve;
+      delta += ribbonPoint( transformed, turn, curve ) - transformed;
+    }
     ${
       opts.ripple
         ? `float v = clamp( ( aThin - 0.65 ) / 0.35, 0.0, 1.0 );
@@ -167,26 +374,51 @@ function coatAxes(height: number): string {
     vec3 coatB = normalize( coatRest + iOffset );`;
 }
 
-/** Normals follow the same rigid rotation. */
-function normalDeform(height: number): string {
+/** Normals follow the same lean. */
+function normalDeform(opts: WaveOptions): string {
+  const height = opts.height;
   return /* glsl */ `
 #ifdef USE_INSTANCING
   {
     mat3 M = mat3( instanceMatrix );
+    ${
+      opts.organic > 0
+        ? `{
+      // The meander and the swellings tilt the surface: a wall that moves sideways by o(y) or
+      // widens by s(y) has its normal lowered by the slope.
+      vec2 bowSlope; float swellSlope;
+      float swell = organicSwell( instanceMatrix[ 3 ].xyz, aGrad, swellSlope );
+      organicBow( instanceMatrix[ 3 ].xyz, M, aGrad, bowSlope );
+      objectNormal.y -= ( dot( objectNormal.xz, bowSlope ) * ${(0.5 * opts.organic).toFixed(3)} + dot( objectNormal.xz, position.xz ) * swellSlope / swell ) / ${height.toFixed(3)};
+      objectNormal = normalize( objectNormal );
+    }`
+        : ''
+    }
     ${coatAxes(height)}
     vec3 sc = vec3( dot( M[ 0 ], M[ 0 ] ), dot( M[ 1 ], M[ 1 ] ), dot( M[ 2 ], M[ 2 ] ) );
-    vec3 w = coatRotate( M * ( objectNormal / sc ), coatA, coatB );
+    vec3 w = coatRotate( M * ( objectNormal / sc ), coatA, coatB, coatSlope( aGrad ) );
+    if ( uRibbon.z > 0.5 ) {
+      float turn, curve;
+      ribbonLine( instanceMatrix[ 3 ].x, turn, curve );
+      w = ribbonTurn( w, turn );
+    }
     objectNormal = sc * ( inverse( M ) * w );
+  }
+#else
+  if ( uRibbon.z > 0.5 ) {
+    float turn, curve;
+    ribbonLine( position.x, turn, curve );
+    objectNormal = ribbonTurn( objectNormal, turn );
   }
 #endif
 `;
 }
 
-function injectWaves(shader: THREE.WebGLProgramParametersWithUniforms, opts: { sway: number; ripple: boolean; height: number }) {
+function injectWaves(shader: THREE.WebGLProgramParametersWithUniforms, opts: WaveOptions) {
   Object.assign(shader.uniforms, waves);
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${WAVE_PARS}`)
-    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${normalDeform(opts.height)}`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${normalDeform(opts)}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${waveDeform(opts)}`);
 }
 
@@ -310,6 +542,8 @@ vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in ve
 }
 `;
 
+// (The light that crossed the material is a soft glow: it is bracketed for two of the key's four
+// samples, opposite corners of the soft box, at twice the weight — eight shadow lookups each.)
 function injectScattering(chunk: string): string {
   const spotShadow = /(directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( spotShadowMap\[ i \][^;]+;)/;
   if (!spotShadow.test(chunk)) console.warn('flesh: spot shadow lookup not found, no light through the material');
@@ -331,6 +565,12 @@ export interface FleshOptions {
   side?: THREE.Side;
   /** Multiplier of the tentacle sway (0 for rigid things such as beads). */
   sway?: number;
+  /** Irregular, grown shape (meander and swellings; default 1 for what sways, 0 for rigid things). */
+  organic?: number;
+  /** Mottled, powdery surface: slow variations of tone and of roughness (default 0.16). */
+  mottle?: number;
+  /** Sparse dark specks on the skin (default 0). */
+  speck?: number;
   /** Extra rippling of thin sheets (frills). */
   ripple?: boolean;
   /** Geometry height in instance-scale units (clubs are several ball diameters tall). */
@@ -383,16 +623,20 @@ export interface FleshSet {
   depth: THREE.MeshDepthMaterial;
   /** View-space normals with the same deformation, for the AO / depth-of-field G-buffer. */
   normal: THREE.MeshNormalMaterial;
+  /** Depth only, same deformation: laid down before the colour so hidden fragments are not shaded. */
+  prepass: THREE.MeshDepthMaterial;
 }
 
 export function makeFlesh(opts: FleshOptions): FleshSet {
   const side = opts.side ?? THREE.FrontSide;
-  const waveOpts = { sway: opts.sway ?? 1, ripple: !!opts.ripple, height: opts.height ?? 1 };
+  const waveOpts: WaveOptions = { sway: opts.sway ?? 1, ripple: !!opts.ripple, height: opts.height ?? 1, organic: opts.instanced ? opts.organic ?? ((opts.sway ?? 1) > 0 ? 1 : 0) : 0 };
+  // (Beads, coins and pearls are smooth: on them a wandering tone reads as a film of dirt.)
+  const mottle = opts.mottle ?? ((opts.sway ?? 1) > 0 || !opts.instanced ? 0.16 : 0), speck = opts.speck ?? 0;
   const occ = opts.baseOcclusion ?? 1;
   const [g0, g1] = opts.gradRange ?? [0, 1];
   const glow = opts.glow ?? 1;
   const cavity = opts.cavity ?? 0, deepInside = opts.deepInside ?? 0, deepTip = opts.deepTip ?? 0, lip = opts.lip ?? 0, heap = opts.heap ?? 0;
-  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.ripple}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}`;
+  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.ripple}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}`;
   // Depth inside the cavity in inner radii: the profile stores it for a square instance, the
   // instance's own proportions (length / width) stretch it.
   const cavDepth = 'aShade.y * length( instanceMatrix[ 1 ].xyz ) / max( length( instanceMatrix[ 0 ].xyz ), 1e-5 )';
@@ -426,13 +670,20 @@ vVis = mix( iVisThin.x, iVisThin.y, bakeT );
 vBounce = iBounce;
 vDeep = iDeep;
 vCav = vec3( ${cavDepth}, aShade.z, aGrad );
+vMot = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) ) * ( 46.0 / uSize ) + coatHash( instanceMatrix[ 3 ].xyz / uSize * 3.71 ) * 37.0;
 {
   ${coatAxes(waveOpts.height)}
+  if ( uRibbon.z > 0.5 ) {
+    float turn, curve;
+    ribbonLine( instanceMatrix[ 3 ].x, turn, curve );
+    coatB = ribbonTurn( coatB, turn );
+  }
   vAxis = normalize( ( modelViewMatrix * vec4( coatB, 0.0 ) ).xyz );
+  vVis *= ribbonOpen( instanceMatrix[ 3 ].xyz );
 }`
-      : 'vThin = aThin;\nvVis = 1.0;\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
+      : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\nvVis = ribbonOpen( position );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
     // vCav: x = depth inside the cavity (inner radii, 0 outside), y = lip, z = root → tip.
-    const varyings = 'varying float vThin;\nvarying float vVis;\nvarying vec3 vBounce;\nvarying vec3 vDeep;\nvarying vec3 vCav;\nvarying vec3 vAxis;';
+    const varyings = 'varying float vThin;\nvarying float vVis;\nvarying vec3 vBounce;\nvarying vec3 vDeep;\nvarying vec3 vCav;\nvarying vec3 vAxis;\nvarying vec3 vMot;';
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${varyings}\n${vertexDecl}`)
@@ -443,14 +694,28 @@ vCav = vec3( ${cavDepth}, aShade.z, aGrad );
         '#include <common>',
         `#include <common>
 ${varyings}
-uniform float uBounce, uDirectOcc;
+uniform float uBounce, uDirectOcc, uMottle, uSpeck;
 uniform float uSssDistortion, uSssPower, uSssScale, uSssAmbient, uSssWrap, uSssDensity, uSssThrough, uSssRadius, uSssDeep, uSssPale, uInnerTint, uInnerRim;
 uniform vec3 uSssTint;
 const float GLOW = ${glow.toFixed(3)};
 const float BUBBLE = ${opts.bubble ? '1.0' : '0.0'};
 const float CAVITY = ${cavity.toFixed(3)};
 const float HEAP = ${heap.toFixed(3)};
-const float INNER = ${(opts.inner ?? 0).toFixed(3)};`,
+const float INNER = ${(opts.inner ?? 0).toFixed(3)};
+// Skin, not moulded plastic: tone and roughness wander slowly over the surface.
+vec3 fleshHash( vec3 p ) {
+  p = fract( p * vec3( 443.897, 441.423, 437.195 ) );
+  p += dot( p, p.yzx + 19.19 );
+  return fract( ( p.xxy + p.yzz ) * p.zyx );
+}
+float fleshNoise( vec3 p ) {
+  vec3 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  float a = mix( mix( fleshHash( i ).x, fleshHash( i + vec3( 1, 0, 0 ) ).x, f.x ), mix( fleshHash( i + vec3( 0, 1, 0 ) ).x, fleshHash( i + vec3( 1, 1, 0 ) ).x, f.x ), f.y );
+  float b = mix( mix( fleshHash( i + vec3( 0, 0, 1 ) ).x, fleshHash( i + vec3( 1, 0, 1 ) ).x, f.x ), mix( fleshHash( i + vec3( 0, 1, 1 ) ).x, fleshHash( i + vec3( 1, 1, 1 ) ).x, f.x ), f.y );
+  return mix( a, b, f.z );
+}
+float fleshMottle = 0.5;`,
       )
       // Colour by position on the element rather than by lighting: the inside of a bore or bell
       // goes to the instance's deep colour (the dark plum inside the cups, the red-brown bore of
@@ -459,9 +724,24 @@ const float INNER = ${(opts.inner ?? 0).toFixed(3)};`,
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+{
+  fleshMottle = 0.65 * fleshNoise( vMot ) + 0.35 * fleshNoise( vMot * 2.7 + 5.3 );
+  diffuseColor.rgb *= 1.0 + ${mottle.toFixed(3)} * uMottle * ( fleshMottle - 0.5 );
+  ${
+    speck > 0
+      ? `// Specks: a few dark grains, gone before they get smaller than a pixel (they would twinkle).
+  vec3 sp = vMot * 2.6;
+  vec3 sh = fleshHash( floor( sp ) + 0.5 );
+  float grain = step( 0.88, sh.x ) * ( 1.0 - smoothstep( 0.1, 0.24, length( fract( sp ) - 0.5 - ( sh.yzx - 0.5 ) * 0.45 ) ) );
+  diffuseColor.rgb *= 1.0 - ${speck.toFixed(3)} * uSpeck * grain * ( 1.0 - smoothstep( 0.2, 0.55, length( fwidth( sp ) ) ) );`
+      : ''
+  }
+}
 diffuseColor.rgb = mix( diffuseColor.rgb, vDeep, max( ${deepInside.toFixed(3)} * smoothstep( 0.0, 1.0, vCav.x ), ${deepTip.toFixed(3)} * smoothstep( 0.8, 1.0, vCav.z ) ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, pow( max( diffuseColor.rgb, vec3( 1e-4 ) ), vec3( 0.55 ) ), ${lip.toFixed(3)} * vCav.y );`,
       )
+      // A skin is not evenly smooth: the highlight breaks up instead of running along the element.
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ${(mottle * 2.2).toFixed(3)} * uMottle * ( fleshMottle - 0.5 ), 0.05, 1.0 );`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SSS_FUNCTION}`)
       .replace('#include <lights_fragment_begin>', injectScattering(THREE.ShaderChunk.lights_fragment_begin))
       .replace(
@@ -542,6 +822,10 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
   depth.onBeforeCompile = (shader) => injectWaves(shader, waveOpts);
   depth.customProgramCacheKey = () => `flesh-depth-${key}`;
 
+  const prepass = new THREE.MeshDepthMaterial({ side, colorWrite: false });
+  prepass.onBeforeCompile = (shader) => injectWaves(shader, waveOpts);
+  prepass.customProgramCacheKey = () => `flesh-prepass-${key}`;
+
   const normal = new THREE.MeshNormalMaterial({ side });
   normal.onBeforeCompile = (shader) => {
     injectWaves(shader, waveOpts);
@@ -564,5 +848,5 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
   };
   normal.customProgramCacheKey = () => `flesh-normal-${key}`;
 
-  return { color, depth, normal };
+  return { color, depth, normal, prepass };
 }

@@ -83,7 +83,13 @@ export class Locomotion {
     this.motes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), material, MOTES);
     this.motes.frustumCulled = false;
     // In the G-buffer they are flat towards the camera, like the backdrop's clear colour.
-    this.motes.userData.normalMaterial = new THREE.MeshBasicMaterial({ color: 0x7777ff, toneMapped: false });
+    const flat = new THREE.MeshBasicMaterial({ color: 0x7777ff, toneMapped: false });
+    // …and, in its alpha, no element and open to the sky (see GBUFFER_IDS in flesh.ts): left at 1
+    // they read as buried, and the screen-space lighting turned them into black blots.
+    flat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.9;');
+    };
+    this.motes.userData.normalMaterial = flat;
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
     for (let i = 0; i < MOTES; i++) {
@@ -105,7 +111,7 @@ export class Locomotion {
     for (let i = 0; i < MOTES; i++) {
       if (dark) c.setRGB(1.2, 1.2, 1.15).multiplyScalar(i < FLAKES ? 0.35 : 1);
       else if (i % 3 === 0) c.setRGB(1.5, 1.5, 1.45);
-      else c.copy(bg).multiplyScalar(i < FLAKES ? 0.8 : 0.55);
+      else c.copy(bg).multiplyScalar(i < FLAKES ? 0.9 : 0.8);
       this.motes.setColorAt(i, c);
     }
     this.motes.instanceColor!.needsUpdate = true;
@@ -132,6 +138,10 @@ export class Locomotion {
       // of a sheet close up and open out one after the other, and the whole leans and whips.
       // (More than this and the facing walls of straws are squeezed into each other.)
       this.amp.set(0.4, 0, 1.45);
+      // A ribbon has its own gait: its folds travel along it (flesh.ts, setRibbon), backwards as it
+      // goes forwards, one fold every three seconds or so at the usual cadence.
+      if (waves.uRibbon.value.z > 0.5) this.amp.set(0, 0, 0);
+      waves.uRibbonL.value.z = 0.55;
       const across = Math.max(size.x, size.z) || 1;
       wave.copy(this.heading).multiplyScalar((Math.PI * 2 * 0.7) / across).addScaledVector(UP, (-Math.PI * 2 * 0.5) / (size.y || 1));
       env.set(0, 0, 0, 1);

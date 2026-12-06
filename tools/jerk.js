@@ -33,7 +33,7 @@ window.creatureJerk = function (seconds = 6, settle = 2, popAt = 0.012) {
     step();
     rel(c);
     pens.push(p.maxPenetration);
-    roots.push(p.maxRootPenetration ?? p.maxPenetration);
+    roots.push(p.maxRootPenetration);
     for (let i = 0; i < n; i++) {
       const o = i * 3;
       const ax = c[o] - 2 * b[o] + a[o], ay = c[o + 1] - 2 * b[o + 1] + a[o + 1], az = c[o + 2] - 2 * b[o + 2] + a[o + 2];

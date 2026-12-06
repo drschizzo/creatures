@@ -16,9 +16,11 @@ export const SHOTS: Record<string, Shot> = {
   straws: {
     image: '/ref/straws.png',
     // (density … lumpiness: the general defaults the shot was fitted with.)
-    params: { seed: 55, archetype: 'straws', palette: 'orange', density: 1, elementSize: 1, lumpiness: 1 },
-    // (Raised by 0.43 when the creature became one folded sheet that goes on below its coat.)
-    camera: { position: [0.13, 3.83, 6.8], target: [0.13, 0.73, 0.2], fov: 20 },
+    // Denser since the creature was made smaller and the camera moved in.
+    params: { seed: 55, archetype: 'straws', palette: 'orange', density: 1.6, elementSize: 1, lumpiness: 1 },
+    // (Closer and lower since the creature was made shorter and smaller, four folds instead of five:
+    // its lower edge now sits near the bottom of the frame, where the film's columns run on out of it.)
+    camera: { position: [0.13, 2.29, 4.97], target: [0.13, 0.05, 0.2], fov: 20 },
     // Little ambient light and full occlusion: with the milky defaults the slots between the
     // sheets only go dark if nothing but the key reaches them.
     // (exposure … backdropX: the general defaults the shot was lit under, before they became the owner's.)

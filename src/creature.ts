@@ -5,7 +5,7 @@ import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import { createRng, type Rng } from './rng';
 import { getPalette, PALETTE_NAMES, type Palette } from './palettes';
 import { buildBlob, buildLobes, lobeField, type Lobe, buildSheet, buildTube } from './geometry';
-import { makeFlesh, waves, type FleshSet } from './flesh';
+import { makeFlesh, waves, setRibbon, ribbonSpan, type FleshSet, type Ribbon } from './flesh';
 import { bead, bristle, club, coin, finger, paddle, straw, trumpet, type Primitive } from './primitives';
 import { CoatPhysics, type PhysicsElement, type StaticSphere } from './physics';
 import { bakeLighting, type BakeItem } from './bake';
@@ -16,7 +16,7 @@ import { bakeLighting, type BakeItem } from './bake';
  * surface. Colour comes from smooth fields (zones, waving bands) plus a base→tip gradient per
  * element, which is what gives the reference film its organised, "grown" look.
  */
-export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite'] as const;
+export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa'] as const;
 export type Archetype = (typeof ARCHETYPES)[number];
 
 export interface CreatureParams {
@@ -44,6 +44,7 @@ const PREFERRED_PALETTES: Record<Archetype, string[]> = {
   helix: ['pastel', 'pastel', 'lavande'],
   pompom: ['cobalt', 'cobalt', 'peche'],
   dendrite: ['corail', 'corail', 'pastel'],
+  medusa: ['lavande', 'pastel', 'peche', 'corail'],
 };
 
 export interface Creature {
@@ -74,7 +75,7 @@ type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 
 const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
 const fingerFlesh = (height: number) =>
   // Fat milky tentacles: matte, light bleeding through, roots in the shade of the pack.
-  makeFlesh({ instanced: true, roughness: 0.62, clearcoat: 0.08, clearcoatRoughness: 0.5, sheen: 0.12, glow: 1.8, inner: 0.7, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85] });
+  makeFlesh({ instanced: true, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.12, glow: 1.8, inner: 0.7, speck: 0.22, organic: 1.5, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85] });
 const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
 
 const PRIMS: Record<Kind, () => Primitive> = {
@@ -96,17 +97,17 @@ const PRIMS: Record<Kind, () => Primitive> = {
 const MATERIALS: Record<Kind | 'body', FleshSet> = {
   // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
   // colours out), and roots sunk in shadow between packed elements.
-  body: makeFlesh({ instanced: false, roughness: 0.6, clearcoat: 0.1, sheen: 0.05 }),
-  straw: makeFlesh({ instanced: true, roughness: 0.5, clearcoat: 0.22, clearcoatRoughness: 0.3, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
-  pearl: makeFlesh({ instanced: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true, heap: 0.8 }),
+  body: makeFlesh({ instanced: false, roughness: 0.66, clearcoat: 0.06, sheen: 0.05, speck: 0.15 }),
+  straw: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.45, organic: 0.7, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
+  pearl: makeFlesh({ instanced: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, bubble: true, heap: 0.8 }),
   trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
-  clubLong: makeFlesh({ instanced: true, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.18, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
-  clubShort: makeFlesh({ instanced: true, roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.18, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
-  bead: makeFlesh({ instanced: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
-  coin: makeFlesh({ instanced: true, roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.1, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
+  clubLong: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
+  clubShort: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
+  bead: makeFlesh({ instanced: true, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
+  coin: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
   bristle: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
   // Glossy discs on stalks, swaying with the fur they stand in.
-  paddle: makeFlesh({ instanced: true, roughness: 0.25, clearcoat: 0.7, clearcoatRoughness: 0.1, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
+  paddle: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, organic: 0.6, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
   fingerS: fingerFlesh(FINGER.fingerS),
   finger: fingerFlesh(FINGER.finger),
   fingerL: fingerFlesh(FINGER.fingerL),
@@ -174,6 +175,8 @@ function keepInstances(batch: Batch, keep: (i: number) => boolean) {
  * by the simulation (roots are fixed): typically elements of two facing surfaces. The second
  * of each such pair is removed, as are those running through a dominant rigid element (coins).
  */
+/** Lean (as a share of the length) beyond which two elements that cross at rest are not left to the physics to part. */
+const JAM = 0.2;
 function pruneFlexible(batches: Map<Kind, Batch>) {
   type C = { batch: Batch; e: Omit<PhysicsElement, 'batch'>; mid: THREE.Vector3; dead: boolean };
   const caps: C[] = [];
@@ -234,7 +237,10 @@ function pruneFlexible(batches: Map<Kind, Batch>) {
       const ra = a.e.head, rb = b.e.head;
       const unequal = a.batch !== b.batch && Math.max(ra, rb) > 2.2 * Math.min(ra, rb);
       const margin = (Math.max(s, u) > 0.6 ? 1.4 : unequal ? 1.6 : 0.06) * (capsuleRadius(a.e, s) + capsuleRadius(b.e, u));
-      if (gap < margin && Math.min(s, u) < 0.3) {
+      // Crossing deep higher up (two sides of a crease leaning into each other): fanning them out
+      // would take more lean than the coat has, and they would stay jammed, shuddering.
+      const jammed = -gap / Math.max(s, u, 0.3) > JAM * Math.min(a.e.rest.length(), b.e.rest.length());
+      if ((gap < margin && Math.min(s, u) < 0.3) || jammed) {
         // Remove the smaller of the two: a tiny tube gives way to a big stem.
         if (b.e.head * Math.hypot(b.e.rest.x, b.e.rest.y, b.e.rest.z) <= a.e.head * Math.hypot(a.e.rest.x, a.e.rest.y, a.e.rest.z)) b.dead = true;
         else a.dead = true;
@@ -409,8 +415,12 @@ class Builder {
   readonly batches = new Map<Kind, Batch>();
   anchor = new THREE.Vector3();
   coatDepth = 0.3;
+  /** Size on screen relative to the other creatures (all are scaled to the same largest dimension). */
+  fit = 1;
   /** While true, flexible elements are added as `still` (not simulated). */
   still = false;
+  /** Set by a creature that is a flat sheet folded by the shader (flesh.ts, setRibbon). */
+  ribbon: Ribbon | null = null;
 
   constructor(p: CreatureParams, pal: Palette, rng: Rng) {
     this.p = p;
@@ -893,128 +903,57 @@ function buildStraws(b: Builder) {
     // grow straight out of both faces and splay over the thick rounded rim (the fringe). The gait
     // (motion.ts) runs a wave of compression across the folds, which close up and open out.
     const flip = b.p.seed % 2 === 0 ? -1 : 1;
-    const bottom = -2.3;
+    // (Shorter than it was, -2.3, and with one fold less: the coat's area is what its physics costs.)
+    const bottom = -1.15;
     const wall = 0.22;
     const s = 0.064 / Math.sqrt(b.p.density);
     const bandPeriod = rng.range(0.58, 0.66);
     const bandPhase = rng() * 6.28;
     b.anchor.set(0, bottom, 0);
+    // A small creature: scaled up to the common size its straws would be coarse, or as many as before.
+    b.fit = 0.8;
     b.coatDepth = s * 3 * size;
     // What shows between the straws is the sheet itself: deep red-orange, never black.
     const deep = new THREE.Color(pal.p1.r * 0.22, pal.p1.g * 0.1, pal.p1.b * 0.04);
 
-    // Centreline in plan: straight runs across (z) joined by half-turns, each fold with its own
-    // depth and width, the whole on a gentle arc; then smoothed and resampled evenly.
-    const FOLDS = 5;
-    const raw: [number, number][] = [];
-    const widths: number[] = [], depths: number[] = [];
-    for (let i = 0; i < FOLDS; i++) widths.push(rng.range(1.0, 1.22));
-    for (let i = 0; i <= FOLDS; i++) depths.push(rng.range(0.78, 1.15) * (i === 0 || i === FOLDS ? 0.8 : 1));
-    const span = widths.reduce((a, w) => a + w, 0);
-    let x = -span / 2;
-    for (let i = 0; i <= FOLDS; i++) {
-      const dir = i % 2 ? -1 : 1;
-      // The run at x, from one side to the other (the first and last ones stop short: free edges).
-      const from = i === 0 ? 0.15 * dir : -dir * (depths[i] - widths[i - 1] / 2);
-      const to = i === FOLDS ? -0.1 * dir : dir * (depths[i] - widths[i] / 2);
-      for (let k = 0; k <= 8; k++) raw.push([x, from + ((to - from) * k) / 8]);
-      if (i === FOLDS) break;
-      const r = widths[i] / 2;
-      for (let k = 1; k < 12; k++) {
-        const a = (k / 12) * Math.PI;
-        raw.push([x + r - r * Math.cos(a), to + dir * r * Math.sin(a)]);
-      }
-      x += widths[i];
-    }
-    const bow = rng.range(0.05, 0.09) * flip, ph0 = rng() * 6.28;
-    for (const q of raw) {
-      q[1] += bow * q[0] * q[0] + 0.07 * Math.sin(q[0] * 1.9 + ph0);
-      q[0] = q[0] * flip + 0.06 * Math.sin(q[1] * 2.3 + ph0);
-    }
-    for (let it = 0; it < 3; it++)
-      for (let k = 1; k < raw.length - 1; k++) {
-        raw[k][0] = 0.5 * raw[k][0] + 0.25 * (raw[k - 1][0] + raw[k + 1][0]);
-        raw[k][1] = 0.5 * raw[k][1] + 0.25 * (raw[k - 1][1] + raw[k + 1][1]);
-      }
-    const acc = [0];
-    for (let k = 1; k < raw.length; k++) acc.push(acc[k - 1] + Math.hypot(raw[k][0] - raw[k - 1][0], raw[k][1] - raw[k - 1][1]));
-    const M = 200;
+    // The sheet is built flat, along x, and folded by the shader into meanders that travel along
+    // it (flesh.ts, setRibbon): the coat is placed, pruned and simulated on the flat sheet, where
+    // nothing ever closes in on it, and carried rigidly onto the folds.
+    const FOLDS = 4;
+    const angle = rng.range(1.4, 1.48);
+    // Two folds to a wave, 1.1 apart once folded.
+    const kappa = (Math.PI * 2 * ribbonSpan(angle)) / 2.2;
+    const S = (FOLDS * Math.PI) / kappa;
+    const M = 260;
     const line: [number, number][] = [];
-    for (let j = 0, k = 0; j <= M; j++) {
-      const want = (j / M) * acc[acc.length - 1];
-      while (k < raw.length - 2 && acc[k + 1] < want) k++;
-      const f = (want - acc[k]) / (acc[k + 1] - acc[k] || 1);
-      line.push([raw[k][0] + (raw[k + 1][0] - raw[k][0]) * f, raw[k][1] + (raw[k + 1][1] - raw[k][1]) * f]);
-    }
+    for (let j = 0; j <= M; j++) line.push([(j / M - 0.5) * S, 0]);
     // Rim: uneven, sagging towards the free edges, with one deep notch.
     const ph = rng() * 6.28, ph2 = rng() * 6.28;
     const topY = rng.range(0.62, 0.74);
     const notchAt = rng.range(0.3, 0.7);
     const top = (u: number) =>
       topY + 0.22 * Math.sin(u * 9.5 + ph) + 0.1 * Math.sin(u * 23 + ph2) - 0.35 * Math.exp(-((Math.min(u, 1 - u) / 0.06) ** 2)) - 0.5 * Math.exp(-(((u - notchAt) / 0.035) ** 2));
-    // The folds open out towards the top (the whole plan grows with height) and lean a little.
-    const H0 = topY - bottom;
-    const grow = (y: number) => 0.86 + 0.2 * ((y - bottom) / H0);
-    const lean = rng.range(-0.04, 0.04);
-    const place = (px: number, pz: number, y: number, out: THREE.Vector3) => out.set(px * grow(y), y, pz * grow(y) + lean * (y - bottom));
-    // The sheet itself goes on below the coat (bare: nothing down there is seen but through the
-    // gaps between the folds, where the backdrop used to show under its lower edge).
-    const sheet = buildSheet({ line, top, bottom: bottom - 1.2, wall, place, color: deep, rows: 60 });
+    const place = (px: number, pz: number, y: number, out: THREE.Vector3) => out.set(px, y, pz);
+    // (Coated down to and round its lower edge, which is rounded like the rim.)
+    const sheet = buildSheet({ line, top, bottom, wall, place, color: deep, rows: 40 });
     b.pushBody(sheet);
+    // Room between two facing walls once folded, of which each side takes under a third.
+    const free = 1.1 * Math.sin(angle) - wall;
 
-    // Free room in front of each face, at every point of the centreline: the distance to the
-    // part of the sheet that faces it across the fold.
-    const room: [number, number][] = [];
-    // Curvature of the centreline, positive when the sheet turns towards its front face (side 0).
-    const bendAt: number[] = [];
-    for (let j = 0; j <= M; j++) {
-      const j0 = Math.max(0, j - 5), j1 = Math.min(M, j + 5);
-      const ax = line[j][0] - line[j0][0], az = line[j][1] - line[j0][1], bx = line[j1][0] - line[j][0], bz = line[j1][1] - line[j][1];
-      const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
-      // Turning angle per unit length; the normal is (−tz, tx), so a left turn faces side 0.
-      bendAt.push(j0 === j || j1 === j ? 0 : (2 * Math.asin(THREE.MathUtils.clamp((ax * bz - az * bx) / (la * lb), -1, 1))) / (la + lb));
-    }
-    for (let j = 0; j <= M; j++) {
-      const a = line[Math.max(0, j - 1)], c = line[Math.min(M, j + 1)];
-      const tl = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1;
-      const nx = -(c[1] - a[1]) / tl, nz = (c[0] - a[0]) / tl;
-      const free: [number, number] = [9, 9];
-      for (let k = 0; k <= M; k++) {
-        if (Math.abs(k - j) < 14) continue;
-        const dx = line[k][0] - line[j][0], dz = line[k][1] - line[j][1];
-        const along = dx * nx + dz * nz;
-        const across = Math.abs(dx * -nz + dz * nx);
-        if (across > 0.3) continue;
-        if (along > 0) free[0] = Math.min(free[0], along);
-        else free[1] = Math.min(free[1], -along);
-      }
-      room.push(free);
-    }
-
+    let longest = 0;
     const pts = b.scatter(sheet, () => s, s);
     for (const { p, n, gap, nearest } of pts) {
-      // Where on the sheet: nearest point of the centreline, at this height's scale.
-      const k = grow(p.y), qx = p.x / k, qz = (p.z - lean * (p.y - bottom)) / k;
-      let bj = 0, bd = Infinity;
-      for (let j = 0; j <= M; j++) {
-        const d = (line[j][0] - qx) ** 2 + (line[j][1] - qz) ** 2;
-        if (d < bd) (bd = d), (bj = j);
-      }
-      const u = bj / M;
+      const u = THREE.MathUtils.clamp(p.x / S + 0.5, 0, 1);
       const rimY = top(u);
       const below = rimY - p.y;
-      const a = line[Math.max(0, bj - 1)], c = line[Math.min(M, bj + 1)];
-      const side = (qx - line[bj][0]) * -(c[1] - a[1]) + (qz - line[bj][1]) * (c[0] - a[0]) > 0 ? 0 : 1;
-      const free = room[bj][side] * k - wall;
-      const enclosed = free < 2.5;
-      // Deep down between two facing walls nothing shows: no straws there (they are most of the cost).
-      if (p.y < bottom || (enclosed && below > 1.8 && n.z < 0.35)) continue;
       // 0 on the wall, 1 on the rim.
       const rim = THREE.MathUtils.smoothstep(p.y, rimY - 0.12, rimY + 0.04);
       // Straight out of the wall (open ends towards the viewer); over the rim the surface normal
       // turns from one face to the other through the vertical, which splays the fringe.
       // They tilt upwards, so a camera looking down sees their open ends as rings.
-      const dir = n.clone().addScaledVector(UP, enclosed ? 0.55 + 0.3 * rim : 0.3 + 0.45 * rim).normalize();
+      // …and near the lower edge they turn down instead, splaying over it as they do over the rim.
+      const low = 1 - THREE.MathUtils.smoothstep(p.y, bottom - 0.05, bottom + 0.3);
+      const dir = n.clone().addScaledVector(UP, THREE.MathUtils.lerp(0.4 + 0.4 * rim, -0.45, low)).normalize();
       // Narrow teal rings, zigzagging along the sheet, on orange; the rim stays orange.
       const zig = Math.abs((((u * FOLDS * 3.2 + ph) % 2) + 2) % 2 - 1);
       const v = ((p.y - topY) / bandPeriod) * 6.2832 + bandPhase + 2.2 * zig + 0.5 * b.fbm(p, 0.8, 2);
@@ -1032,28 +971,21 @@ function buildStraws(b: Builder) {
       // orange straws, dark blue-green for the teal ones.
       const bore = teal ? zone.clone().multiplyScalar(0.22) : new THREE.Color(zone.r * 0.32, zone.g * 0.13, zone.b * 0.08);
       // The soft box is close above: its light falls off towards the foot (the shadows of the
-      // folds themselves come from the bake's far field).
+      // folds themselves come from the shader, which knows where they are).
       const sky = 1 - 0.5 * THREE.MathUtils.smoothstep(below, 0.2, 2.2);
       base.multiplyScalar(sky);
       tip.multiplyScalar(sky);
-      // Between two walls there is only so much room, and the folds close up as they move:
-      // each side takes a third of the gap at most.
-      // In the hollow of a turn the straws point at each other's tips: there they are shorter
-      // and thinner, by how much the wall closes in over their length.
-      const hollow = Math.max(0, (side === 0 ? bendAt[bj] : -bendAt[bj]) / k) * (1 - rim);
-      const closing = hollow / Math.max(0.2, 1 - hollow * wall * 0.5);
       // Lengths are mixed: mostly the bulk, some stubs, a few that stand out of the pack.
       const pick = rng();
-      // (Long ones only on the rim: inside a fold they would cross the facing wall's and be pruned.)
+      // (Long ones only on the rim: inside a fold they would reach the facing wall's.)
       const mix = pick < 0.16 ? rng.range(0.55, 0.75) : pick > 0.9 && rim > 0.5 ? rng.range(1.2, 1.4) : 1;
-      const len = Math.min(Math.max(s * 0.9, free * 0.33), 0.3 / Math.max(closing, 1e-3), s * (rng.range(1.5, 2.0) + 0.9 * rim) * mix * size) * Math.min(1, mix);
+      const len = Math.min(Math.max(s * 0.9, free * 0.29), s * (rng.range(1.5, 2.0) + 0.9 * rim) * mix * size) * Math.min(1, mix);
+      if (rim < 0.5) longest = Math.max(longest, len);
       // Tilted straws stand closer than their roots (by the cosine of the tilt): thin them to fit.
-      const fit = Math.max(0.6, dir.dot(n)) * Math.max(0.62, 1 - len * closing);
-      // Deep between two facing walls the straws are hardly seen: they stand still (no physics).
-      b.still = enclosed && below > 0.4;
+      const fit = Math.max(0.6, dir.dot(n));
       b.add('straw', p.clone().addScaledVector(n, -s * 0.25), jitterDir(dir, 0.1, rng), anyPerpendicular(dir, rng), Math.min(nearest * 0.93, gap * 0.9) * fit * rng.range(0.95, 1), len, base, tip, 1.0, rng.range(-0.05, 0.05), undefined, bore);
-      b.still = false;
     }
+    b.ribbon = { kappa, angle, length: longest * 1.05, half: wall / 2, top: topY, shade: 0.3 };
     return;
   }
   const g = buildBlob(1.6, b.lumps(0.6, 0.25), (_p, out) => out.copy(pal.p4));
@@ -1196,13 +1128,27 @@ function buildHelix(b: Builder) {
   const R = rng.range(1.0, 1.35);
   const pitch = rng.range(1.9, 2.6);
   const wob = rng.range(0.06, 0.14), wobPhase = rng() * 6.28, lean = rng.range(-0.6, 0.6);
+  // Three ways for the tube to run: coiled like a conch, snaking flat with humps, or bent into a
+  // horseshoe. (Read off the seed rather than drawn: the other draws stay what they were, and
+  // with them the creatures already known by their seed.)
+  const form = (['conch', 'conch', 'conch', 'conch', 'snake', 'snake', 'horseshoe'] as const)[b.p.seed % 7];
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= 140; i++) {
     const t = i / 140;
-    const a = t * turns * Math.PI * 2;
-    // A conch rather than a spring: the coil tightens towards the top and its axis wanders.
-    const Rt = R * (1.2 - 0.55 * t) * (1 + wob * Math.sin(t * 9 + wobPhase));
-    pts.push(new THREE.Vector3(Math.cos(a) * Rt + lean * (t - 0.5), (t - 0.5) * turns * pitch, Math.sin(a) * Rt));
+    if (form === 'snake') {
+      const x = (t - 0.5) * 3.4 * R * turns;
+      const sway = 0.75 * R * Math.sin(t * Math.PI * 2 * (0.9 + 0.5 * turns) + wobPhase);
+      pts.push(new THREE.Vector3(x, 0.38 * pitch * Math.sin(t * Math.PI * 2 * 1.3 + wobPhase * 1.7) * (0.4 + t), sway + lean * (t - 0.5)));
+    } else if (form === 'horseshoe') {
+      const a = (t - 0.5) * Math.PI * (1.35 + 0.25 * turns);
+      const Rt = R * 1.45 * (1 + wob * Math.sin(t * 9 + wobPhase));
+      pts.push(new THREE.Vector3(Math.sin(a) * Rt, 0.3 * pitch * Math.cos(a * 2 + wobPhase) + lean * (t - 0.5), Math.cos(a) * Rt - R * 0.4));
+    } else {
+      const a = t * turns * Math.PI * 2;
+      // A conch rather than a spring: the coil tightens towards the top and its axis wanders.
+      const Rt = R * (1.2 - 0.55 * t) * (1 + wob * Math.sin(t * 9 + wobPhase));
+      pts.push(new THREE.Vector3(Math.cos(a) * Rt + lean * (t - 0.5), (t - 0.5) * turns * pitch, Math.sin(a) * Rt));
+    }
   }
   // The tube swells in the middle, pinches now and then, and tapers to both ends.
   const girth = (t: number) => 0.5 * (0.8 + 0.28 * Math.sin(t * 17) + 0.12 * Math.sin(t * 41 + wobPhase)) * (0.45 + 0.75 * Math.sin(Math.PI * Math.pow(t, 0.8)) ** 0.6);
@@ -1211,7 +1157,8 @@ function buildHelix(b: Builder) {
   const s = 0.06 / Math.sqrt(b.p.density);
   const size = b.p.elementSize;
   const outward = (p: THREE.Vector3) => new THREE.Vector3(p.x, 0, p.z).normalize();
-  const edge = (p: THREE.Vector3, n: THREE.Vector3) => n.dot(outward(p));
+  // The tentacles line the outside of the coil; on a body that lies flat, its back.
+  const edge = form === 'conch' ? (p: THREE.Vector3, n: THREE.Vector3) => n.dot(outward(p)) : (_p: THREE.Vector3, n: THREE.Vector3) => n.y;
   const pts2 = b.scatter(body, (p, n) => (edge(p, n) > 0.78 ? s * 1.6 : s), s);
   b.coatDepth = s * 4 * size;
   const zones = [pal.p2, pal.p3, pal.p4, pal.p1];
@@ -1230,6 +1177,106 @@ function buildHelix(b: Builder) {
       b.addUniform('clubShort', p, jitterDir(n, 0.2, rng), UP, s * rng.range(1.0, 1.25) * size, b.vary(zc, 0.03), b.vary(lerpColor(zc, pal.p1, 0.4), 0.03), 1);
     } else {
       const base = b.vary(zc, 0.035);
+      b.addUniform('bead', p.clone().addScaledVector(n, -s * 0.12), n, anyPerpendicular(n, rng), gap * rng.range(1.12, 1.25), base, base.clone().lerp(pal.p1, 0.35), 0.9);
+    }
+  }
+}
+
+/**
+ * A round head crowned with ruffled cups, and a ring of tapering arms that curl away from it:
+ * their backs paved with beads in bands, a fringe of fat fingers along both flanks, short open
+ * tubes underneath.
+ */
+function buildMedusa(b: Builder) {
+  const { rng, pal } = b;
+  const core = rng.range(0.75, 0.95);
+  const count = rng.int(5, 8);
+  // Arms that rise into a cup or hang like an umbrella, and spiral one way round.
+  const droop = rng.range(-0.55, 0.4);
+  const curl = rng.range(0.5, 1.5) * (rng.chance(0.5) ? 1 : -1);
+  const reach = rng.range(2.1, 3.0);
+  const N = 40;
+  const arms: { pts: THREE.Vector3[]; r: (t: number) => number }[] = [];
+  const flesh = lerpColor(pal.p2, pal.p4, 0.3);
+  for (let k = 0; k < count; k++) {
+    const a0 = ((k + rng.range(-0.2, 0.2)) / count) * Math.PI * 2;
+    const d = new THREE.Vector3(Math.cos(a0), rng.range(-0.15, 0.15), Math.sin(a0)).normalize();
+    const p = d.clone().multiplyScalar(core * 0.55);
+    const L = reach * rng.range(0.75, 1.1);
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      pts.push(p.clone());
+      d.applyAxisAngle(UP, (curl * (0.5 + t)) / N);
+      d.y += ((droop * 1.6) / N) * (0.3 + t);
+      d.normalize();
+      p.addScaledVector(d, L / N);
+    }
+    const r0 = core * rng.range(0.34, 0.42), ph = rng() * 6.28;
+    const r = (t: number) => r0 * (1 - 0.7 * t) * (1 + 0.07 * Math.sin(t * 14 + ph));
+    tubeAlong(b, pts, r, flesh, 0.04);
+    arms.push({ pts, r });
+  }
+  b.pushBody(buildLobes([{ c: new THREE.Vector3(), r: core }], b.lumps(1.2, 0.05), (_p, out) => out.copy(flesh).multiplyScalar(0.5)));
+  const body = mergeGeometries(b.body);
+  const s = 0.06 / Math.sqrt(b.p.density);
+  const size = b.p.elementSize;
+  b.coatDepth = s * 4 * size;
+  // Which part a point of the surface belongs to (-1: the head) and how far along it; null where
+  // it lies inside another part (the arms start inside the head).
+  const where = (p: THREE.Vector3): { arm: number; t: number } | null => {
+    let own = -1, t = 0, best = p.length() / core, least = best;
+    for (let k = 0; k < arms.length; k++) {
+      const A = arms[k];
+      let q = Infinity, at = 0;
+      for (let i = 0; i <= N; i++) {
+        const v = p.distanceTo(A.pts[i]) / A.r(i / N);
+        if (v < q) (q = v), (at = i / N);
+      }
+      least = Math.min(least, q);
+      if (Math.abs(q - 1) < Math.abs(best - 1)) (best = q), (own = k), (t = at);
+    }
+    return least < 0.86 ? null : { arm: own, t };
+  };
+  const crown = (n: THREE.Vector3) => n.y > 0.05;
+  const pts = b.scatter(body, (p, n) => (p.length() < core * 1.2 && crown(n) ? s * 2.3 : s), s);
+  const white = new THREE.Color(1, 1, 1);
+  const bands = [pal.p2, pal.p3, pal.p1, pal.p4];
+  for (const { p, n, gap, nearest } of pts) {
+    const at = where(p);
+    if (!at) continue;
+    if (at.arm < 0) {
+      if (crown(n)) {
+        // Ruffled cups of mixed heights, pale outside and dark inside.
+        const w = Math.min(nearest, s * 2.6) * rng.range(1.15, 1.4);
+        const tip = b.vary(lerpColor(pal.p3, pal.p4, rng.range(0, 0.35)), 0.03);
+        const inside = new THREE.Color(pal.p4.r * 0.45, pal.p4.g * 0.6, pal.p4.b * 0.6);
+        b.add('trumpet', p.clone().addScaledVector(n, -s * 0.1), jitterDir(n, 0.14, rng), anyPerpendicular(n, rng), w, w * rng.range(1.9, 3.1) * (0.6 + 0.4 * size), b.vary(lerpColor(pal.p2, white, 0.5), 0.02), tip, 1, rng.range(-0.08, 0.08), undefined, inside);
+      } else {
+        const base = b.vary(lerpColor(pal.p2, pal.p1, 0.3), 0.03);
+        b.addUniform('bead', p.clone().addScaledVector(n, -s * 0.12), n, anyPerpendicular(n, rng), gap * rng.range(1.12, 1.25), base, base.clone().lerp(pal.p1, 0.35), 0.9);
+      }
+      continue;
+    }
+    // Thinner towards the end of an arm: everything on it shrinks with it.
+    const taper = 1 - 0.45 * at.t;
+    if (Math.abs(n.y) < 0.38 && rng.chance(0.55)) {
+      // The fringe: fat milky fingers standing out sideways, drooping a little.
+      const girth = Math.min(nearest, s * 1.5) * rng.range(1.25, 1.5) * taper;
+      const want = rng.range(2.4, 4.4) * (0.6 + 0.4 * size);
+      const kind = want < 2.8 ? 'fingerS' : want < 3.95 ? 'finger' : 'fingerL';
+      const milk = b.vary(lerpColor(pal.p1, white, 0.3), 0.015).multiplyScalar(0.86);
+      const dir = jitterDir(n.clone().addScaledVector(UP, -0.25).normalize(), 0.12, rng);
+      b.add(kind, p.clone().addScaledVector(n, -s * 0.15), dir, anyPerpendicular(n, rng), girth, (girth * want) / FINGER[kind], milk, milk, 1, rng.range(-0.1, 0.1), undefined, b.vary(lerpColor(pal.p3, pal.p2, 0.4), 0.04));
+    } else if (n.y < -0.38) {
+      if (!rng.chance(0.6)) continue;
+      // Open tubes underneath.
+      const base = b.vary(lerpColor(pal.p2, pal.p3, 0.5), 0.04);
+      b.add('straw', p.clone().addScaledVector(n, -s * 0.2), jitterDir(n, 0.1, rng), anyPerpendicular(n, rng), Math.min(nearest * 0.95, gap) * taper, s * rng.range(1.6, 3) * taper * (0.5 + 0.5 * size), base.clone().multiplyScalar(0.8), lerpColor(base, white, 0.3), 0.8, 0, undefined, base.clone().multiplyScalar(0.3));
+    } else {
+      // The back: beads in bands that run across the arm, each band its own colour.
+      const band = bands[Math.floor(at.t * 9 + at.arm * 0.37 + 0.6 * b.fbm(p, 0.9, 5) + 8) % bands.length];
+      const base = b.vary(band, 0.035);
       b.addUniform('bead', p.clone().addScaledVector(n, -s * 0.12), n, anyPerpendicular(n, rng), gap * rng.range(1.12, 1.25), base, base.clone().lerp(pal.p1, 0.35), 0.9);
     }
   }
@@ -1347,6 +1394,7 @@ const BUILDERS: Record<Archetype, (b: Builder) => void> = {
   helix: buildHelix,
   pompom: buildPompom,
   dendrite: buildDendrite,
+  medusa: buildMedusa,
 };
 
 // ----- assembly -------------------------------------------------------------------------
@@ -1377,6 +1425,7 @@ export function generateCreature(p: CreatureParams): Creature {
   const addMesh = (mesh: THREE.Mesh, set: FleshSet) => {
     mesh.customDepthMaterial = set.depth;
     mesh.userData.normalMaterial = set.normal;
+    mesh.userData.prepassMaterial = set.prepass;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -1463,8 +1512,9 @@ export function generateCreature(p: CreatureParams): Creature {
   const box = new THREE.Box3().setFromObject(group);
   const centre = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z);
-  const s = 4.4 / maxDim;
+  // (A ribbon is measured folded: it is built flat, and far longer than it will ever be.)
+  const maxDim = Math.max(size.x, size.y, size.z) * (b.ribbon ? ribbonSpan(b.ribbon.angle) + 0.08 : 1);
+  const s = (4.4 * b.fit) / maxDim;
   group.scale.setScalar(s);
   group.position.copy(centre).multiplyScalar(-s);
   let reach = 0;
@@ -1480,6 +1530,7 @@ export function generateCreature(p: CreatureParams): Creature {
   waves.uReach.value = reach * 0.8;
   waves.uSize.value = maxDim;
   waves.uGaitAmp.value.set(0, 0, 0);
+  setRibbon(b.ribbon);
   const physics = new CoatPhysics(physicsElements, offsetAttrs, statics);
   lap('physics');
   physics.relax(1.5);

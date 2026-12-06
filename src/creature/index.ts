@@ -7,6 +7,7 @@ import { waves, setRibbon, ribbonSpan } from '../waves';
 import { CoatPhysics, type PhysicsElement } from '../physics';
 import { bakeLighting, type BakeItem } from '../bake';
 import { Builder } from './builder';
+import { fallbackSpine, pulseField } from './spine';
 import { pruneFlexible, fitRigid } from './fit';
 import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, type Kind } from './kinds';
 import { ARCHETYPES, type Archetype, type Creature, type CreatureParams } from './types';
@@ -114,6 +115,16 @@ export function generateCreature(params: CreatureParams): Creature {
 
   const bodyGeo = mergeGeometries(b.body);
   b.body.forEach((g) => g.dispose());
+  // The contraction wave (spine.ts): for each point, the vector to its part's axis and how far
+  // along the skeleton the wave reaches it.
+  const spine = b.spine.length ? { branches: b.spine, source: b.spineSource ?? b.spine[0].points[0] } : fallbackSpine(bodyGeo);
+  {
+    const pos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
+    const pulse = new Float32Array(pos.count * 4);
+    pulseField(spine.branches, spine.source, pos.array, pos.count, pulse);
+    bodyGeo.setAttribute('aPulse', new THREE.BufferAttribute(pulse, 4));
+  }
+  lap('pulse');
   const bodyMesh = new THREE.Mesh(bodyGeo, MATERIALS.body.color);
   addMesh(bodyMesh, MATERIALS.body);
 
@@ -165,18 +176,27 @@ export function generateCreature(params: CreatureParams): Creature {
     for (let i = 0; i < batch.matrices.length; i++) baseBend.set([batch.base[i * 3], batch.base[i * 3 + 1], batch.base[i * 3 + 2], batch.bend[i]], i * 4);
     geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(baseBend, 4));
     geo.setAttribute('iTip', new THREE.InstancedBufferAttribute(new Float32Array(batch.tip), 3));
-    geo.setAttribute('iDeep', new THREE.InstancedBufferAttribute(new Float32Array(batch.deep), 3));
+    {
+      // The contraction wave at each element's root (see the body's above).
+      const roots = new Float32Array(batch.matrices.length * 3);
+      batch.matrices.forEach((m, i) => roots.set([m.elements[12], m.elements[13], m.elements[14]], i * 3));
+      const pulse = new Float32Array(batch.matrices.length * 4);
+      pulseField(spine.branches, spine.source, roots, batch.matrices.length, pulse);
+      geo.setAttribute('iPulse', new THREE.InstancedBufferAttribute(pulse, 4));
+    }
     const b0 = bakeStart.get(kind)!, bn = batch.matrices.length;
     // Sky visibility (root, tip) and translucency share one attribute: WebGL allows 16 in all.
-    const vis = new Float32Array(bn * 3), bounce = new Float32Array(bn * 3);
+    const vis = new Float32Array(bn * 3), deepBounce = new Float32Array(bn * 2), bounce = [0, 0, 0];
     for (let i = 0; i < bn; i++) {
       vis[i * 3] = baked.visibility[(b0 + i) * 2];
       vis[i * 3 + 1] = baked.visibility[(b0 + i) * 2 + 1];
       vis[i * 3 + 2] = batch.thin[i];
-      for (let c = 0; c < 3; c++) bounce[i * 3 + c] = 0.5 * (baked.bounce[(b0 + i) * 6 + c] + baked.bounce[(b0 + i) * 6 + 3 + c]);
+      for (let c = 0; c < 3; c++) bounce[c] = 0.5 * (baked.bounce[(b0 + i) * 6 + c] + baked.bounce[(b0 + i) * 6 + 3 + c]);
+      deepBounce[i * 2] = packColour(batch.deep[i * 3], batch.deep[i * 3 + 1], batch.deep[i * 3 + 2]);
+      deepBounce[i * 2 + 1] = packColour(bounce[0], bounce[1], bounce[2]);
     }
     geo.setAttribute('iVisThin', new THREE.InstancedBufferAttribute(vis, 3));
-    geo.setAttribute('iBounce', new THREE.InstancedBufferAttribute(bounce, 3));
+    geo.setAttribute('iDeepBounce', new THREE.InstancedBufferAttribute(deepBounce, 2));
     const set = MATERIALS[kind];
     const mesh = new THREE.InstancedMesh(geo, set.color, batch.matrices.length);
     batch.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -242,6 +262,15 @@ export function generateCreature(params: CreatureParams): Creature {
     timings,
     dispose: () => disposables.forEach((g) => g.dispose()),
   };
+}
+
+/**
+ * A colour in [0, 1] packed into one float, 8 bits a channel on the square root (finer in the
+ * darks), exact in a float's 24-bit mantissa; unpackColour in flesh.ts.
+ */
+function packColour(r: number, g: number, b: number): number {
+  const q = (v: number) => Math.round(Math.sqrt(THREE.MathUtils.clamp(v, 0, 1)) * 255);
+  return q(r) + q(g) * 256 + q(b) * 65536;
 }
 
 /** For checks (creatureDebug.detail): 'full' or 'light' draws every kind with that mesh whatever its size on screen. */

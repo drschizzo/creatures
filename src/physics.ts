@@ -157,18 +157,23 @@ const TAP_LIFE = 1.6;
 // of each point's phases kept, a frame costs a few products per point and no trigonometry.
 /** Direction, spatial frequency and phase offset of the six ambient waves (two per axis), and their rates. */
 const WAVES = [
-  [0.9, 0.35, 0.2, 0.9, 0], [-0.2, 0.8, 0.55, 1.9, 1.7],
-  [0.25, 0.9, -0.3, 0.8, 2.1], [0.7, -0.2, 0.6, 1.7, 0.3],
-  [-0.4, 0.25, 0.9, 1.0, 4.2], [0.5, 0.6, -0.45, 2.0, 2.9],
+  [0.9, 0.35, 0.2, 0.55, 0], [-0.2, 0.8, 0.55, 1.3, 1.7],
+  [0.25, 0.9, -0.3, 0.5, 2.1], [0.7, -0.2, 0.6, 1.2, 0.3],
+  [-0.4, 0.25, 0.9, 0.6, 4.2], [0.5, 0.6, -0.45, 1.4, 2.9],
 ];
+/** Weight of the second wave of each axis. */
+const SECOND = 0.3;
 const RATES = [1.1, 1.7, 0.9, 1.55, 1.0, 1.85];
-/** Floats kept per point: sin and cos of the six phases, flex, gait scale, sin and cos of the gait phase. */
-const CARRY = 16;
+/**
+ * Floats kept per point: sin and cos of the six phases, flex, gait envelope, sin and cos of the
+ * gait phase, slope of the envelope along the spine, offsets from the spine along side and up.
+ */
+const CARRY = 19;
 const SIN13 = Math.sin(1.3), COS13 = Math.cos(1.3);
 
 class WaveTable {
   private readonly data: Float32Array;
-  private readonly sig = new Float64Array(12).fill(NaN);
+  private readonly sig = new Float64Array(27).fill(NaN);
   private readonly rot = new Float64Array(12);
 
   /** @param points xyz of the points at rest (creature space) */
@@ -179,7 +184,9 @@ class WaveTable {
   /** Rebuilds the per-point terms when the creature's wave set-up changed (it rarely does). */
   private refresh() {
     const a = waves.uAnchor.value, w = waves.uGaitWave.value, env = waves.uGaitEnv.value;
-    const now = [a.x, a.y, a.z, waves.uReach.value, waves.uSize.value, w.x, w.y, w.z, env.x, env.y, env.z, env.w];
+    const C = waves.uGaitCentre.value, S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value;
+    const now = [a.x, a.y, a.z, waves.uReach.value, waves.uSize.value, w.x, w.y, w.z, env.x, env.y, env.z, env.w,
+      C.x, C.y, C.z, S.x, S.y, S.z, U.x, U.y, U.z, A.x, A.y, A.z, 0, 0, 0];
     if (now.every((v, i) => v === this.sig[i])) return;
     this.sig.set(now);
     const { points, data } = this;
@@ -195,12 +202,20 @@ class WaveTable {
       const rx = px - a.x, ry = py - a.y, rz = pz - a.z;
       const d = Math.min(1, Math.sqrt(rx * rx + ry * ry + rz * rz) / waves.uReach.value);
       const flex = d * d * (3 - 2 * d) * 0.7 + d * 0.3;
-      const tail = 0.45 + 0.55 * Math.min(1, Math.max(0, 0.5 - 0.5 * (rx * env.x + ry * env.y + rz * env.z)));
+      // Envelope of a swimmer (gaitEnvelope in waves.ts).
+      const qx = px - C.x, qy = py - C.y, qz = pz - C.z;
+      const u = 0.5 - 0.5 * (qx * env.x + qy * env.y + qz * env.z);
+      const uc = Math.min(1, Math.max(0, u));
+      const tail = 0.2 + uc * (-0.3 + 1.1 * uc);
+      const dTail = u > 0 && u < 1 ? (-0.3 + 2.2 * uc) * (-0.5 * (env.x * A.x + env.y * A.y + env.z * A.z)) : 0;
       const th = rx * w.x + ry * w.y + rz * w.z;
       data[o + 12] = flex;
       data[o + 13] = tail + (flex - tail) * env.w;
       data[o + 14] = Math.sin(th);
       data[o + 15] = Math.cos(th);
+      data[o + 16] = dTail * (1 - env.w);
+      data[o + 17] = qx * S.x + qy * S.y + qz * S.z;
+      data[o + 18] = qx * U.x + qy * U.y + qz * U.z;
     }
   }
 
@@ -218,7 +233,8 @@ class WaveTable {
       rot[m * 2 + 1] = Math.sin(RATES[m] * t);
     }
     const scale = waves.uSize.value * 0.022;
-    const amp = waves.uWaveAmp.value * scale;
+    const amp = waves.uWaveAmp.value * waves.uWaveCalm.value * scale;
+    const kb = waves.uGaitBend.value.x, on = waves.uGaitBend.value.y;
     const ga = waves.uGaitAmp.value, A = waves.uGaitAxis.value, S = waves.uGaitSide.value, U = waves.uGaitUp.value;
     const cp = Math.cos(waves.uGaitPhase.value), sp = Math.sin(waves.uGaitPhase.value);
     for (let i = 0; i < this.count; i++) {
@@ -231,18 +247,23 @@ class WaveTable {
       // Gait: one coherent wave running from head to tail (see flesh.ts).
       const g = data[o + 13] * scale;
       const sn = data[o + 14] * cp + data[o + 15] * sp, cs = data[o + 15] * cp - data[o + 14] * sp;
-      const g1 = sn * ga.x * g, g2 = (sn * COS13 + cs * SIN13) * ga.y * g, g3 = cs * ga.z * g;
-      let x = points[p] + S.x * g1 + U.x * g2 + A.x * g3 + (s0 + 0.45 * s1) * f;
-      let y = points[p + 1] + S.y * g1 + U.y * g2 + A.y * g3 + (s2 + 0.45 * s3) * f;
-      let z = points[p + 2] + S.z * g1 + U.z * g2 + A.z * g3 + (s4 + 0.45 * s5) * f;
+      const sn2 = sn * COS13 + cs * SIN13, cs2 = cs * COS13 - sn * SIN13;
+      const g1 = sn * ga.x * g, g2 = sn2 * ga.y * g;
+      // The spine bends: the cross-sections turn with its slope (gaitField).
+      const dg = data[o + 16] * scale, oS = data[o + 17], oU = data[o + 18];
+      const slopeS = ga.x * (g * kb * cs + dg * sn), slopeU = ga.y * (g * kb * cs2 + dg * sn2);
+      const g3 = cs * ga.z * g - (oS * slopeS + oU * slopeU) * on;
+      let x = points[p] + S.x * g1 + U.x * g2 + A.x * g3 + (s0 + SECOND * s1) * f;
+      let y = points[p + 1] + S.y * g1 + U.y * g2 + A.y * g3 + (s2 + SECOND * s3) * f;
+      let z = points[p + 2] + S.z * g1 + U.z * g2 + A.z * g3 + (s4 + SECOND * s5) * f;
       if (offset) {
         x += offset[p]; y += offset[p + 1]; z += offset[p + 2];
       }
       out[p] = x; out[p + 1] = y; out[p + 2] = z;
       if (tilt) {
         tilt[i * 4] = g * ga.x * cs;
-        tilt[i * 4 + 1] = g * ga.y * (cs * COS13 - sn * SIN13);
-        tilt[i * 4 + 2] = g * ga.z * sn;
+        tilt[i * 4 + 1] = g * ga.y * cs2;
+        tilt[i * 4 + 2] = g * (ga.z * sn - kb * on * (oS * ga.x * sn + oU * ga.y * sn2));
         tilt[i * 4 + 3] = cs;
       }
     }
@@ -990,6 +1011,7 @@ export class CoatPhysics {
     for (let p = 0; p < this.guides * 3; p++) gNow[p] = gEPrev[p] + (gE[p] - gEPrev[p]) * alpha;
     const S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value, W = waves.uGaitWave.value;
     const gaitOn = waves.uGaitAmp.value.lengthSq() > 0;
+    const bendK = waves.uGaitBend.value.x * waves.uGaitBend.value.y;
     const lean = physicsSettings.lean;
     const { own } = this;
     const t = waves.uTime.value * waves.uWaveSpeed.value;
@@ -1021,11 +1043,19 @@ export class CoatPhysics {
         // with it. The wave shears the body (displacement e·a·f(θ), θ = w·r), which turns surface
         // normals by −w (e·n) a f′(θ).
         const G0 = tilts[i * 4], G1 = tilts[i * 4 + 1], G2 = tilts[i * 4 + 2];
+        // (Plus the turn of the cross-sections as the spine bends: what points along the spine
+        // is turned towards the side the body bends to, gaitNormal in waves.ts.)
+        const ua = (A.x * ux + A.y * uy + A.z * uz) * bendK;
         const tilt = (S.x * ux + S.y * uy + S.z * uz) * G0 + (U.x * ux + U.y * uy + U.z * uz) * G1 - (A.x * ux + A.y * uy + A.z * uz) * G2;
-        ux -= W.x * tilt; uy -= W.y * tilt; uz -= W.z * tilt;
+        ux += -W.x * tilt + (S.x * G0 + U.x * G1) * ua;
+        uy += -W.y * tilt + (S.y * G0 + U.y * G1) * ua;
+        uz += -W.z * tilt + (S.z * G0 + U.z * G1) * ua;
         // The surface the element must stay above tilts the same way.
+        const na = (A.x * nx + A.y * ny + A.z * nz) * bendK;
         const nt = (S.x * nx + S.y * ny + S.z * nz) * G0 + (U.x * nx + U.y * ny + U.z * nz) * G1 - (A.x * nx + A.y * ny + A.z * nz) * G2;
-        nx -= W.x * nt; ny -= W.y * nt; nz -= W.z * nt;
+        nx += -W.x * nt + (S.x * G0 + U.x * G1) * na;
+        ny += -W.y * nt + (S.y * G0 + U.y * G1) * na;
+        nz += -W.z * nt + (S.z * G0 + U.z * G1) * na;
         const nl = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
         nx *= nl; ny *= nl; nz *= nl;
       }

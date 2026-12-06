@@ -16,6 +16,8 @@ import * as THREE from 'three';
 export const waves = {
   uTime: { value: 0 },
   uWaveAmp: { value: 0.37 },
+  /** Share of the ambient waves kept (motion.ts lowers it on a swimmer: its own gait drives it). */
+  uWaveCalm: { value: 1 },
   /** Irregularity of the elements' shapes (sideways meander, swellings): 0 = straight off the lathe. */
   uOrganic: { value: 1 },
   /** How much a leaning element bends instead of turning stiffly about its root (0 rigid, 1 a clamped rod). */
@@ -37,6 +39,21 @@ export const waves = {
   uGaitAmp: { value: new THREE.Vector3() },
   uGaitWave: { value: new THREE.Vector3() },
   uGaitEnv: { value: new THREE.Vector4() },
+  /** Centre of the body (the spine runs through it along uGaitAxis); the envelope is measured from it. */
+  uGaitCentre: { value: new THREE.Vector3() },
+  /**
+   * The body bends about its spine instead of being sheared: its cross-sections turn with the
+   * slope of the wave (x = wave number along the spine, y = how far they turn, 0..1, set by
+   * motion.ts from the girth; 0 for what stands on a foot).
+   */
+  uGaitBend: { value: new THREE.Vector2() },
+  /**
+   * Contraction wave (spine.ts, set by motion.ts): x = its clock in cycles, y = cycles between the
+   * source and the farthest tip (how far behind the tips draw in), z = how far the body draws in
+   * towards its axes, w = how much the elements shrink about their roots. Each point carries the
+   * vector to its part's axis and its distance along the skeleton (aPulse, iPulse).
+   */
+  uPulse: { value: new THREE.Vector4() },
   /** Phase of the stride, radians; advanced by motion.ts at its own cadence (not the ambient waves'). */
   uGaitPhase: { value: 0 },
   // Ribbon (a sheet built flat along x and rolled into meanders by the shader, see setRibbon):
@@ -121,9 +138,11 @@ export function ribbonAt(s: number, o: number, out: { x: number; z: number; turn
 const WAVE_PARS = /* glsl */ `
 // (The colour pass is drawn after a depth-only go of the same geometry: see ScenePass.)
 invariant gl_Position;
-uniform float uOrganic, uSoft, uTime, uWaveAmp, uWaveSpeed, uSize, uReach, uGaitPhase;
+uniform float uOrganic, uSoft, uTime, uWaveAmp, uWaveCalm, uWaveSpeed, uSize, uReach, uGaitPhase;
 uniform vec3 uAnchor;
-uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave;
+uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave, uGaitCentre;
+uniform vec2 uGaitBend;
+uniform vec4 uPulse;
 uniform vec4 uGaitEnv;
 uniform vec4 uRibbon;
 uniform vec2 uRibbonX;
@@ -133,6 +152,7 @@ attribute float aGrad;
 // rgb: colour at the root; w: static curl (attributes are scarce: WebGL allows 16).
 attribute vec4 iBase;
 attribute vec3 iOffset;
+attribute vec4 iPulse;
 #define iBend iBase.w
 #else
 attribute float aThin;
@@ -146,6 +166,7 @@ attribute vec4 aFrill2;
 attribute vec4 aFrill3;
 // x the distance run along the tube.
 attribute vec4 aFrill4;
+attribute vec4 aPulse;
 float frillOn;
 vec3 frillMove, frillNrm;
 #endif
@@ -155,24 +176,61 @@ float waveFlex( vec3 p ) {
   return d * d * ( 3.0 - 2.0 * d ) * 0.7 + d * 0.3;
 }
 
+// Water moving round the creature: long waves, so that the body sways and bends as a whole with
+// a lag along it rather than wobbling like a jelly (short, unrelated waves read as a sine field
+// pushed through the mesh).
 vec3 waveField( vec3 p ) {
   float t = uTime * uWaveSpeed;
   vec3 q = p / uSize * 6.2831853;
   vec3 w = vec3(
-    sin( dot( q, vec3( 0.9, 0.35, 0.2 ) ) * 0.9 - t * 1.10 )        + 0.45 * sin( dot( q, vec3( -0.2, 0.8, 0.55 ) ) * 1.9 - t * 1.70 + 1.7 ),
-    sin( dot( q, vec3( 0.25, 0.9, -0.3 ) ) * 0.8 - t * 0.90 + 2.1 ) + 0.45 * sin( dot( q, vec3( 0.7, -0.2, 0.6 ) ) * 1.7 - t * 1.55 + 0.3 ),
-    sin( dot( q, vec3( -0.4, 0.25, 0.9 ) ) * 1.0 - t * 1.00 + 4.2 ) + 0.45 * sin( dot( q, vec3( 0.5, 0.6, -0.45 ) ) * 2.0 - t * 1.85 + 2.9 )
+    sin( dot( q, vec3( 0.9, 0.35, 0.2 ) ) * 0.55 - t * 1.10 )        + 0.3 * sin( dot( q, vec3( -0.2, 0.8, 0.55 ) ) * 1.3 - t * 1.70 + 1.7 ),
+    sin( dot( q, vec3( 0.25, 0.9, -0.3 ) ) * 0.5 - t * 0.90 + 2.1 ) + 0.3 * sin( dot( q, vec3( 0.7, -0.2, 0.6 ) ) * 1.2 - t * 1.55 + 0.3 ),
+    sin( dot( q, vec3( -0.4, 0.25, 0.9 ) ) * 0.6 - t * 1.00 + 4.2 ) + 0.3 * sin( dot( q, vec3( 0.5, 0.6, -0.45 ) ) * 1.4 - t * 1.85 + 2.9 )
   );
-  return w * ( uWaveAmp * uSize * 0.022 );
+  return w * ( uWaveAmp * uWaveCalm * uSize * 0.022 );
 }
 
 // Locomotion: the wave that pushes the creature along. Mirrored on the CPU in physics.ts.
+// Envelope of a swimmer: the head hardly moves (the rig's recoil turns it), the wave grows towards
+// the tail, most of it in the last third. u: 0 at the head, 1 at the tail; dEnv: its slope along
+// the spine.
+float gaitEnvelope( vec3 p, out float dEnv ) {
+  float u = 0.5 - 0.5 * dot( p - uGaitCentre, uGaitEnv.xyz );
+  float uc = clamp( u, 0.0, 1.0 );
+  dEnv = u > 0.0 && u < 1.0 ? ( -0.3 + 2.2 * uc ) * ( -0.5 * dot( uGaitEnv.xyz, uGaitAxis ) ) : 0.0;
+  return 0.2 + uc * ( -0.3 + 1.1 * uc );
+}
 vec3 gaitField( vec3 p, float flex ) {
   vec3 r = p - uAnchor;
-  float tail = 0.45 + 0.55 * clamp( 0.5 - 0.5 * dot( r, uGaitEnv.xyz ), 0.0, 1.0 );
+  float dEnv;
+  float env = mix( gaitEnvelope( p, dEnv ), flex, uGaitEnv.w );
   float th = dot( r, uGaitWave ) + uGaitPhase;
-  vec3 g = uGaitSide * ( sin( th ) * uGaitAmp.x ) + uGaitUp * ( sin( th + 1.3 ) * uGaitAmp.y ) + uGaitAxis * ( cos( th ) * uGaitAmp.z );
-  return g * ( mix( tail, flex, uGaitEnv.w ) * uSize * 0.022 );
+  float s1 = sin( th ), c1 = cos( th ), s2 = sin( th + 1.3 ), c2 = cos( th + 1.3 );
+  vec3 g = ( uGaitSide * ( s1 * uGaitAmp.x ) + uGaitUp * ( s2 * uGaitAmp.y ) + uGaitAxis * ( c1 * uGaitAmp.z ) ) * env;
+  // The spine bends: each cross-section turns with its slope, so the flank on the inside of the
+  // bend closes up and the outside opens out (a shear would keep the sections square to the axis).
+  vec3 q = p - uGaitCentre;
+  float slopeS = uGaitAmp.x * ( env * uGaitBend.x * c1 + dEnv * s1 );
+  float slopeU = uGaitAmp.y * ( env * uGaitBend.x * c2 + dEnv * s2 );
+  g -= uGaitAxis * ( ( dot( q, uGaitSide ) * slopeS + dot( q, uGaitUp ) * slopeU ) * uGaitBend.y );
+  return g * ( uSize * 0.022 );
+}
+// What the gait does to a surface normal at rest point p: n − Jᵀn (J the gradient of the gait,
+// the envelope taken as constant). Mirrored by the coat's tilt in physics.ts.
+vec3 gaitNormal( vec3 p, vec3 n ) {
+  if ( dot( uGaitAmp, uGaitAmp ) == 0.0 ) return n;
+  vec3 r = p - uAnchor;
+  float dEnv;
+  float c = mix( gaitEnvelope( p, dEnv ), waveFlex( p ), uGaitEnv.w ) * uSize * 0.022;
+  float th = dot( r, uGaitWave ) + uGaitPhase;
+  float s1 = sin( th ), c1 = cos( th ), s2 = sin( th + 1.3 ), c2 = cos( th + 1.3 );
+  vec3 q = p - uGaitCentre;
+  float k = uGaitBend.x * uGaitBend.y;
+  float G0 = c * uGaitAmp.x * c1, G1 = c * uGaitAmp.y * c2;
+  float G2 = c * ( uGaitAmp.z * s1 - k * ( dot( q, uGaitSide ) * uGaitAmp.x * s1 + dot( q, uGaitUp ) * uGaitAmp.y * s2 ) );
+  float na = dot( n, uGaitAxis );
+  float tilt = dot( n, uGaitSide ) * G0 + dot( n, uGaitUp ) * G1 - na * G2;
+  return normalize( n - uGaitWave * tilt + ( uGaitSide * G0 + uGaitUp * G1 ) * ( k * na ) );
 }
 
 // Ribbon (see setRibbon): centreline of the folded sheet at length s along the flat one, the
@@ -209,6 +267,16 @@ float ribbonOpen( vec3 p ) {
   float u = 0.5 - 0.5 * clamp( p.z / uRibbonL.y, -1.0, 1.0 ) * cos( psi );
   float open = mix( uRibbonO.x, 1.0, u * u * ( 3.0 - 2.0 * u ) );
   return mix( open, 1.0, smoothstep( uRibbonO.y - uRibbonO.z, uRibbonO.y + 0.1, p.y ) );
+}
+
+// The contraction wave where the skeleton distance is sigma: 0 at rest; each point draws in
+// (quickly) and lets go (slowly) once per cycle, the tips after the source; and it rests between
+// two (0.45 of the cycle). Mirrored in motion.ts (pulseAt).
+float pulseAt( float sigma ) {
+  float u = fract( uPulse.x - sigma * uPulse.y ) / 0.55;
+  if ( u >= 1.0 ) return 0.0;
+  float s = sin( 3.14159265 * pow( u, 0.6 ) );
+  return s * s;
 }
 
 vec3 waveDisp( vec3 p ) {
@@ -399,6 +467,13 @@ const POSITION_DEFORM = /* glsl */ `
     local = coatLean( local, coatChord( aGrad ) );
     if ( coatFlap != 0.0 ) local = coatFlapTurn( local );
     vec3 carried = waveDisp( coatRoot );
+    // The contraction: the root draws in with the body under it, and the element shrinks about
+    // its root a moment later (by at least as much: neighbours that draw together keep clear).
+    if ( uPulse.z > 0.0 ) {
+      float drawn = uPulse.z * pulseAt( iPulse.w );
+      carried += iPulse.xyz * drawn;
+      local *= 1.0 - max( drawn, uPulse.w * pulseAt( iPulse.w + 0.06 ) );
+    }
     if ( uRibbon.z > 0.5 ) {
       carried += vec3( coatFold.x - sin( coatTurn ) * coatRoot.z, coatRoot.y, coatFold.y + cos( coatTurn ) * coatRoot.z ) - coatRoot;
       local = ribbonTurn( local, coatTurn ) * ribbonScale( coatRoot.z, coatCurve );
@@ -410,6 +485,7 @@ const POSITION_DEFORM = /* glsl */ `
   {
     if ( frillOn > 0.5 ) transformed += frillMove + frillNrm * aFrill3.z * aFrill3.w;
     vec3 delta = waveDisp( transformed );
+    if ( uPulse.z > 0.0 ) delta += aPulse.xyz * ( uPulse.z * pulseAt( aPulse.w ) );
     if ( uRibbon.z > 0.5 ) {
       float turn, curve;
       delta += ribbonPoint( transformed, turn, curve ) - transformed;
@@ -439,6 +515,8 @@ function normalDeform(opts: WaveOptions): string {
   }
 #else
   if ( frillOn > 0.5 ) objectNormal = frillNrm * aFrill3.w;
+  // The body's shading follows its bend.
+  objectNormal = gaitNormal( frillOn > 0.5 ? position + frillMove : position, objectNormal );
   if ( uRibbon.z > 0.5 ) {
     float turn, curve;
     ribbonLine( position.x, turn, curve );

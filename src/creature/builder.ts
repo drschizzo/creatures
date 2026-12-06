@@ -6,6 +6,7 @@ import type { Palette } from '../palettes';
 import { buildTube } from '../geometry';
 import type { Ribbon } from '../waves';
 import type { PhysicsElement } from '../physics';
+import type { SpineBranch } from './spine';
 import { DYNAMIC, type Kind } from './kinds';
 import type { CreatureParams } from './types';
 
@@ -64,6 +65,9 @@ export class Builder {
   still = false;
   /** Set by a creature that is a flat sheet folded by the shader (flesh.ts, setRibbon). */
   ribbon: Ribbon | null = null;
+  /** The skeleton the contraction wave runs along (spine.ts), and where it starts (the first point given, unless set). */
+  spine: SpineBranch[] = [];
+  spineSource: THREE.Vector3 | null = null;
 
   constructor(p: CreatureParams, pal: Palette, rng: Rng) {
     this.p = p;
@@ -269,6 +273,15 @@ export class Builder {
     return out;
   }
 
+  /**
+   * Declares a centre line of the body (a tube's axis, a chain of lobes, a bell's axis), in the
+   * direction the contraction wave runs; `amp` weights how much each part of it draws in.
+   */
+  addSpine(points: THREE.Vector3[], amp: number | ((t: number) => number) = 1) {
+    this.spine.push({ points: points.map((p) => p.clone()), amp: typeof amp === 'number' ? () => amp : amp });
+    if (!this.spineSource) this.spineSource = points[0].clone();
+  }
+
   pushBody(geo: THREE.BufferGeometry) {
     // (Every part of the body carries the frills' attributes, nil where there is none: parts are
     // merged, and the shader reads them.)
@@ -305,6 +318,7 @@ function surfaceArea(geo: THREE.BufferGeometry): number {
 export const lerpColor = (a: THREE.Color, b: THREE.Color, t: number) => a.clone().lerp(b, THREE.MathUtils.clamp(t, 0, 1));
 
 export function tubeAlong(b: Builder, pts: THREE.Vector3[], radius: (t: number) => number, color: THREE.Color, lump: number) {
+  b.addSpine(pts);
   b.pushBody(
     buildTube(pts, pts.map((_, i) => radius(i / (pts.length - 1))), {
       radial: 48,

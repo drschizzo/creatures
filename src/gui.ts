@@ -51,6 +51,8 @@ export function buildGui(h: GuiHooks): GUI {
   fW.add(physicsSettings, 'damping', 0.8, 0.995, 0.001).name('amortissement');
 
   const fM = gui.addFolder('Déplacement');
+  fM.add(motion, 'pulse', 0, 2.5, 0.01).name('contraction (bouche → pointes)');
+  fM.add(motion, 'pulseRate', 0, 1, 0.01).name('rythme de contraction (/s)');
   fM.add(motion, 'gait', 0, 2.5, 0.01).name('démarche (ondulation)');
   fM.add(motion, 'cadence', 0, 1, 0.01).name('cadence (battements/s)');
   fM.add(motion, 'travel', 0, 2, 0.01).name('vitesse de nage');

@@ -18,6 +18,9 @@ export function buildMedusa(b: Builder) {
   const curl = rng.range(0.5, 1.5) * (rng.chance(0.5) ? 1 : -1) * b.trait(1, 0.2, 1.8);
   const reach = rng.range(2.1, 3.0) * b.trait(1, 0.7, 1.3);
   const N = 40;
+  // The wave starts in the head and runs out along the arms.
+  b.spineSource = new THREE.Vector3();
+  b.addSpine([new THREE.Vector3()]);
   const arms: { pts: THREE.Vector3[]; r: (t: number) => number }[] = [];
   const flesh = lerpColor(pal.p2, pal.p4, 0.3);
   for (let k = 0; k < count; k++) {

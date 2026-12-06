@@ -105,6 +105,7 @@ export function buildCrest(b: Builder) {
   const white = new THREE.Color(1, 1, 1);
   // Nearly as pale as the beads: what shows between them reads as more of the same milky mass.
   const bodyTone = lerpColor(pal.p2, white, 0.78).multiplyScalar(0.95);
+  b.addSpine(pts);
   b.pushBody(
     buildTube(pts, pts.map((_, i) => R * taper(arc[i])), {
       radial: 112,

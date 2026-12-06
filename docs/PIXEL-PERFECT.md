@@ -44,6 +44,41 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-06, eleventh session)
 
+**Contraction wave (2026-12-06, late evening).** Owner: on the trompe the motion should run
+along the trunk — the open bell closes a little, then the middle draws in and lets go, then the
+stalks with beads — and the same kind of motion suits every creature. Now `src/creature/spine.ts`:
+each archetype declares the centre lines it is built round (`b.addSpine`: tubes via `tubeAlong`,
+lobe chains via `growLobes`, the trompe's axis from its rim, the medusa's head then arms, the
+dendrite's twigs, ecailles head → stalk; a straight fallback otherwise) and the source of the wave.
+At build time every body vertex (`aPulse`) and element root (`iPulse`) gets the vector to its
+part's axis (soft nearest, continuous at junctions) and its distance along the skeleton
+(Dijkstra, normalised). The shader (`pulseAt` in waves.ts, mirrored in motion.ts) draws the body
+in by 13 % at the peak and shrinks the elements about their roots by at least as much (20 %, a
+little later): neighbours keep their proportions, so no new overlaps; the physics is untouched.
+`motion.pulse` / `pulseRate` (0.3 /s) in the panel; side undulation `gait` 0.88 → 0.35; each
+contraction also pushes the creature on. Off for the ribbon. To fit the new attribute,
+`iDeep` and `iBounce` are packed into `iDeepBounce` (8 bits a channel on the square root):
+the instances were at WebGL's 16 attributes. Precompute: trompe 258 ms, medusa 50, helix 10.
+Physics penetration unchanged (trompe 0.0015 / 0.0056, chenille 0.001 / 0.0019, helix 0.0008 / 0.0021).
+
+**Body motion pass (2026-12-06, evening).** Owner's remark: the body's motion read as a sine
+pushed through the mesh, with no structure. Causes: the gait was a pure shear (cross-sections
+never turned), its envelope was linear (head at 45 % of the tail, so the whole body slid
+sideways), body normals ignored it, and six short unrelated ambient waves made it wobble.
+Now (waves.ts `gaitField` / `gaitNormal`, mirrored in physics.ts `WaveTable` and `compose`):
+- a swimmer bends about a spine through its centre: the sections turn with the slope of the
+  wave (inner flank closes up, outer opens). How far they turn (`uGaitBend.y`) is set per
+  creature in motion.ts from girth · amplitude · κ² ≤ 0.3, so wide bodies (helix 0.25, trompe
+  0.13, pompom 0.18) stay between bend and shear and never fold over themselves; chenille 0.84.
+- envelope 0.2 − 0.3u + 1.1u² (u 0 head → 1 tail): the head hardly moves, the rig's recoil turns it;
+- body normals follow the gait (shading moves with the bend);
+- ambient waves longer (spatial factors ×~0.6, second wave 0.3) and kept at 40 % on a swimmer
+  (`uWaveCalm`); creatures on a foot keep the shear and full ambient waves.
+Penetration (median / max, 3 s windows): helix 0.0009/0.0017, chenille 0.001/0.002, trompe
+0.0011/0.0021, volants 0/0.0006, pompom 0.004–0.0054/0.007–0.010 (before: 0.0051/0.0139),
+straws 0.0027/0.0074 (0.0038/0.0082), urchin 0.0024/0.0047 (0.0027/0.005). Not tuned by eye
+in motion beyond a few frames: the 0.3 strain limit and the envelope are the knobs.
+
 **Density pass (2026-12-06, later the same day).** Owner's remark: every creature lacks strand
 density against the film, the smooth body shows where the film hides it almost entirely — worst
 on helix, straws, volants, ecailles, trompe; *not* the anemone (its fat fingers are sparse in

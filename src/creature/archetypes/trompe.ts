@@ -48,6 +48,15 @@ export function buildTrompe(b: Builder) {
   const x0 = R * 0.45, xNeck = x0 + R * 0.75 * tNeck, xRim = xNeck + R * rng.range(0.8, 1.0) * tBell;
   const rNeck = R * rng.range(0.56, 0.64) * tThroat, rRim = R * rng.range(1.25, 1.42) * tRim, wall = R * 0.07;
   const xFloor = xNeck - (xNeck - x0) * 0.3, depth = R * 0.4;
+  // The contraction starts at the mouth: the bell closes a little, then the neck and the body
+  // draw in, and last the tail (and what grows there).
+  {
+    const line: THREE.Vector3[] = [];
+    const xTail = -R * 1.6;
+    for (let k = 0; k <= 40; k++) line.push(A.clone().multiplyScalar(xRim + ((xTail - xRim) * k) / 40));
+    const tBell = (xRim - xNeck) / (xRim - xTail);
+    b.addSpine(line, (t) => THREE.MathUtils.lerp(0.55, 1, THREE.MathUtils.smoothstep(t, tBell * 0.3, tBell * 1.2)));
+  }
   const xDent = xFloor - depth - R * 0.08;
   const lumps = b.lumps(1.3, 0.035);
   const dented = (q: THREE.Vector3) => {

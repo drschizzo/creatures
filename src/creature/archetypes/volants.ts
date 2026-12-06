@@ -21,6 +21,7 @@ export function buildVolants(b: Builder) {
   const radius = (t: number) => R * (0.8 + 0.2 * Math.sin(Math.PI * t)) * (0.93 + 0.07 * Math.sin(t * 23 + ph));
   const radii = pts.map((_, i) => radius(i / N));
   const flesh = lerpColor(pal.p2, pal.p4, 0.3);
+  b.addSpine(pts);
   b.pushBody(buildTube(pts, radii, { radial: 48, color: (_t, out) => out.copy(flesh).multiplyScalar(0.6), thin: () => 0.03, capStart: true, capEnd: true, bump: b.lumps(1.1, 0.02) }));
   const tube = mergeGeometries(b.body);
 

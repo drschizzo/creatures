@@ -32,6 +32,8 @@ export function buildEcailles(b: Builder) {
     return stalk * (1 - 0.7 * u * u * u) + (head - stalk) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 0.75) * (1 - 0.1 * u) + 0.1 * head * u * 0;
   };
   const radii = pts.map((_, i) => Math.max(radius(i / N), stalk * 0.35));
+  // The wave starts at the crown of the head and runs down the stalk.
+  b.addSpine([...pts].reverse());
   const dark = pal.p4;
   b.pushBody(buildTube(pts, radii, { radial: 48, // (Under the scales the body shows in the gaps between neighbours, cut straight by the
       // discs entering it: near black there it drew hard dark trapezia, so it takes a shadowed

@@ -22,6 +22,7 @@ export function buildDendrite(b: Builder) {
       pts.push(p.clone().addScaledVector(d, length / steps));
     }
     const radii = pts.map((_, i) => radius * (1 - 0.35 * (i / steps)));
+    b.addSpine(pts);
     b.pushBody(
       buildTube(pts, radii, {
         radial: 16,

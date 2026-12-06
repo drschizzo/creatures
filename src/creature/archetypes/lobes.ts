@@ -22,12 +22,16 @@ export function growLobes(b: Builder, core: number, buds: number, o: { size?: [n
     let r = core * rng.range(...(o.size ?? [0.45, 0.7]));
     const c = d.clone().multiplyScalar(core * 0.8);
     const n = rng.int(...(o.chain ?? [1, 3]));
+    // The contraction runs from the core out along each chain.
+    const chain = [new THREE.Vector3()];
     for (let k = 0; k < n; k++) {
+      chain.push(c.clone());
       lobes.push({ c: c.clone(), r });
       d = jitterDir(d, 0.45, rng);
       c.addScaledVector(d, r * 0.95 * reach);
       r *= rng.range(0.7, 0.85);
     }
+    b.addSpine(chain);
   }
   return lobes;
 }

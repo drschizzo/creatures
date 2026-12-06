@@ -395,15 +395,26 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
     injectWaves(shader, waveOpts);
 
     // aShade: x = painted shade, y = depth inside the cavity, z = lip (see primitives.ts).
-    const vertexDecl = instanced ? 'attribute vec3 iTip;\nattribute vec3 aShade;\nattribute vec3 iVisThin;\nattribute vec3 iBounce;\nattribute vec3 iDeep;' : '';
+    // iDeepBounce: the cavity's colour and the baked bounce, each packed in one float (index.ts,
+    // packColour: WebGL allows 16 attributes and the instances use them all).
+    const vertexDecl = instanced
+      ? `attribute vec3 iTip;\nattribute vec3 aShade;\nattribute vec3 iVisThin;\nattribute vec2 iDeepBounce;
+vec3 unpackColour( float v ) {
+  float b = floor( v / 65536.0 );
+  v -= b * 65536.0;
+  float g = floor( v / 256.0 );
+  vec3 c = vec3( v - g * 256.0, g, b ) / 255.0;
+  return c * c;
+}`
+      : '';
     const vertexColor = instanced
       ? `vColor.rgb = mix( iBase.rgb, iTip, smoothstep( ${g0.toFixed(3)}, ${g1.toFixed(3)}, aGrad ) );
 vColor.rgb *= aShade.x * mix( ${occ.toFixed(3)}, 1.0, pow( smoothstep( 0.0, 0.75, aGrad ), 1.4 ) );
 vThin = mix( 0.3, 1.0, aGrad ) * iVisThin.z * aShade.x;
 float bakeT = smoothstep( 0.1, 0.9, aGrad );
 vVis = mix( iVisThin.x, iVisThin.y, bakeT );
-vBounce = iBounce;
-vDeep = iDeep;
+vBounce = unpackColour( iDeepBounce.y );
+vDeep = unpackColour( iDeepBounce.x );
 vCav = vec3( ${cavDepth}, aShade.z, aGrad );
 vMot = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) ) * ( 46.0 / uSize ) + coatHash( instanceMatrix[ 3 ].xyz / uSize * 3.71 ) * 37.0;
 vAxis = normalize( ( modelViewMatrix * vec4( uRibbon.z > 0.5 ? ribbonTurn( coatB, coatTurn ) : coatB, 0.0 ) ).xyz );

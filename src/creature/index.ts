@@ -8,7 +8,7 @@ import { CoatPhysics, type PhysicsElement } from '../physics';
 import { bakeLighting, type BakeItem } from '../bake';
 import { Builder } from './builder';
 import { pruneFlexible, fitRigid } from './fit';
-import { DYNAMIC, MATERIALS, PRIMS, RIGID, type Kind } from './kinds';
+import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, type Kind } from './kinds';
 import { ARCHETYPES, type Archetype, type Creature, type CreatureParams } from './types';
 import { buildAnemone } from './archetypes/anemone';
 import { buildDendrite } from './archetypes/dendrite';
@@ -126,6 +126,7 @@ export function generateCreature(p: CreatureParams): Creature {
   const baked = bakeLighting(bakeItems);
   lap('bake');
 
+  const detail: Creature['detail'] = [];
   const physicsElements: PhysicsElement[] = [];
   const offsetAttrs: THREE.InstancedBufferAttribute[] = [];
   for (const [kind, batch] of b.batches) {
@@ -163,6 +164,14 @@ export function generateCreature(p: CreatureParams): Creature {
     // Glass beads let the light through: four hard little shadows per bead (one per key sample)
     // only dappled the stems below. Their mutual occlusion is closed-form in the shader (heap).
     if (kind === 'pearl') mesh.castShadow = false;
+    const lightPrim = PRIMS_LIGHT[kind];
+    if (lightPrim) {
+      const light = lightPrim().geometry;
+      for (const [name, attr] of Object.entries(geo.attributes)) if ((attr as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) light.setAttribute(name, attr);
+      disposables.push(light);
+      const widths = batch.matrices.map((m) => Math.hypot(m.elements[0], m.elements[1], m.elements[2])).sort((x, y) => x - y);
+      detail.push({ mesh, full: geo, light, width: widths[widths.length >> 1] ?? 0 });
+    }
   }
 
   const box = new THREE.Box3().setFromObject(group);
@@ -172,6 +181,7 @@ export function generateCreature(p: CreatureParams): Creature {
   const maxDim = Math.max(size.x, size.y, size.z) * (b.ribbon ? ribbonSpan(b.ribbon.angle) + 0.08 : 1);
   const s = (4.4 * b.fit) / maxDim;
   group.scale.setScalar(s);
+  for (const d of detail) d.width *= s;
   group.position.copy(centre).multiplyScalar(-s);
   let reach = 0;
   for (let i = 0; i < 8; i++) {
@@ -199,6 +209,7 @@ export function generateCreature(p: CreatureParams): Creature {
     paletteName,
     palette: pal,
     counts,
+    detail,
     body: bodyMesh,
     coatDepth: b.coatDepth * s,
     anchor: b.anchor.clone(),
@@ -207,4 +218,23 @@ export function generateCreature(p: CreatureParams): Creature {
     timings,
     dispose: () => disposables.forEach((g) => g.dispose()),
   };
+}
+
+/** For checks (creatureDebug.detail): 'full' or 'light' draws every kind with that mesh whatever its size on screen. */
+export const detailMode: { force: 'auto' | 'full' | 'light' } = { force: 'auto' };
+
+/** Elements narrower than this on screen (device pixels) are drawn with their lighter mesh; back to the full one above the second. */
+const DETAIL_PX = [32, 40];
+
+/**
+ * Picks, for each kind that has one, the lighter mesh when its elements are small on screen and
+ * the full one when they are not. `pxPerUnit`: device pixels a world unit covers at the nearest
+ * part of the creature, at the full resolution. Two thresholds, so a camera resting near one does not flip back and forth.
+ */
+export function updateDetail(creature: Creature, pxPerUnit: number) {
+  for (const d of creature.detail) {
+    const px = detailMode.force === 'full' ? Infinity : detailMode.force === 'light' ? 0 : d.width * pxPerUnit;
+    if (d.mesh.geometry === d.full ? px < DETAIL_PX[0] : px <= DETAIL_PX[1]) d.mesh.geometry = d.light;
+    else d.mesh.geometry = d.full;
+  }
 }

@@ -113,7 +113,20 @@ export function buildStraws(b: Builder) {
   const bandPhase = rng() * 6.28;
   const pts = b.scatter(body, () => s, s);
   b.coatDepth = s * 3.5 * size;
-  for (const { p, n } of pts) {
+  // How the straws around each root lean towards it (< 0, a hollow of the body) or away from it:
+  // the change of the normal with distance, averaged over the neighbours. Per unit of length.
+  const curve = pts.map(({ p, n }) => {
+    let sum = 0, count = 0;
+    for (const o of pts) {
+      const dx = o.p.x - p.x, dy = o.p.y - p.y, dz = o.p.z - p.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > s * s * 9 || d2 < 1e-9) continue;
+      sum += ((o.n.x - n.x) * dx + (o.n.y - n.y) * dy + (o.n.z - n.z) * dz) / d2;
+      count++;
+    }
+    return count ? sum / count : 0;
+  });
+  for (const [i, { p, n, gap, nearest }] of pts.entries()) {
     // Waving bands: a sine of height, warped by noise.
     const band = 0.5 + 0.5 * Math.sin(p.y * bandFreq + bandPhase + 2.4 * b.fbm(p, 0.45, 2));
     const k = THREE.MathUtils.smoothstep(band, 0.42, 0.58);
@@ -121,7 +134,16 @@ export function buildStraws(b: Builder) {
     const zone = b.vary(lerpColor(pal.p2, pal.p1, k), 0.05);
     const base = zone.clone().multiplyScalar(0.7);
     const tip = lerpColor(zone, pal.p3, 0.12);
-    const len = s * rng.range(2.6, 3.6) * (0.85 + 0.3 * b.n3(p, 1.1, 9)) * size;
-    b.add('straw', p.clone().addScaledVector(n, -s * 0.3), jitterDir(n, 0.1, rng), anyPerpendicular(n, rng), s * rng.range(0.9, 1.0), len, base.multiplyScalar(0.85), tip, 0.8, rng.range(-0.15, 0.15));
+    // In a hollow the straws converge: no longer than where they would stand at 0.72 of their
+    // spacing, and thinned by as much, or they jam and are pruned.
+    const k0 = Math.min(0, curve[i]);
+    const len = Math.min(s * rng.range(2.6, 3.6) * (0.85 + 0.3 * b.n3(p, 1.1, 9)) * size, k0 < 0 ? 0.28 / -k0 : Infinity);
+    const close = 1 + k0 * len;
+    // Each straw as wide as its own gap allows, less the bulge of its curl: at one width for all
+    // (0.9–1 s on roots that stand 1 s apart at the closest) and three times the curl, nearly
+    // half of them crossed a neighbour at the root and were pruned, and the body showed.
+    const bend = rng.range(-0.06, 0.06);
+    const width = Math.min(nearest * 0.88, gap * 0.86) * close * rng.range(0.96, 1) - Math.abs(bend) * len * 0.5;
+    b.add('straw', p.clone().addScaledVector(n, -s * 0.3), jitterDir(n, 0.06, rng), anyPerpendicular(n, rng), width, len, base.multiplyScalar(0.85), tip, 0.8, bend);
   }
 }

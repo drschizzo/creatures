@@ -40,6 +40,8 @@ export interface Creature {
   body: THREE.Mesh;
   /** Elements per kind as placed by the builder and as kept after pruning / fitting (debugging). */
   counts: Record<string, { placed: number; kept: number }>;
+  /** Kinds that have a lighter mesh for when they are small on screen (updateDetail): both meshes' geometry, and the median width of the elements in world units. */
+  detail: { mesh: THREE.InstancedMesh; full: THREE.BufferGeometry; light: THREE.BufferGeometry; width: number }[];
   /** Typical coat thickness in world units, to put the focus on the visible surface. */
   coatDepth: number;
   anchor: THREE.Vector3;

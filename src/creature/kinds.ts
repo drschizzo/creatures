@@ -37,6 +37,26 @@ export const PRIMS: Record<Kind, () => Primitive> = {
   tack: () => tack(),
 };
 
+/**
+ * The same shapes with fewer sides, for when an element is a few pixels wide on screen (see
+ * updateDetail): the camera's passes are bound by the number of triangles — halving those of
+ * 4 400 straws took a quarter off the frame — and a ten-sided tube under 40 device pixels across
+ * is within one of them of a round one (half a point on a dense display). Profiles are untouched, so the shading is the same.
+ * Kinds not listed (few, large or glossy) are always drawn in full.
+ */
+export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
+  straw: () => straw(0.2, 0.6, 10, 0.22),
+  clubLong: () => club(6.5, 0.12, 10),
+  clubShort: () => club(2.6, 0.16, 10),
+  bead: () => bead(10),
+  fingerS: () => finger(FINGER.fingerS, 14),
+  finger: () => finger(FINGER.finger, 14),
+  fingerL: () => finger(FINGER.fingerL, 14),
+  spine: () => spine(8),
+  rod: () => rod(9),
+  hair: () => club(11, 0.16, 8),
+};
+
 export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
   // colours out), and roots sunk in shadow between packed elements.

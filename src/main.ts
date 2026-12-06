@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { compare, cycleCompare, layoutCompare, shot } from './compare';
-import { ARCHETYPES, DEFAULT_PARAMS, generateCreature, type Creature, type CreatureParams } from './creature';
+import { ARCHETYPES, DEFAULT_PARAMS, detailMode, generateCreature, updateDetail, type Creature, type CreatureParams } from './creature';
 import { sss } from './flesh';
 import { autoFocus, focusPoint, rackFocus, resetFocus, surfaceAt } from './focus';
 import { buildGui } from './gui';
@@ -114,6 +114,14 @@ window.addEventListener('resize', resize);
 function applySettings() {
   applyLighting(render, !!creature?.palette.dark);
   applyPost(render, !!creature?.palette.dark);
+  // Mesh detail follows the size of the elements on screen, taken at the nearest part of the
+  // creature (about 1.5 in front of what the camera looks at).
+  if (creature) {
+    const near = Math.max(1, camera.position.distanceTo(controls.target) - 1.5);
+    // (At the full resolution, whatever the adaptive one is: or a lighter mesh buys a higher
+    // resolution, which calls the full mesh back, and so on.)
+    updateDetail(creature, (renderer.domElement.clientHeight * BASE_RATIO) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * near));
+  }
 }
 
 // ----- path-traced reference (not real time) ---------------------------------------------
@@ -295,6 +303,6 @@ requestAnimationFrame(frame);
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
     params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
-    physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, pathTrace: togglePathTrace, pathView: () => pathView, pt,
+    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, pathTrace: togglePathTrace, pathView: () => pathView, pt,
   },
 });

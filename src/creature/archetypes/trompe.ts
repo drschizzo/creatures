@@ -30,17 +30,32 @@ export function buildTrompe(b: Builder) {
     lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.55).addScaledVector(V, Math.sin(a) * R * 0.55), r: R * rng.range(0.5, 0.68) });
   }
   const shade = lerpColor(pal.p1, pal.p2, 0.35).multiplyScalar(0.72);
-  const heap = buildLobes(lobes, b.lumps(1.3, 0.035), (_p, out) => out.copy(shade));
+  // The neck and the bell (below) are hollow down into the body: the heap is dented under the
+  // neck to make room for the throat, or its top would show at the bottom of the well.
+  const x0 = R * 0.45, xNeck = R * 1.2, xRim = R * rng.range(2.0, 2.2);
+  const rNeck = R * rng.range(0.56, 0.64), rRim = R * rng.range(1.25, 1.42), wall = R * 0.07;
+  const xFloor = xNeck - (xNeck - x0) * 0.3, depth = R * 0.4;
+  const xDent = xFloor - depth - R * 0.08;
+  const lumps = b.lumps(1.3, 0.035);
+  const dented = (q: THREE.Vector3) => {
+    const k = 1 + lumps(q);
+    const x = along(q) * k;
+    if (x <= xDent) return k - 1;
+    const under = 1 - THREE.MathUtils.smoothstep(away(q) * k, rNeck - wall * 0.5, rNeck + R * 0.1);
+    return k * THREE.MathUtils.lerp(1, xDent / x, under) - 1;
+  };
+  const heap = buildLobes(lobes, dented, (_p, out) => out.copy(shade));
   b.pushBody(heap);
 
   // The neck and the bell, one profile: out along the neck, round the flare, over the lip, back
   // down the inside to the bottom of the throat.
-  const x0 = R * 0.45, xNeck = R * 1.2, xRim = R * rng.range(2.0, 2.2);
-  const rNeck = R * rng.range(0.56, 0.64), rRim = R * rng.range(1.25, 1.42), wall = R * 0.07;
   const flare = (x: number) => rNeck + (rRim - rNeck) * Math.pow(THREE.MathUtils.clamp((x - xNeck) / (xRim - xNeck), 0, 1), 2.1);
   const outer = (x: number) => flare(x) + R * 0.32 * Math.pow(1 - THREE.MathUtils.smoothstep(x, x0, xNeck), 1.5);
-  const xFloor = xNeck + (xRim - xNeck) * 0.5, depth = R * 0.3;
-  const nOut = 110, nLip = 8, nIn = 70, nFloor = 26;
+  // The throat runs down the inside of the neck, into the body: seen from the front the bell is
+  // a deep well, not a dish (it stopped halfway down the flare, 0.75 R from the rim; now 1.5 R).
+  // (How much longer the inside wall is than the dish's was: its ripples and colours keep their scale.)
+  const stretch = (xRim - xFloor) / ((xRim - xNeck) * 0.5);
+  const nOut = 110, nLip = 8, nIn = 160, nFloor = 26;
   const rows = nOut + nLip + nIn + nFloor;
   const ribs = rng.int(38, 46), twist = rng.range(0.7, 1.3) * (rng.chance(0.9) ? 1 : -1), rph = rng() * 6.28;
   const ripples = rng.range(44, 54);
@@ -76,9 +91,9 @@ export function buildTrompe(b: Builder) {
       r = (flare(xFloor) - wall) * Math.cos(th);
       s = 0.75 + 0.25 * (th / (Math.PI / 2));
     }
-    const wave = s * ripples + 1.6 * Math.sin(a * 2 + rph) + 0.9 * Math.sin(a * 5 - s * 6 + rph * 2) + 0.5 * Math.sin(a * 9 + s * 11);
+    const wave = s * ripples * stretch + 1.6 * Math.sin(a * 2 + rph) + 0.9 * Math.sin(a * 5 - s * 6 + rph * 2) + 0.5 * Math.sin(a * 9 + s * 11);
     const ridge = 0.5 + 0.5 * Math.sin(wave);
-    const lipward = 1 - THREE.MathUtils.smoothstep(s, 0.02, 0.5);
+    const lipward = 1 - THREE.MathUtils.smoothstep(s * stretch, 0.02, 0.5);
     c.copy(deepC).lerp(lerpColor(pal.p4, pal.p1, 0.55), 0.55 * ridge * (1 - 0.5 * lipward)).lerp(pinkC, lipward * 0.85);
     c.multiplyScalar(0.8 + 0.25 * ridge);
     return { x, r: Math.max(0, r - R * 0.06 * (ridge - 0.5) * Math.min(1, r / (R * 0.3))) , thin: 0.95 };
@@ -142,8 +157,10 @@ export function buildTrompe(b: Builder) {
 
   // The coat of the heap: short open tubes of mixed bores, the wide ones on the bumps; behind the
   // collars, the tail.
-  const s = (0.07 * R) / Math.sqrt(b.p.density);
-  b.coatDepth = s * 1.6 * size;
+  // (Sown at 0.05 for 0.07, twice as many tubes, each nearly as long as
+  // before: the heap showed between them.)
+  const s = (0.05 * R) / Math.sqrt(b.p.density);
+  b.coatDepth = s * 1.9 * size;
   const bore = lerpColor(pal.p1, pal.p4, 0.12).multiplyScalar(0.5);
   for (const { p, n, gap, nearest } of b.scatter(heap, (p) => s * (1 + 0.42 * b.fbm(p, 1.5, 21)), s * 0.58)) {
     const x = along(p), d = away(p);
@@ -152,8 +169,8 @@ export function buildTrompe(b: Builder) {
       if (x > x0 - s && d < outer(Math.max(x, x0)) + s * 0.7) continue;
       const w = Math.min(nearest * 0.85, gap * 0.82);
       const tone = b.vary(lerpColor(pal.p1, white, 0.3 + 0.25 * b.fbm(p, 0.8, 4)), 0.015);
-      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.2, 1.7) * size, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
-    } else if (x < xBack - R * 0.12 && rng.chance(0.5)) {
+      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.45, 2.0) * size, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
+    } else if (x < xBack - R * 0.12 && rng.chance(0.25)) {
       // Filaments trailing behind, drooping.
       const dir = n.clone().addScaledVector(A, -1.4).addScaledVector(ref, -0.35).normalize();
       const tone = b.vary(lerpColor(pal.p1, pal.p2, 0.25), 0.02);
@@ -186,10 +203,11 @@ export function buildTrompe(b: Builder) {
       return { x, r: flare(x), thin: 0 };
     },
   });
-  const cs = (R * 0.07) / Math.sqrt(b.p.density);
+  // (Sown closer, 0.052 for 0.07, and thinning out later: the flare showed bare between them.)
+  const cs = (R * 0.052) / Math.sqrt(b.p.density);
   for (const { p, n } of b.scatter(band, () => cs, cs)) {
     const t = (xRim - along(p)) / ((xRim - xNeck) * 0.5);
-    if (!rng.chance(1 - t * t)) continue;
+    if (!rng.chance(1 - t * t * t)) continue;
     const tone = b.vary(lerpColor(violet, pal.p2, 0.5 * t), 0.03);
     b.addUniform('clubShort', p.clone().addScaledVector(n, -cs * 0.1), jitterDir(n.clone().addScaledVector(A, 0.5).normalize(), 0.2, rng), anyPerpendicular(n, rng), cs * rng.range(0.6, 0.85) * size, tone.clone().multiplyScalar(0.7), lerpColor(tone, white, 0.3), 1, rng.range(-0.1, 0.1));
   }

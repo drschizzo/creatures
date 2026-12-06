@@ -3,6 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { anyPerpendicular, jitterDir, lerpColor, tubeAlong, UP, type Builder } from '../builder';
 
 /** Spiralling tube paved with pastel beads, its outer edge lined with ball-tipped tentacles. */
+/** How far round the tube the tentacles reach (cosine of the angle from its outer edge). */
+const EDGE = 0.7;
+
 export function buildHelix(b: Builder) {
   const { rng, pal } = b;
   const turns = rng.range(1.1, 1.7);
@@ -40,7 +43,9 @@ export function buildHelix(b: Builder) {
   const outward = (p: THREE.Vector3) => new THREE.Vector3(p.x, 0, p.z).normalize();
   // The tentacles line the outside of the coil; on a body that lies flat, its back.
   const edge = form === 'conch' ? (p: THREE.Vector3, n: THREE.Vector3) => n.dot(outward(p)) : (_p: THREE.Vector3, n: THREE.Vector3) => n.y;
-  const pts2 = b.scatter(body, (p, n) => (edge(p, n) > 0.78 ? s * 1.6 : s), s);
+  // (The tentacled edge is sown as closely as the beaded flanks: two points in five grow a
+  // tentacle, the others a bead at its foot, so the body does not show between the stalks.)
+  const pts2 = b.scatter(body, (p, n) => (edge(p, n) > EDGE ? s * 0.85 : s), s * 0.85);
   b.coatDepth = s * 4 * size;
   const zones = [pal.p2, pal.p3, pal.p4, pal.p1];
   for (const { p, n, gap } of pts2) {
@@ -49,12 +54,12 @@ export function buildHelix(b: Builder) {
     const zi = z * (zones.length - 1);
     const i0 = Math.floor(zi);
     const zc = lerpColor(zones[i0], zones[Math.min(zones.length - 1, i0 + 1)], THREE.MathUtils.smoothstep(zi - i0, 0.55, 1));
-    if (e > 0.78) {
+    if (e > EDGE && rng.chance(0.42)) {
       const tip = b.vary(lerpColor(pal.p1, pal.p3, 0.35), 0.03);
       const dir = jitterDir(n.clone().addScaledVector(UP, rng.range(-0.3, 0.3)).normalize(), 0.15, rng);
       // Tentacles of mixed sizes, a third of them short.
-      b.addUniform(rng.chance(0.3) ? 'clubShort' : 'clubLong', p, dir, UP, s * rng.range(0.95, 1.5) * size, b.vary(lerpColor(pal.p4, pal.p1, 0.5), 0.03), tip, 1, rng.range(-0.25, 0.25));
-    } else if (e < -0.8 && rng.chance(0.7)) {
+      b.addUniform(rng.chance(0.3) ? 'clubShort' : 'clubLong', p, dir, UP, s * rng.range(0.8, 1.3) * size, b.vary(lerpColor(pal.p4, pal.p1, 0.5), 0.03), tip, 1, rng.range(-0.25, 0.25));
+    } else if (e < -0.8 && rng.chance(0.4)) {
       b.addUniform('clubShort', p, jitterDir(n, 0.2, rng), UP, s * rng.range(1.0, 1.25) * size, b.vary(zc, 0.03), b.vary(lerpColor(zc, pal.p1, 0.4), 0.03), 1);
     } else {
       const base = b.vary(zc, 0.035);

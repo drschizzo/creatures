@@ -44,6 +44,63 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-06, eleventh session)
 
+**Density pass (2026-12-06, later the same day).** Owner's remark: every creature lacks strand
+density against the film, the smooth body shows where the film hides it almost entirely — worst
+on helix, straws, volants, ecailles, trompe; *not* the anemone (its fat fingers are sparse in
+the film too: an understory of short still fingers was tried there and taken out again).
+
+- **Helix done.** The tentacled edge was sown at 1.6 s with nothing but stalks, so the dark body
+  showed between them. It is now sown at 0.85 s over a wider arc (`EDGE` 0.7, was 0.78): two
+  points in five grow a tentacle (a little smaller: 0.8–1.3, was 0.95–1.5), the others a bead at
+  its foot; on the underside 40 % clubs (was 70 %), beads elsewhere. Default creature: beads
+  4561 → 5984, clubs 1071 → 1108 kept (1603 placed: the pruning of crossing heads is what caps
+  the number of tentacles, not the sowing). Physics 3.1 ms; penetration over 6 s median 0.0014,
+  max 0.0031. **Cost: the adaptive resolution settles at ×0.75 (was ×0.9)** at 52–55 fps.
+- **Straws (blob variant) done.** 45 % of the straws were pruned (5319 placed, 2928 kept).
+  Logging the pruned pairs: half crossed at the root (one width for all, 0.9–1 s, on roots 1 s
+  apart at the closest, plus the bulge of a ±0.15 curl), half jammed higher up (straws converging
+  in the hollows of a lumpy body). Now each straw is as wide as its own gap (`nearest` × 0.88),
+  curl ±0.06, and in a hollow (curvature read off the neighbours' normals) it is shortened and
+  thinned to where it stands at 0.72 of its spacing. Kept: 4383. Penetration median 0.0059, max
+  0.010 (was 0.006 / 0.010). **Cost: about 46 fps with missed frames at the resolution floor
+  (was 55 at ×0.67)** — the columns variant and the `#ref=straws` shot are untouched.
+- **Trompe done.** Hollow tubes of the heap sown at 0.05 R (was 0.07), same absolute length:
+  1889 → 3759 kept; clubs on the flare at 0.052 R (was 0.07) and thinning out as 1 − t³:
+  328 → 648. Physics 5.2 ms (was 4.1). Penetration median 0.0029, **max 0.0081 (was 0.001 /
+  0.0043): over target at its peaks**, worst pair mid-shaft between two tubes. Pacing ≈ 50 fps at
+  ×0.67 (was 58 at ×0.87).
+- **Not done:** volants, ecailles (no bare body seen on the default creature; ask the owner where).
+- **Measuring pacing:** the cadence does not come back up when a lighter creature is regenerated
+  in the same page; reload before reading fps.
+- **Where the frame goes (straws, 4383 elements, 1000×900, `creatureBench.time()`):** 18.5 ms,
+  of which 14 are the instances (4.7 ms with their count at 1). Measured in one session, back to
+  back — timings drift by ±1 ms between page loads, so only A/B within a session counts:
+  - a quarter of the pixels: 14.5 ms — not bound by resolution, the adaptive scale cannot help;
+  - half the triangles of the element mesh in the camera's passes: 13.6 ms (−26 %);
+  - shadow filter at 3 taps for 5 (turned per key sample), or half-detail meshes in the four
+    shadow passes: **no measurable gain**; both tried and taken out;
+  - light through the flesh (`sssCrossed`) off: −4 ms, but it is the look;
+  - no depth prepass: +9 ms.
+- **Mesh detail by size on screen** (`PRIMS_LIGHT` in kinds.ts, `updateDetail` in
+  creature/index.ts, called from `applySettings`). Kinds with a lighter mesh (straw, clubs,
+  bead, fingers, spine, rod, hair: same profile, 10 sides for 14, 14 for 22…) switch to it when
+  their median width is under 32 device pixels at the full resolution, back above 40.
+  `creatureDebug.detail.force = 'full' | 'light' | 'auto'` for checks. Shots are close enough to
+  stay in full. Checks: full against auto on deterministic stills (`creatureBench.snap`) —
+  differences on contours only, mean 0.4–1.1 / 255, nothing to see at 3×; blinking pixels over
+  6 consecutive frames (`tools/flicker.py`, same start state) helix 1789 full / 1779 auto,
+  straws 399 / 377 (the helix ones are slivers of backdrop between moving stalks, not a fault).
+  Frame: straws 18.3 → 14.8 ms forced light, helix 14.5 → 13.2 auto, trompe 18.4 → 16.4 auto.
+  Live, after a reload: **straws 57 fps (was 40–46)**; trompe 53 fps with missed frames at ×0.67
+  (its body is 220 k triangles of its own).
+- **Trompe, the bell is a well.** The throat stopped halfway down the flare (0.75 R from the
+  rim); it now runs down the neck (1.5 R), and the heap is dented under the neck (`dented`) or
+  its top shows at the bottom of the well — seen on the first front view.
+- Capture names must be lower case (`/__capture` refuses the others without a word).
+- WebGPU would not change any of this: the coat is already one instanced draw per kind, the cost
+  is vertices and pixels (each element is drawn about six times a frame: four shadow maps,
+  G-buffer, colour). Cheaper shadow-pass meshes are the lever for more elements.
+
 **Eleventh session (2026-12-06): more variety, and the dark studio.** The owner asked for more
 variety of creatures and a render closer to the film, taken from the video itself.
 

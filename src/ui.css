@@ -213,6 +213,29 @@ body.cm-dark .cm-ui {
   transition: opacity 0.7s ease;
 }
 .cm-veil.on { opacity: 1; transition-duration: 0.22s; }
+/* Only for a build that takes a while: it comes in once the page has been stalled a moment
+   (a quick one is over before it shows), and leaves with the veil. */
+.cm-growing {
+  --ink-soft: rgba(26, 26, 30, 0.45);
+  --ink-faint: rgba(26, 26, 30, 0.12);
+  position: absolute; left: 50%; top: 50%;
+  display: grid; justify-items: center; gap: 14px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 0.25s ease;
+}
+body.cm-dark .cm-growing { --ink-soft: rgba(244, 242, 238, 0.5); --ink-faint: rgba(244, 242, 238, 0.14); }
+.cm-veil.on .cm-growing { opacity: 1; transition: opacity 0.5s ease 0.5s; }
+.cm-thread { position: relative; width: 120px; height: 1px; overflow: hidden; background: var(--ink-faint); }
+.cm-thread::after {
+  content: ''; position: absolute; top: 0; left: 0; width: 40%; height: 100%;
+  background: linear-gradient(90deg, transparent, var(--ink-soft), transparent);
+  will-change: transform;
+  animation: cm-thread 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.cm-growing-label { font: 400 11px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; letter-spacing: 0.06em; color: var(--ink-soft); user-select: none; }
+@keyframes cm-thread { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* The advanced panel (lil-gui), moved out of the way of the title. */
 .lil-gui.lil-root.lil-auto-place { top: 16px; right: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
@@ -233,5 +256,6 @@ body.cm-dark .cm-ui {
 
 @media (prefers-reduced-motion: reduce) {
   .cm-ui > *, .cm-pop, .cm-help, .cm-veil { transition-duration: 0.01s !important; }
+  .cm-thread::after { animation: none; transform: translateX(75%); }
   .cm-title.fresh .cm-name, .cm-title.fresh .cm-meta { animation: none; }
 }

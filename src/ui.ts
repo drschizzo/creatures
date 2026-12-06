@@ -154,6 +154,12 @@ export function buildUi(h: UiHooks) {
 
   // Covers the frame while a creature is built (the page stalls for a moment).
   const veil = el('div', 'cm-veil');
+  // What shows on it when the build takes a while: the loading screen's thread, run by the
+  // compositor alone (transform and opacity), so it keeps moving while the page is stalled.
+  const growing = el('div', 'cm-growing');
+  growing.setAttribute('role', 'status');
+  growing.append(el('div', 'cm-thread'), el('div', 'cm-growing-label', 'Croissance du spécimen…'));
+  veil.append(growing);
   root.append(title, dock, tools, helpCard, hint);
   document.body.append(veil, root);
 

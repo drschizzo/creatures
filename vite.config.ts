@@ -55,4 +55,5 @@ function referenceFrames(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [referenceFrames()] });
+// Relative base: the build works at a domain root and under a path (GitHub Pages serves it at /creatures/).
+export default defineConfig({ base: './', plugins: [referenceFrames()] });

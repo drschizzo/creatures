@@ -14,7 +14,7 @@ export interface Shot {
 
 export const SHOTS: Record<string, Shot> = {
   straws: {
-    image: '/ref/straws.png',
+    image: 'ref/straws.png',
     // (density … lumpiness: the general defaults the shot was fitted with.)
     // Denser since the creature was made smaller and the camera moved in.
     params: { seed: 55, archetype: 'straws', palette: 'orange', density: 1.6, elementSize: 1, lumpiness: 1 },
@@ -30,7 +30,7 @@ export const SHOTS: Record<string, Shot> = {
       gradeSlopeR: 1.046, gradeSlopeG: 1.015, gradeSlopeB: 0.995, gradeOffsetR: -0.027, gradeOffsetG: -0.006, gradeOffsetB: 0.04, gradePowerR: 0.977, gradePowerG: 0.999, gradePowerB: 1.152 },
   },
   anemone: {
-    image: '/ref/anemone.png',
+    image: 'ref/anemone.png',
     params: { seed: 7, archetype: 'anemone', palette: 'cobalt', density: 1.45, elementSize: 1.5, lumpiness: 1.75 },
     // Close-up on one bud, the creature running out of frame to the right and below.
     camera: { position: [-0.9, 1.9, 6.4], target: [-0.35, 0.7, 0], fov: 20 },

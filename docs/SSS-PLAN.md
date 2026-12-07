@@ -199,4 +199,58 @@ both shots.
   Burley `R_n = R − R_1` profile (lookup table over curvature × N·L, per channel, Penner-style) and
   (b) the screen-space blur with the same `R_n` profile (phase 3); colour then comes from
   (C, mfp RGB, g) only (phase 4). This changes the tuned look: owner's go-ahead needed.
+- 2026-12-07, third session (on the owner's machine, real GPU, film frame available). The owner
+  said to go on with the plan and to revisit every lighting setting for the new model. Done:
+  - **Pre-integrated multiple scattering** (`src/ssProfile.ts`): Burley profile minus the
+    single-scattering fit, `R_n = R − α R_1`, floored at 0.15 R (the two fits disagree within a
+    fifth of a mfp and the difference went negative: thin parts then lit their far side), and
+    **integrated along the axis** (`K(d) = ∫ R_n(√(d²+z²)) dz`: the fingers are cylinders; round a
+    ring alone the 1/r singularity kept a terminator on parts far thinner than a mfp). Then round
+    the ring (Penner), times the multiple-scattering albedo A_n. Half-float table 64 (cos θ) × 48
+    (log ρ = radius / mfp, 0.05–40), four α in RGBA (√(1−α) = 0.316, 0.16, 0.08, 0.025),
+    built once in JS (≈ 0.1 s).
+  - Shader (`flesh.ts`, materials with `single`): `sssMulti(cos θ)` per channel replaces the
+    Lambert diffuse of every direct light (saved / restored round `RE_Direct`), × irradiance
+    with the key's soft shadow on the lit face and, on the face turned away, the visibility of
+    the **lit pole** of the cross-section (`ssPole`, packed shadow-map depth, `sssSingleVis` now
+    takes the point). The back light uses √vVis. `uSsMulti` (default 1) also fades out the
+    hand-made terms on these materials (`sssTricks`, a per-fragment copy of `uSssTricks`): wrap,
+    leak, through, back glow, ambient scattering, pale rim, deep / pale filter.
+  - **Colour:** α from the surface colour (`uSsBody` = 0; 1 = the inner colour). The inner colour
+    sets the **mean free path per channel** instead (`uSsSpread`: reach = hue^spread, like the
+    "subsurface radius" colour of film renderers): lit faces keep the surface colour, the light
+    that went round or through comes out tinted. With `uSsBody` = 1 the anemone turned
+    dusky pink-brown, and the medusa's fingers did not get their orange back either way until
+    the reach carried the colour. Spread 1.5; the anemone's inner colours are paled 75 % towards
+    white (`INNER_PALE`, anemone.ts) — at full strength the fingers were rose / lilac all over.
+  - Single scattering: `uSs` 1 → 2, `uSsG` 0.4 → 0.5 (more of the forward lobe: the luminous
+    white of the fingertips). `uSsMfp` 0.05 kept (0.05–0.4 changes little at these radii).
+  - **Anemone shot lighting refitted** (`shots.ts`): keyLight 5.54 → 3, environment 0.24 → 0.3,
+    backLight 2.5 → 3.5, ao 1.3 → 0.5, subsurface blur radius 0.03 → 0.06, amount 0.53 → 0.7.
+    The screen-space AO was the largest lever by far: with the hand-made glow gone it crushed
+    the shade between the fingers (physically, a body that carries light under its surface does
+    not show its occlusion that dark).
+  Measured on the fingers (new script, histogram of the value of unsaturated pixels in a crop
+  that holds only the creature, 9 bins, and the hue (R−G, G−B) per bin, against the same on the
+  film frame; pose frozen):
+  | state | histogram distance (0 = same) | hue distance |
+  |---|---|---|
+  | before this session (hand-made terms, old lighting) | 0.365 | 4.9 |
+  | physical terms, old lighting | ≈ 0.19 | 5.5 |
+  | physical terms + refitted lighting (final) | 0.116 | 3.7 |
+  Whole frame, `compare.py` mean |diff|: 48–49 → 38–40 / 255 (dominated by the framing: the
+  film's fingers are bigger on screen). Sheet: `captures/anemone-sss-sheet.png` (film | before |
+  after), `captures/medusa-sss-sheet.png` (before | after, default lighting). Not in git.
+  Frame time on the anemone shot: 22.3–23 ms with the physical terms on or off (the same
+  program runs either way, so this is not the full cost of the code; the per-light work is a
+  few texture reads). Physics untouched (penetration 0.0011).
+  Seen, not done: the remaining histogram gap is a distribution still a little wider than the
+  film's (too much at 130–150 and above 215): no lighting setting closes it (32-combination
+  grid, plateau ≈ 0.11–0.12), and the existing screen-space blur hardly moves it (bounded by
+  `uMaxSpread`), so phase 3 would gain little here. The film's fingers have dark specks
+  (`uSpeck` is 0) and per-finger green / yellow tints stronger than ours. The medusa's fingers
+  are now amber rather than luminous salmon (default lighting; not a reference shot: owner to
+  judge). The dark spot at the centre of heads seen end-on was not looked at.
+  Next: the owner's judgement on the anemone shot and the medusa; then the straws shot (no
+  `single` there yet: phase 2, straws as annuli); the body (phase 2, back-face thickness).
 

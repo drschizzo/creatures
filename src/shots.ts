@@ -36,6 +36,11 @@ export const SHOTS: Record<string, Shot> = {
     camera: { position: [-0.9, 1.9, 6.4], target: [-0.35, 0.7, 0], fov: 20 },
     // The milky, evenly lit look this shot was fitted under (the general defaults until 2026-12-06,
     // when they were rebuilt round a close key): the film's white fingers have hardly any shade.
-    render: { exposure: 0.83, environment: 0.24, keyLight: 5.54, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, directOcc: 0.47, backLight: 2.5, ao: 1.3, gi: 1.78, vignette: 0.04, sssAmbient: 0.66, keySize: 1.55 },
+    // Refitted 2026-12-07 for the physical subsurface model of the fingers (docs/SSS-PLAN.md): the
+    // hand-made glow no longer lifts their shadows, so the screen-space occlusion, which a body
+    // that carries light under its surface would not show this dark, is halved, the key is softer
+    // and the back light stronger. (Was: environment 0.24, keyLight 5.54, backLight 2.5, ao 1.3,
+    // subsurface blur 0.03 / 0.53 from the general defaults.)
+    render: { exposure: 0.83, environment: 0.3, keyLight: 3, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, directOcc: 0.47, backLight: 3.5, ao: 0.5, gi: 1.78, vignette: 0.04, sssAmbient: 0.66, keySize: 1.55, sssRadius: 0.06, sssAmount: 0.7 },
   },
 };

@@ -88,6 +88,9 @@ export function buildGui(h: GuiHooks): GUI {
   fR.add(sss.uSssDensity, 'value', 1, 60, 0.5).name('material density');
   fR.add(sss.uSs, 'value', 0, 4, 0.01).name('single scattering');
   fR.add(sss.uSssTricks, 'value', 0, 1, 0.01).name('diagnostic: hand-made terms');
+  fR.add(sss.uSsMulti, 'value', 0, 1, 0.01).name('multiple scattering (Burley)');
+  fR.add(sss.uSsBody, 'value', 0, 1, 0.01).name('physical: inner colour');
+  fR.add(sss.uSsSpread, 'value', 0, 6, 0.05).name('physical: colour of the reach');
   fR.add(sss.uSsMfp, 'value', 0.005, 0.3, 0.005).name('single: mean free path');
   fR.add(sss.uSsG, 'value', -0.5, 0.95, 0.01).name('single: forward (g)');
   fR.add(sss.uSsReplace, 'value', 0, 1, 0.01).name('single: replaces through');

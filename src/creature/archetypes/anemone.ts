@@ -39,6 +39,10 @@ export function buildAnemone(b: Builder) {
   // (Their inner colour — what the light takes on inside: rose for most, lilac or leaf green in the tinted zones.)
   const lilac = new THREE.Color('#b9aee8');
   const leaf = new THREE.Color('#c4d890');
+  // With the physical subsurface model the inner colour sets how far each channel travels
+  // (flesh.ts, uSsSpread): at full strength the fingers came out rose and lilac all over, the film's
+  // are white with a faint tint in the shade. (Not paled until 2026-12-07, for the hand-made terms.)
+  const INNER_PALE = 0.75;
   const green = lerpColor(pal.p2, white, 0.25);
   for (const { p, n, nearest } of pts) {
     const g = patch(p);
@@ -74,6 +78,6 @@ export function buildAnemone(b: Builder) {
     const girth2 = fat * rng.range(0.92, 1);
     // One milky tone from root to tip: the colour comes from the light crossing the finger (`inner`).
     const milk = lerpColor(tone, white, 0.15).multiplyScalar(0.84);
-    b.add(kind, root, dir, anyPerpendicular(n, rng), girth2, (girth2 * want) / FINGER[kind], milk, milk, 1, rng.range(-0.09, 0.09) * open, undefined, lerpColor(lerpColor(flesh, lilac, tintL * 1.3), leaf, tintG * 1.2));
+    b.add(kind, root, dir, anyPerpendicular(n, rng), girth2, (girth2 * want) / FINGER[kind], milk, milk, 1, rng.range(-0.09, 0.09) * open, undefined, lerpColor(lerpColor(lerpColor(flesh, lilac, tintL * 1.3), leaf, tintG * 1.2), white, INNER_PALE));
   }
 }

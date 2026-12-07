@@ -42,12 +42,19 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-07, twelfth session)
+## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
 **Subsurface scattering upgrade, after the SIGGRAPH 2025 hybrid SSS talk.** Plan, design and
 status are in `docs/SSS-PLAN.md` (read it to continue). Phase 1 prototype: analytic single
 scattering on the anemone's fingers (`single` option, `sss.uSs`, on by default at 1). Not yet
 compared with the film frame nor timed on a real GPU (cloud session: no `public/ref/`, software GL).
+
+Later the same day, on the owner's machine: pre-integrated **multiple scattering** (Burley minus
+single, integrated round the finger as a cylinder, `src/ssProfile.ts`) now replaces Lambert and
+every hand-made translucency term on the fingers; the inner colour sets the per-channel mean free
+path; the anemone shot's lighting was refitted for it (key 3, back 3.5, AO 0.5, environment 0.3,
+wider subsurface blur). Fingers against the film: histogram distance 0.365 → 0.116, hue 4.9 → 3.7;
+whole frame mean |diff| 48 → 39. Details, measures and what is left: `docs/SSS-PLAN.md`, Status.
 
 ## Earlier: eleventh session (2026-12-06)
 

@@ -60,6 +60,16 @@ export const sss = {
   /** Materials with a scatter colour of their own (`inner`): strength of the tint, and of the pale rim. */
   uInnerTint: { value: 0.65 },
   uInnerRim: { value: 1.2 },
+  /**
+   * Single scattering worked out along the line of sight inside the element (docs/SSS-PLAN.md,
+   * phase 1): strength (0 = off), mean free path (world units, before each channel's reach),
+   * anisotropy of the Henyey-Greenstein phase function, and how much of the old "through" term
+   * (its rough stand-in) it replaces on the materials that have it.
+   */
+  uSs: { value: 1 },
+  uSsMfp: { value: 0.05 },
+  uSsG: { value: 0.4 },
+  uSsReplace: { value: 1 },
 };
 
 /** Depth range of the key lights' shadow cameras (main.ts must use the same). */
@@ -86,6 +96,9 @@ vec3 sssWrap, sssLeak, sssThrough, sssCrossTint, sssBack;
 // 1 while the light at hand is the back light (the directional one, which casts no shadow).
 float sssRimLight = 0.0;
 vec3 sssColor( const in vec3 albedo, float depth );
+#ifdef SSS_SINGLE
+void ssSetup( const in vec3 n );
+#endif
 void sssSetup( const in vec3 albedo, const in vec3 n ) {
   vec3 fleshHue = vDeep / max( 1e-3, max( vDeep.r, max( vDeep.g, vDeep.b ) ) );
   sssBody = albedo * mix( vec3( 1.0 ), fleshHue, INNER );
@@ -115,6 +128,11 @@ void sssSetup( const in vec3 albedo, const in vec3 n ) {
   float clear = max( 1.0 + uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
   sssLeak = sssColor( under, 0.5 ) * mix( 0.18, 0.8, INNER ) * vThin * clear;
   sssThrough = sssColor( sssBody, 1.2 ) * uSssScale * vThin * sqrt( sssGlow ) * clear;
+  #ifdef SSS_SINGLE
+  // (The single-scattering term below is the same light, worked out: the rough lobe gives way.)
+  sssThrough *= 1.0 - uSsReplace * step( 1e-4, uSs );
+  ssSetup( n );
+  #endif
   sssCrossTint = sssColor( under, 0.7 ) * uSssThrough * min( sssGlow, 2.5 ) * 0.5 * clear;
   // (Brought back to the level of the lit colour, then deepened: a pale part glows pale, a
   // coloured one in a richer shade of itself, never darker than it is lit.)
@@ -160,16 +178,19 @@ float cavityLight( const in vec3 L, const in vec3 n ) {
 // its target (uSssDepth; the depth textures themselves are comparison samplers). It used to be
 // bracketed in eight steps of comparisons, which drew patches fixed to the shadow map's texels
 // on smooth parts — a blotchy texture that slid over the beads and the body as they moved.
-#if defined( SSS_CROSSED ) && defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0
+#if ( defined( SSS_CROSSED ) || defined( SSS_SINGLE ) ) && defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0
+#define SSS_DEPTH_MAPS
 uniform sampler2D uSssDepth[ NUM_SPOT_LIGHT_SHADOWS ];
 // (As three's packDepthToRGBA packs it.)
-const int BULK_TAPS = 24;
-const float BULK_RADIUS = 26.0;
 const vec4 SSS_UNPACK = vec4( 255.0 / 256.0, 255.0 / 65536.0, 255.0 / 16777216.0, 1.0 / 16777216.0 );
 float sssLightDistance( float z ) {
   const float zn = ${SHADOW_RANGE.near.toFixed(1)}, zf = ${SHADOW_RANGE.far.toFixed(1)};
   return zn * zf / ( zf - z * ( zf - zn ) );
 }
+#endif
+#if defined( SSS_CROSSED ) && defined( SSS_DEPTH_MAPS )
+const int BULK_TAPS = 24;
+const float BULK_RADIUS = 26.0;
 vec3 sssCrossed( sampler2D map, vec4 coord ) {
   vec3 c = coord.xyz / coord.w;
   if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return vec3( 0.0 );
@@ -215,6 +236,97 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
   return open.x * exp( -open.y / max( open.x, 1e-4 ) * extinction );
   #endif
 }
+#endif
+
+#ifdef SSS_SINGLE
+// Single scattering along the line of sight (after Zhang & d'Eon 2025, docs/SSS-PLAN.md): the
+// paper ray-casts to find how far a ray runs inside the volume; an element of the coat is a lathe
+// round a known axis, so the distances are closed forms. Locally the element is a cylinder round
+// its axis (the shaft) or a sphere (the round head), blended by how far the normal turns towards
+// the axis. The sight enters (refracted), the light is scattered once at depth t (deterministic
+// quadrature, t drawn in [0, d] as in the paper), after crossing dL of flesh from the light.
+// Each channel is extinguished over its own reach; the single-scattering albedo comes from the
+// scatter colour (Kulla & Conty 2017).
+varying vec2 vSsGeom;
+const int SS_STEPS = 4;
+vec3 ssP, ssA, ssW, ssCylC, ssSphC, ssSigmaT, ssSigmaS, ssLightPoint;
+float ssD = 0.0, ssHead = 0.0, ssMean = 1.0;
+float ssExit( const in vec3 x, const in vec3 dir ) {
+  vec3 o = x - ssCylC;
+  o -= ssA * dot( o, ssA );
+  vec3 dd = dir - ssA * dot( dir, ssA );
+  float a2 = dot( dd, dd ), b = dot( o, dd ), c = dot( o, o ) - vSsGeom.x * vSsGeom.x;
+  float tc = a2 < 1e-6 ? 1e3 : ( -b + sqrt( max( b * b - a2 * c, 0.0 ) ) ) / a2;
+  vec3 os = x - ssSphC;
+  float bs = dot( os, dir ), cs = dot( os, os ) - vSsGeom.y * vSsGeom.y;
+  float ts = -bs + sqrt( max( bs * bs - cs, 0.0 ) );
+  // (Along the axis the cylinder never ends: the element does, a few radii on.)
+  return clamp( mix( tc, ts, ssHead ), 0.0, 6.0 * vSsGeom.y );
+}
+void ssSetup( const in vec3 n ) {
+  ssA = normalize( vAxis );
+  ssP = -vViewPosition;
+  vec3 v = normalize( vViewPosition );
+  vec3 nPerp = n - ssA * dot( n, ssA );
+  nPerp = dot( nPerp, nPerp ) > 1e-6 ? normalize( nPerp ) : n;
+  ssCylC = ssP - nPerp * vSsGeom.x;
+  ssSphC = ssP - n * vSsGeom.y;
+  ssHead = smoothstep( 0.3, 0.7, dot( n, ssA ) );
+  ssW = refract( -v, n, 1.0 / 1.4 );
+  if ( dot( ssW, ssW ) < 0.5 ) ssW = -n;
+  ssD = ssExit( ssP, ssW );
+  ssSigmaT = 1.0 / max( uSsMfp * sssReach, vec3( 1e-4 ) );
+  vec3 C = clamp( sssBody, 0.0, 0.999 );
+  vec3 S = 4.09712 + 4.20863 * C - sqrt( 9.59217 + 41.6808 * C + 17.7126 * C * C );
+  vec3 alpha = ( 1.0 - S * S ) / ( 1.0 - uSsG * S * S );
+  ssSigmaS = alpha * ssSigmaT;
+  ssMean = dot( ssSigmaT, vec3( 1.0 / 3.0 ) );
+}
+// Radiance towards the eye per unit of light arriving from direction L (unshadowed); also leaves
+// in ssLightPoint where the light entered for the middle sample (for its visibility).
+vec3 sssSingle( const in vec3 L ) {
+  ssLightPoint = ssP;
+  if ( ssD < 1e-5 ) return vec3( 0.0 );
+  float e = 1.0 - exp( -ssMean * ssD );
+  vec3 acc = vec3( 0.0 );
+  for ( int i = 0; i < SS_STEPS; i++ ) {
+    float xi = ( float( i ) + 0.5 ) / float( SS_STEPS );
+    float t = -log( 1.0 - xi * e ) / ssMean;
+    float pdf = ssMean * exp( -ssMean * t ) / e;
+    vec3 x = ssP + t * ssW;
+    float dL = ssExit( x, L );
+    acc += exp( -ssSigmaT * ( t + dL ) ) / pdf;
+    if ( i == SS_STEPS / 2 ) ssLightPoint = x + dL * L;
+  }
+  float g = uSsG, cosT = dot( ssW, L );
+  float hg = ( 1.0 - g * g ) / ( 12.566371 * pow( max( 1.0 + g * g - 2.0 * g * cosT, 1e-4 ), 1.5 ) );
+  // (Fresnel transmission in and out, IOR 1.4: about 0.97 each at moderate angles.)
+  return ssSigmaS * acc / float( SS_STEPS ) * hg * 0.94;
+}
+#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0
+uniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];
+// Is the place where the light entered the element seen by the light, or hidden behind another
+// element? Read from the packed depth of the key's shadow map, four texels blended.
+float sssSingleVis( sampler2D map, const in mat4 m ) {
+  vec3 xw = transpose( mat3( viewMatrix ) ) * ( ssLightPoint - viewMatrix[ 3 ].xyz );
+  vec4 coord = m * vec4( xw, 1.0 );
+  vec3 c = coord.xyz / coord.w;
+  if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
+  float mine = sssLightDistance( c.z );
+  ivec2 size = textureSize( map, 0 );
+  vec2 st = c.xy * vec2( size ) - 0.5;
+  ivec2 corner = ivec2( floor( st ) );
+  vec2 f = fract( st );
+  float occ = 0.0;
+  for ( int k = 0; k < 4; k++ ) {
+    ivec2 o = ivec2( k & 1, k >> 1 );
+    float entered = sssLightDistance( dot( texelFetch( map, clamp( corner + o, ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
+    vec2 w = mix( 1.0 - f, f, vec2( o ) );
+    occ += smoothstep( 0.02, 0.06, mine - entered ) * w.x * w.y;
+  }
+  return 1.0 - occ;
+}
+#endif
 #endif
 
 vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in vec3 crossed, const in vec3 n, const in vec3 v, const in vec3 albedo ) {
@@ -269,9 +381,13 @@ vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in ve
 function injectScattering(chunk: string): string {
   const spotShadow = /(directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( spotShadowMap\[ i \][^;]+;)/;
   if (!spotShadow.test(chunk)) console.warn('flesh: spot shadow lookup not found, no light through the material');
-  return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
-    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tsssRimLight = ${m.includes('getDirectionalLightInfo') ? '1.0' : '0.0'};`)
-    .replace(spotShadow, (m) => `${m}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
+  // Single scattering (SSS_SINGLE): the back light has no shadow map, the baked sky visibility
+  // stands in for what hides it; the keys read their own maps (sssSingleVis).
+  const singleDir = '\n\t\t#ifdef SSS_SINGLE\n\t\tsssSingleSum += sssSingle( directLight.direction ) * directLight.color * sqrt( vVis );\n\t\t#endif';
+  const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) ssLight *= sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ] );\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
+  return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nvec3 sssSingleSum = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
+    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tsssRimLight = ${m.includes('getDirectionalLightInfo') ? '1.0' : '0.0'};${m.includes('getDirectionalLightInfo') ? singleDir : ''}`)
+    .replace(spotShadow, (m) => `${m}${singleSpot}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
     .replace(
     /RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/g,
     (m) => `directLight.color *= cavityLight( directLight.direction, geometryNormal );\n\t\t${m}\n\t\treflectedLight.directDiffuse += sssDirect( directLight, sssUnshadowed, sssCrossedLight, geometryNormal, geometryViewDir, material.diffuseColor );`,
@@ -333,6 +449,13 @@ export interface FleshOptions {
    * instance's axis) is occluded by the neighbours it rests on (closed form, sphere on a plane).
    */
   heap?: number;
+  /**
+   * Single scattering along the line of sight, worked out on the element's own shape (strength,
+   * × sss.uSs; instanced only). The shape is read as a cylinder round the axis, blended into a
+   * sphere of radius `singleHead` widths on the round head.
+   */
+  single?: number;
+  singleHead?: number;
 }
 
 /**
@@ -362,8 +485,9 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
   const occ = opts.baseOcclusion ?? 1;
   const [g0, g1] = opts.gradRange ?? [0, 1];
   const glow = opts.glow ?? 1;
+  const single = opts.instanced ? opts.single ?? 0 : 0, singleHead = opts.singleHead ?? 0.5;
   const cavity = opts.cavity ?? 0, deepInside = opts.deepInside ?? 0, deepTip = opts.deepTip ?? 0, lip = opts.lip ?? 0, heap = opts.heap ?? 0;
-  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}`;
+  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}-${single}-${singleHead}`;
   // Depth inside the cavity in inner radii: the profile stores it for a square instance, the
   // instance's own proportions (length / width) stretch it.
   const cavDepth = 'aShade.y * length( instanceMatrix[ 1 ].xyz ) / max( length( instanceMatrix[ 0 ].xyz ), 1e-5 )';
@@ -418,13 +542,18 @@ vDeep = unpackColour( iDeepBounce.x );
 vCav = vec3( ${cavDepth}, aShade.z, aGrad );
 vMot = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) ) * ( 46.0 / uSize ) + coatHash( instanceMatrix[ 3 ].xyz / uSize * 3.71 ) * 37.0;
 vAxis = normalize( ( modelViewMatrix * vec4( uRibbon.z > 0.5 ? ribbonTurn( coatB, coatTurn ) : coatB, 0.0 ) ).xyz );
-vVis *= ribbonOpen( coatRoot );`
+vVis *= ribbonOpen( coatRoot );${single > 0 ? `
+// Radius of the cross-section here and of the round head, world units (single scattering).
+{
+  float ssScale = sqrt( coatScale2.x ) * coatSwell * length( ( modelViewMatrix * vec4( normalize( coatM[ 0 ] ), 0.0 ) ).xyz );
+  vSsGeom = vec2( length( position.xz ), ${singleHead.toFixed(3)} ) * ssScale;
+}` : ''}`
       : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\nvVis = ribbonOpen( position );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
     // vCav: x = depth inside the cavity (inner radii, 0 outside), y = lip, z = root → tip.
     const varyings = 'varying float vThin;\nvarying float vVis;\nvarying vec3 vBounce;\nvarying vec3 vDeep;\nvarying vec3 vCav;\nvarying vec3 vAxis;\nvarying vec3 vMot;';
 
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${varyings}\n${vertexDecl}`)
+      .replace('#include <common>', `#include <common>\n${varyings}\n${vertexDecl}${single > 0 ? '\nvarying vec2 vSsGeom;' : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>\n${vertexColor}`);
 
     shader.fragmentShader = shader.fragmentShader
@@ -438,6 +567,9 @@ uniform vec3 uSssTint;
 ${opts.bubble ? '#define SSS_BUBBLE' : ''}
 ${crossed ? '#define SSS_CROSSED' : ''}
 ${crossed && !instanced ? '#define SSS_BULK' : ''}
+${single > 0 ? '#define SSS_SINGLE' : ''}
+uniform float uSs, uSsMfp, uSsG, uSsReplace;
+const float SINGLE = ${single.toFixed(3)};
 const float GLOW = ${glow.toFixed(3)};
 const float BUBBLE = ${opts.bubble ? '1.0' : '0.0'};
 const float CAVITY = ${cavity.toFixed(3)};
@@ -573,7 +705,12 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
   // …and that skin scatters the surrounding light back: a pale, luminous rim around each
   // translucent element (untinted, added after the filter).
   reflectedLight.indirectDiffuse += INNER * rimEdge * uInnerRim * uSssAmbient * uSssStudio * material.diffuseColor * mix( 0.55, 1.0, vVis );
-}`,
+}
+#ifdef SSS_SINGLE
+// Single scattering is added after the filter above: its colour is already the material's own
+// extinction, filtering it again would count the depth twice.
+reflectedLight.directDiffuse += sssSingleSum * uSs * SINGLE;
+#endif`,
       )
       // A sub-pixel glint can be hundreds of times brighter than its neighbours; averaged with
       // them by the multisample resolve it still saturates the pixel, and it comes and goes as

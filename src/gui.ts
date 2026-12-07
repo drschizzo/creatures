@@ -86,6 +86,10 @@ export function buildGui(h: GuiHooks): GUI {
   fR.add(sss.uInnerTint, 'value', 0, 2, 0.01).name('inner tint (anemone)');
   fR.add(sss.uInnerRim, 'value', 0, 3, 0.01).name('rim (anemone)');
   fR.add(sss.uSssDensity, 'value', 1, 60, 0.5).name('material density');
+  fR.add(sss.uSs, 'value', 0, 4, 0.01).name('single scattering');
+  fR.add(sss.uSsMfp, 'value', 0.005, 0.3, 0.005).name('single: mean free path');
+  fR.add(sss.uSsG, 'value', -0.5, 0.95, 0.01).name('single: forward (g)');
+  fR.add(sss.uSsReplace, 'value', 0, 1, 0.01).name('single: replaces through');
   fR.add(render, 'ao', 0, 1.5, 0.01).name('occlusion');
   fR.add(render, 'keySize', 0, 4, 0.01).name('softbox size');
   fR.add(render, 'shadow', 0, 1, 0.01).name('shadows');

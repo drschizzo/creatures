@@ -42,7 +42,14 @@ Useful knobs at runtime: `creatureDebug.render` (lighting, AO, DOF), `creatureDe
 (global subsurface uniforms), `creatureDebug.physicsSettings`. Changing `render.*` takes effect
 on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
-## Where things stand (2026-12-06, eleventh session)
+## Where things stand (2026-12-07, twelfth session)
+
+**Subsurface scattering upgrade, after the SIGGRAPH 2025 hybrid SSS talk.** Plan, design and
+status are in `docs/SSS-PLAN.md` (read it to continue). Phase 1 prototype: analytic single
+scattering on the anemone's fingers (`single` option, `sss.uSs`, on by default at 1). Not yet
+compared with the film frame nor timed on a real GPU (cloud session: no `public/ref/`, software GL).
+
+## Earlier: eleventh session (2026-12-06)
 
 **Path tracer removed (2026-12-06).** Owner: it worked badly and served no purpose. Gone:
 `src/pathtrace.ts`, key **P**, the GUI folder, `creatureDebug.pathTrace` / `pathView` / `pt`,

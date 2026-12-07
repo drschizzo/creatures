@@ -145,3 +145,29 @@ both shots.
 ## 5. Status (update at the end of each session)
 
 - 2026-12-07: plan written. Phase 1 prototype started on branch `claude/busy-hopper-wwk5qu`.
+- 2026-12-07, phase 1 prototype in (`src/flesh.ts`: `ssSetup`, `sssSingle`, `sssSingleVis`,
+  `SSS_SINGLE`; option `single` in `FleshOptions`, on `fingerS / finger / fingerL` only;
+  sliders "single scattering", "single: mean free path", "single: forward (g)",
+  "single: replaces through"; `creatureDebug.sss.uSs` etc.). How it is wired:
+  - vertex: `vSsGeom` = (radius of the cross-section here, radius of the head) in world units;
+  - per fragment (`sssSetup` → `ssSetup`): local cylinder / sphere, refracted sight, exit `ssD`,
+    σt per channel = 1 / (`uSsMfp` · `sssReach`), α from `sssBody` (Kulla);
+  - per light: spot keys after their shadow lookup (`sssSingleVis` reads the packed depth at the
+    light-side entry of the middle sample, through `spotLightMatrix[i]` declared in the fragment
+    shader), back light in the `getDirectionalLightInfo` hook with `sqrt(vVis)` as visibility;
+  - the sum `sssSingleSum` is added to `directDiffuse` **after** the deep / pale filter of
+    `lights_fragment_end` (its colour is already the extinction);
+  - `sssThrough` × (1 − `uSsReplace`) while `uSs` > 0.
+  Checked in a cloud session only (headless Chromium, SwiftShader): shaders compile, no console
+  error, `npm run build` passes. Anemone shot, one page load, `uSs` 0 / 1: mean |diff| ≈ 8.7 / 255
+  per channel, fingers lighter and whiter, the pink of the old "through" lobe gone; × 4 shows the
+  term clearly (fingers filled with light, shaded ones included) but **neutral white: it lifts
+  the shadows towards grey**, the film's shade is deep and saturated. `uSsMfp` 0.02–0.12 changes
+  little: with mfp well under the radius the quadrature saturates (≈ α · phase), as expected.
+  The creature moves between captures (animation), so the stills are not pixel-aligned.
+  **Not done:** comparison with the film frame (`public/ref/` absent in the cloud session, and
+  fetching the film was refused there), frame time on a real GPU, the owner's judgement.
+  Next: on the owner's machine, A/B with `compare.py` on `#ref=anemone` and `creatureBench.time()`;
+  decide strength / g; then try the chroma of the shadow side (single scattering only carries
+  colour through σt per channel — a larger spread of `sssReach` for this term, or Phase 3's
+  multiple-scattering profile, is where the deep colour must come from).

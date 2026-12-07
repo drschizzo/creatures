@@ -11,7 +11,9 @@ export type Kind = 'straw' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'b
 export const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
 const fingerFlesh = (height: number) =>
   // Fat milky tentacles: matte, light bleeding through, roots in the shade of the pack.
-  makeFlesh({ instanced: true, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.12, glow: 1.8, inner: 0.7, speck: 0.22, organic: 1.5, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85] });
+  makeFlesh({ instanced: true, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.12, glow: 1.8, inner: 0.7, speck: 0.22, organic: 1.5, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85],
+    // Single scattering along the line of sight (docs/SSS-PLAN.md, phase 1 prototype).
+    single: 1 });
 const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
 
 export const PRIMS: Record<Kind, () => Primitive> = {

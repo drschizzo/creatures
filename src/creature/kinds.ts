@@ -53,7 +53,7 @@ export const PRIMS: Record<Kind, () => Primitive> = {
 export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
   // (…and fewer rings over the lip and down the bore, 300 triangles for 560; the wall keeps its rings, which carry the gradient of colour and shade along the straw.)
   straw: () => straw(0.2, 0.6, 10, 0.22, [6, 4, 3]),
-  cup: () => cup(0.42, 0.14, 0.35, 12, 0.55, [6, 5, 3]),
+  cup: () => cup(0.34, 0.13, 0.3, 12, 0.55, [7, 5, 3]),
   clubLong: () => club(6.5, 0.12, 10),
   clubShort: () => club(2.6, 0.16, 10),
   bead: () => bead(10),
@@ -115,7 +115,7 @@ const clubShape = (h: number): Shape => ({ height: h, shaft: 0.15, head: 0.5, he
 export const DYNAMIC: Partial<Record<Kind, Shape>> = {
   straw: { height: 1, shaft: 0.5, head: 0.5, headStart: 0, headEnd: 1 },
   // (Narrow root, full width at the mouth.)
-  cup: { height: 1, shaft: 0.24, head: 0.5, headStart: 0.5, headEnd: 1 },
+  cup: { height: 1, shaft: 0.2, head: 0.5, headStart: 0.58, headEnd: 1 },
   // The shaft is drawn 0.15 wide at the root and 0.25 at the neck; stems stand at least half a
   // width apart, so a 0.19 capsule keeps the drawn shapes clear of each other.
   trumpet: { height: 1, shaft: 0.14, head: 0.4, headStart: 0.62, headEnd: 0.98 },

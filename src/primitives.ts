@@ -82,10 +82,10 @@ export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08, rin
  * thin rounded lip and a shallow bore whose floor stays light (the light gets down a wide, short
  * cup). The cavity depth (`cav`) is measured against the bore's width where it is.
  */
-export function cup(root = 0.42, wall = 0.14, depth = 0.35, segments = 14, floor = 0.55, rings: [number, number, number] = [7, 6, 5]): Primitive {
+export function cup(root = 0.34, wall = 0.13, depth = 0.3, segments = 14, floor = 0.55, rings: [number, number, number] = [8, 6, 5], flare = 2.1): Primitive {
   const [nWall, nLip, nBore] = rings;
   const top = 0.97;
-  const rOut = (y: number) => 0.5 * (root + (1 - root) * Math.pow(Math.max(y, 0) / top, 1.6));
+  const rOut = (y: number) => 0.5 * (root + (1 - root) * Math.pow(Math.max(y, 0) / top, flare));
   const p: ProfilePoint[] = [];
   for (let i = 0; i <= nWall; i++) {
     const t = i / nWall;

@@ -130,6 +130,23 @@ Late night (owner: artefacts seen from below, "surexposé", wants a colourist's 
   sides are too bright (fill), fine detail sharper than the film, trunk whites duller than the film's.
 Trunk: frame 30.8 ms in the in-app browser; penetration median 0.0015 with spikes to ≈ 0.011
 (seen with and without these changes: pairs in the root fade band, to look at).
+Then (after commit 1afa917):
+- Anemone fingers re-measured with the film look: histogram distance 0.096 (was 0.145), finger
+  tones p25 / p50 / p75 109 / 145 / 178 against the film's 103 / 149 / 175. The colourist's "shaded
+  sides too bright" came from a whole-creature mask (blue core included); on the fingers alone it
+  does not hold. Single scattering is most of their light (off: median 145 → 107).
+- Trunk heap in distinct mounds, as in the film: central ball 0.7 R (was R), buds 0.72 R off the
+  axis (0.6); cups sown at 0.092 R (0.075). Heap close-up against the film: darkest tenth 147 → 112
+  (film 95), median 173 (174), darkest fifth (135, 108, 85) vs (112, 82, 73), was (166, 140, 119).
+  Fewer cups (1 283): frame 30.8 → 22.5 ms, pruning 737 → 58 ms; penetration seed 11 max 0.001,
+  seed 27 0.0008, seed 3 0.0053 (owner: the trunk's penetrations later).
+- Cups as little trumpets (owner's go-ahead): narrower root (0.42 → 0.34 of the mouth), flaring
+  later (power 1.6 → 2.1), slightly deeper bore (0.35 → 0.3 of the length, longer element), 1.25–1.7
+  mouth widths long (1.1–1.5); collision shaft 0.2, head from 0.58. Tried first: root 0.26, power
+  2.4, 1.5–2.1 widths — thin cones that read as spikes, the body showing between them. Heap
+  close-up: median 184 (film 174), darkest tenth 117 (95). Frame 21.3 ms; penetration seed 11 max
+  0.0009, seed 27 0.0006, seed 3 0.0031. Sheet: `captures/trompe-cups.png`.
+Open: the film's bells have wider, rounder lips and a little more shadow between them.
 
 ## Earlier: eleventh session (2026-12-06)
 

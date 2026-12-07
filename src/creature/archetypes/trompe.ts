@@ -33,7 +33,7 @@ export function buildTrompe(b: Builder) {
 
   // The body: a heap of blended balls, cauliflower-like.
   const R = rng.range(1.0, 1.12);
-  const lobes: Lobe[] = [{ c: new THREE.Vector3(), r: R }];
+  const lobes: Lobe[] = [{ c: new THREE.Vector3(), r: R * 0.7 }];
   const drawn = rng.int(4, 6), buds = Math.max(2, drawn + tBuds);
   // (Extra buds draw from the traits, so the creature's other draws keep their values.)
   for (let k = 0; k < buds; k++) {
@@ -42,7 +42,7 @@ export function buildTrompe(b: Builder) {
     const x = r.range(-0.25, 0.5);
     // (The film's heap stands high over the neck: the buds spread a little wider and rise, 2026-12-07;
     // 0.55 R round the axis and no lift before.)
-    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.6).addScaledVector(V, Math.sin(a) * R * 0.6).addScaledVector(ref, R * 0.12), r: R * r.range(0.5, 0.68) * tBud * 1.05 });
+    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.72).addScaledVector(V, Math.sin(a) * R * 0.72).addScaledVector(ref, R * 0.12), r: R * r.range(0.52, 0.66) * tBud * 1.05 });
   }
   const shade = lerpColor(pal.p1, pal.p2, 0.35).multiplyScalar(0.72);
   // The neck and the bell (below) are hollow down into the body: the heap is dented under the
@@ -200,8 +200,8 @@ export function buildTrompe(b: Builder) {
   // before: the heap showed between them. Then 0.042, straight straws turned into flared cups, a
   // little longer, 2026-12-07: in the film the heap is a packed field of little trumpets.)
   // (0.042 for a few hours: the owner found the cups far too fine; the film's stand about 25 across
-  // the heap.)
-  const s = (0.075 * R) / Math.sqrt(b.p.density);
+  // the heap.) (0.075 → 0.092 with distinct lobes, 2026-12-07 late: still finer than the film's.)
+  const s = (0.092 * R) / Math.sqrt(b.p.density);
   b.coatDepth = s * 1.9 * size;
   // (Light inside: a wide, short cup lets the light down to its floor. 0.5 of a darker tone before the cups.)
   const bore = lerpColor(pal.p1, pal.p4, 0.22).multiplyScalar(0.8);
@@ -215,7 +215,7 @@ export function buildTrompe(b: Builder) {
       const w = Math.min(nearest * 0.97, gap * 0.95);
       // (Warm cream with a blush of the flesh colour, as in the film; white-cream before.)
       const tone = b.vary(lerpColor(lerpColor(pal.p1, pal.p2, 0.38), white, 0.1 + 0.2 * b.fbm(p, 0.8, 4)), 0.015);
-      b.add('cup', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.1, 1.5) * size * tTube, tone.clone().multiplyScalar(0.92), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
+      b.add('cup', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.25, 1.7) * size * tTube, tone.clone().multiplyScalar(0.92), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
     } else if (x < tailFrom && rng.chance(tTail)) {
       // Filaments trailing behind, drooping.
       const dir = n.clone().addScaledVector(A, -1.4).addScaledVector(ref, -0.35).normalize();

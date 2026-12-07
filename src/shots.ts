@@ -28,7 +28,9 @@ export const SHOTS: Record<string, Shot> = {
     render: { exposure: 1.0, sssAmount: 0.75, vignette: 0.14, backdropX: 0.5, aperture: 1.0, keyX: -1, keyY: 8, keyZ: 0.4, keyDistance: 4.5, keyLight: 17, environment: 0.3, backLight: 0.6, shadow: 1.0, keySize: 1.2, ao: 0.8, gi: 1.78,
       // Grade fitted on the film frame (tools/fitgrade.py --colours): blacker reds, a blue floor
       // in the shadows (the film's dark oranges are less saturated than ours), backdrop unchanged.
-      gradeSlopeR: 1.046, gradeSlopeG: 1.015, gradeSlopeB: 0.995, gradeOffsetR: -0.027, gradeOffsetG: -0.006, gradeOffsetB: 0.04, gradePowerR: 0.977, gradePowerG: 0.999, gradePowerB: 1.152 },
+      gradeSlopeR: 1.046, gradeSlopeG: 1.015, gradeSlopeB: 0.995, gradeOffsetR: -0.027, gradeOffsetG: -0.006, gradeOffsetB: 0.04, gradePowerR: 0.977, gradePowerG: 0.999, gradePowerB: 1.152,
+      // Film look fitted on this frame (post/finish.ts).
+      lookDensity: 1.03, lookContrast: 1.45, lookPivot: 0.555, lookBlack: -0.06, lookRolloff: 0.5, gradeSat: 1.08 },
   },
   anemone: {
     image: 'ref/anemone.png',
@@ -42,6 +44,10 @@ export const SHOTS: Record<string, Shot> = {
     // that carries light under its surface would not show this dark, is halved, the key is softer
     // and the back light stronger. (Was: environment 0.24, keyLight 5.54, backLight 2.5, ao 1.3,
     // subsurface blur 0.03 / 0.53 from the general defaults.)
-    render: { exposure: 0.83, environment: 0.3, keyLight: 3, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, backLight: 3.5, ao: 0.5, gi: 1.78, vignette: 0.04, keySize: 1.55, sssRadius: 0.06, sssAmount: 0.7 },
+    // (keyLight 3 and backLight 3.5 until the occlusion was confined to ambient light, 2026-12-07:
+    // the lit fingers came out brighter by that much.)
+    render: { exposure: 0.83, environment: 0.3, keyLight: 2.4, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, backLight: 3, ao: 0.5, gi: 1.78, vignette: 0.04, keySize: 1.55, sssRadius: 0.06, sssAmount: 0.7,
+      // Film look fitted on this frame (post/finish.ts).
+      lookDensity: 0.935, lookContrast: 1.6, lookPivot: 0.65, lookBlack: 0.024, gradeSat: 0.8 },
   },
 };

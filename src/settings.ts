@@ -9,8 +9,9 @@ export const render = {
   // 2.31, sssAmbient 0.2, backLight 0.77, ao 1.16, and translucency 0.48 / light through 0.87 in
   // flesh.ts. Before: 0.83, 14, 1.1, 0, 0.15, 1.5, and 0.45 / 0.7 — a softer, wider key at less
   // than half the level, with some fill and rim back.)
-  // (0.72 until the physical subsurface model, 2026-12-07; see environment.)
-  exposure: 0.85,
+  // (0.72 until the physical subsurface model, 2026-12-07; see environment. Then 0.85; 1 puts the
+  // light backdrop at the film's level, (175, 179, 184) against (178, 187, 192) on the trunk.)
+  exposure: 1,
   // (2026-12-06, the owner: "trop plat, rendu démo 3D". With the key off the picture hardly
   // changed: ambient light, bounce and the shadowless back light each lit it nearly as much. The
   // key is now the light of the picture — close, so that it falls off across the creature, with
@@ -42,6 +43,8 @@ export const render = {
   // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
   keySize: 2.31,
   shadow: 1,
+  // Width of the penumbrae against the soft box's own (1 = physical, flesh.ts SOFT_SHADOW).
+  shadowSoftness: 1,
   // (A rim from behind, casting no shadow.)
   backLight: 0.77,
   ao: 0.7,
@@ -71,7 +74,23 @@ export const render = {
   gradeSlopeR: 0.976, gradeSlopeG: 0.965, gradeSlopeB: 0.998,
   gradeOffsetR: -0.013, gradeOffsetG: -0.002, gradeOffsetB: 0.007,
   gradePowerR: 0.931, gradePowerG: 0.935, gradePowerB: 1.039,
-  gradeSat: 1,
+  gradeSat: 0.97,
+  // Film look (post/finish.ts), after the CDL; fitted on the film frames (2026-12-07). look 0 = off.
+  look: 1,
+  lookDensity: 1,
+  lookContrast: 1.4,
+  lookPivot: 0.57,
+  lookKnee: 0.6,
+  lookRolloff: 0.45,
+  lookBlack: -0.045,
+  lookShadowSat: 0.6,
+  lookHighlightSat: 1.2,
+  lookShadowHue: 155,
+  lookShadowTint: 0.035,
+  lookHighlightHue: 0,
+  lookHighlightTint: 0.013,
+  lookBalance: 0,
+  soften: 0.4,
   autoRotate: false,
   animate: true,
 };

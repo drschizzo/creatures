@@ -88,6 +88,49 @@ penetration 0.0018, frame 29.8 ms in the in-app browser.
 Gaps: the trunk's heap is still beige-grey against the film's cream (dark bores seen end on);
 anemone fingers a little dull; the straws shot's framing differs from the film's.
 
+Same evening, after the owner's remarks (heap: more tubes, a little higher, more flared, "trop
+fins"; some objects looking non-physical; occlusion):
+- Trunk heap: new `cup` primitive (narrow root, mouth flaring out, thick rounded lip, shallow
+  light bore) instead of straight straws, sown at 0.075 R (twice the size of the 0.042 tried
+  first, close to the film's ~25 across the heap), mouths at the nearest neighbour's distance;
+  warmer cream with the flesh pink; buds spread wider and lifted (heap higher). Heap mean on the
+  3/4 view (173, 153, 138) against the film's (191, 166, 160); was (79, 70, 55) at the start of
+  the day.
+- Body under its coat: per-vertex sky visibility baked against the elements (`bakeSurface`,
+  attribute `aCoat`), so the skin between packed elements no longer catches the whole ambient
+  light. The throat's bounce term keeps its own occlusion (`aOcc`, read through vCav.x).
+  Generation cost 0.64 s on the trunk (157 000 vertices; memoised per fine cell).
+- Screen-space AO now dims only the ambient share of each pixel (scene colour alpha written by
+  flesh.ts); it dimmed the key's light too. Anemone shot relit for it (key 2.4, back 3): mean
+  |diff| 39.7 / 38.2 / 37.7, finger histogram 0.145, hue 4.0. Straws shot: mean |diff| ~57, lit
+  orange value 0.60 (film 0.66).
+- Glossy kinds (pearl, bead, coin, paddle, scale, tack) made satin: their clearcoat glare and
+  chrome nacre hid the subsurface light. All materials do go through the physical model.
+- Default exposure 1 (backdrop at the film's level).
+Trunk: penetration 0.0004–0.0015, frame 24.8 ms in the in-app browser.
+Open: gaps between the cups still lit by the key (shadow maps too coarse for them); the cups a
+little less pink than the film's; generation time +0.64 s.
+
+Late night (owner: artefacts seen from below, "surexposé", wants a colourist's grade):
+- **Soft shadows** (flesh.ts `SOFT_SHADOW`, PCSS): the dark bands on the trunk's tail and the
+  moving dark dots on pompoms / spines were the four key samples' hard shadows overlapping; now
+  the penumbra widens with the gap to the occluder. Panel: Lighting → shadow softness. Cost about
+  +2 ms. Details in `docs/SSS-PLAN.md`, Status.
+- **Film look** in the finish pass (post/finish.ts; panel folder "Grade (film look)"): density,
+  S-curve contrast about a pivot, highlight knee / roll-off, black level, saturation by luma,
+  split toning (teal shadows), 1-px softening. Fitted by a colourist pass on the film frames
+  (statistics on the creature only): defaults contrast 1.4 / pivot 0.57 / knee 0.6 / roll-off
+  0.45 / black −0.045 / saturation 0.97 (shadows 0.6, highlights 1.2), shadow tint 155° 0.035,
+  highlight tint 0° 0.013, soften 0.4; per shot in shots.ts. Diagnosis: our lower half sat 15–50
+  levels above the film's while the whites matched (flat, not overexposed); the straws clipped
+  on 6 % of the creature. Measured: straws tones 10 % 62 → 35 (film 11), anemone 132 → 108
+  (film 72); mean |diff| unchanged (framing-dominated: anemone 38.7, straws ≈ 64 — this capture's
+  straws framing is tighter than the film's). Exposure left at 1 (the backdrop matches the film;
+  if lowered to 0.85, raise density to ~1.065). Not a grade problem: the anemone's shaded finger
+  sides are too bright (fill), fine detail sharper than the film, trunk whites duller than the film's.
+Trunk: frame 30.8 ms in the in-app browser; penetration median 0.0015 with spikes to ≈ 0.011
+(seen with and without these changes: pairs in the root fade band, to look at).
+
 ## Earlier: eleventh session (2026-12-06)
 
 **Path tracer removed (2026-12-06).** Owner: it worked badly and served no purpose. Gone:

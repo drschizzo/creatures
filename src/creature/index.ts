@@ -5,7 +5,7 @@ import { getPalette, PALETTE_NAMES } from '../palettes';
 import type { FleshSet } from '../flesh';
 import { waves, setRibbon, ribbonSpan } from '../waves';
 import { CoatPhysics, type PhysicsElement } from '../physics';
-import { bakeLighting, type BakeItem } from '../bake';
+import { bakeLighting, bakeSurface, type BakeItem } from '../bake';
 import { Builder } from './builder';
 import { fallbackSpine, pulseField } from './spine';
 import { pruneFlexible, fitRigid } from './fit';
@@ -160,6 +160,13 @@ export function generateCreature(params: CreatureParams): Creature {
   }
   const baked = bakeLighting(bakeItems);
   lap('bake');
+  {
+    // The body under its coat (bake.ts, bakeSurface): the sky the coat hides from it (aCoat).
+    const pos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
+    const nor = bodyGeo.getAttribute('normal') as THREE.BufferAttribute;
+    bodyGeo.setAttribute('aCoat', new THREE.BufferAttribute(bakeSurface(pos.array, nor.array, pos.count, bakeItems), 1));
+  }
+  lap('bake body');
 
   const detail: Creature['detail'] = [];
   const physicsElements: PhysicsElement[] = [];

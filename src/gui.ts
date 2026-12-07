@@ -76,6 +76,7 @@ export function buildGui(h: GuiHooks): GUI {
   fR.add(render, 'keyDistance', 2, 12, 0.1).name('key distance (falloff)');
   fR.add(render, 'keySize', 0, 4, 0.01).name('softbox size');
   fR.add(render, 'shadow', 0, 1, 0.01).name('shadows');
+  fR.add(render, 'shadowSoftness', 0, 2, 0.01).name('shadow softness');
   fR.add(render, 'backLight', 0, 8, 0.01).name('back light');
   fR.add(render, 'environment', 0, 2, 0.01).name('environment (studio)');
   const fS = gui.addFolder('Material (subsurface)');
@@ -102,8 +103,25 @@ export function buildGui(h: GuiHooks): GUI {
   fL.add(render, 'grain', 0, 0.12, 0.001);
   fL.add(render, 'vignette', 0, 1, 0.01);
   fL.add(render, 'aberration', 0, 0.006, 0.0001).name('aberration');
-  fL.add(render, 'gradeSat', 0, 1.5, 0.01).name('grade saturation');
   fL.add(render, 'autoRotate').name('auto-rotate');
+  // The film look (post/finish.ts): a colourist's few knobs, after the per-shot grade.
+  const fG = gui.addFolder('Grade (film look)');
+  fG.add(render, 'look', 0, 1, 0.01).name('film look (0 = off)');
+  fG.add(render, 'lookDensity', 0.7, 1.3, 0.005).name('density');
+  fG.add(render, 'lookContrast', 0.8, 1.8, 0.01).name('contrast');
+  fG.add(render, 'lookPivot', 0.3, 0.75, 0.005).name('contrast pivot');
+  fG.add(render, 'lookKnee', 0.4, 0.9, 0.01).name('highlight knee');
+  fG.add(render, 'lookRolloff', 0, 1, 0.01).name('highlight roll-off');
+  fG.add(render, 'lookBlack', -0.08, 0.08, 0.001).name('black level');
+  fG.add(render, 'gradeSat', 0.5, 1.5, 0.01).name('saturation');
+  fG.add(render, 'lookShadowSat', 0, 1.5, 0.01).name('shadow saturation');
+  fG.add(render, 'lookHighlightSat', 0, 1.5, 0.01).name('highlight saturation');
+  fG.add(render, 'lookShadowHue', 0, 360, 1).name('shadow tint hue');
+  fG.add(render, 'lookShadowTint', 0, 0.1, 0.001).name('shadow tint');
+  fG.add(render, 'lookHighlightHue', 0, 360, 1).name('highlight tint hue');
+  fG.add(render, 'lookHighlightTint', 0, 0.1, 0.001).name('highlight tint');
+  fG.add(render, 'lookBalance', -1, 1, 0.01).name('tint balance');
+  fG.add(render, 'soften', 0, 1, 0.01).name('softness');
   gui.add({ png: () => h.exportPNG(2) }, 'png').name('Export PNG (x2)');
   // Switches for telling which part of the pipeline an artefact comes from.
   const fD = gui.addFolder('Diagnostic');

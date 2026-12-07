@@ -278,3 +278,132 @@ export function bakeLighting(items: BakeItem[], rays = 20): BakeResult {
   }
   return { visibility, bounce };
 }
+
+/**
+ * Sky visibility of the body under its coat, per vertex: the same cosine-weighted fan of rays,
+ * around the surface normal, against the elements standing on it (capsules, as above). The body
+ * had none: between packed elements it caught the studio's whole ambient light and showed as a
+ * bright skin in the gaps (the trunk's heap). Returns 1 − visibility, to multiply into aOcc.
+ */
+export function bakeSurface(position: ArrayLike<number>, normal: ArrayLike<number>, count: number, items: BakeItem[], rays = 8): Float32Array {
+  const occl = new Float32Array(count);
+  const n = items.length;
+  if (!n) return occl;
+  const mid = new Float32Array(n * 3);
+  const reach = new Float32Array(n);
+  let maxReach = 0;
+  for (let i = 0; i < n; i++) {
+    const e = items[i];
+    mid[i * 3] = e.ax + e.dx * 0.5;
+    mid[i * 3 + 1] = e.ay + e.dy * 0.5;
+    mid[i * 3 + 2] = e.az + e.dz * 0.5;
+    reach[i] = Math.sqrt(e.dx * e.dx + e.dy * e.dy + e.dz * e.dz) * 0.5 + Math.max(e.r0, e.r1);
+    maxReach = Math.max(maxReach, reach[i]);
+  }
+  // Rays reach as far as a typical element is long: the coat, not the creature's large forms
+  // (those are the body's own business, which the screen-space passes see). Sized on the 90th
+  // percentile, so a few long hairs do not make every cell huge; longer elements are checked
+  // from a list of their own.
+  const sorted = Array.from(reach).sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length * 0.9)];
+  const maxD = Math.min(typical * 2, 0.5);
+  // (One cell spans everything that can matter: 27 cells to look in per vertex, not hundreds.)
+  const cell = Math.max(maxD + 2 * typical, 1e-3);
+  const long: number[] = [];
+  const key = (x: number, y: number, z: number) => ((x + 32768) * 65536 + (y + 32768)) * 65536 + (z + 32768);
+  const grid = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    if (reach[i] > typical) {
+      long.push(i);
+      continue;
+    }
+    const k = key(Math.floor(mid[i * 3] / cell), Math.floor(mid[i * 3 + 1] / cell), Math.floor(mid[i * 3 + 2] / cell));
+    const l = grid.get(k);
+    if (l) l.push(i);
+    else grid.set(k, [i]);
+  }
+  const dirs = hemisphere(rays);
+  const cand: number[] = [];
+  const span = 1;
+  const take = (j: number, px: number, py: number, pz: number, yx: number, yy: number, yz: number) => {
+    const ex = mid[j * 3] - px, ey = mid[j * 3 + 1] - py, ez = mid[j * 3 + 2] - pz;
+    const lim = maxD + reach[j];
+    // Only what stands on the open side of the surface.
+    if (ex * ex + ey * ey + ez * ez < lim * lim && ex * yx + ey * yy + ez * yz > -reach[j]) cand.push(j);
+  };
+  // Vertices closer together than a fifth of an element and facing the same way share one
+  // answer (the body is far denser than the coat: 157 000 vertices on the trunk).
+  const memo = new Map<string, number>();
+  const fine = typical * 0.2;
+  for (let v = 0; v < count; v++) {
+    const px = position[v * 3], py = position[v * 3 + 1], pz = position[v * 3 + 2];
+    let yx = normal[v * 3], yy = normal[v * 3 + 1], yz = normal[v * 3 + 2];
+    const yl = Math.hypot(yx, yy, yz) || 1;
+    yx /= yl; yy /= yl; yz /= yl;
+    const mk = `${Math.floor(px / fine)},${Math.floor(py / fine)},${Math.floor(pz / fine)},${Math.round(yx * 3)},${Math.round(yy * 3)},${Math.round(yz * 3)}`;
+    const known = memo.get(mk);
+    if (known !== undefined) {
+      occl[v] = known;
+      continue;
+    }
+    cand.length = 0;
+    const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell);
+    for (let gx = -span; gx <= span; gx++)
+      for (let gy = -span; gy <= span; gy++)
+        for (let gz = -span; gz <= span; gz++) {
+          const l = grid.get(key(cx + gx, cy + gy, cz + gz));
+          if (!l) continue;
+          for (const j of l) take(j, px, py, pz, yx, yy, yz);
+        }
+    for (const j of long) take(j, px, py, pz, yx, yy, yz);
+    if (!cand.length) {
+      memo.set(mk, 0);
+      continue;
+    }
+    let xx = Math.abs(yy) < 0.9 ? 0 : 1, xy = Math.abs(yy) < 0.9 ? 1 : 0, xz = 0;
+    const d0 = xx * yx + xy * yy + xz * yz;
+    xx -= yx * d0; xy -= yy * d0; xz -= yz * d0;
+    const xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    const zx = xy * yz - xz * yy, zy = xz * yx - xx * yz, zz = xx * yy - xy * yx;
+    const spin = ((v * 0.61803398875) % 1) * Math.PI * 2;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+    let open = 0;
+    for (let k = 0; k < rays; k++) {
+      const lx = dirs[k * 3] * cs - dirs[k * 3 + 2] * sn, ly = dirs[k * 3 + 1], lz = dirs[k * 3] * sn + dirs[k * 3 + 2] * cs;
+      const rx = xx * lx + yx * ly + zx * lz, ry = xy * lx + yy * ly + zy * lz, rz = xz * lx + yz * ly + zz * lz;
+      let best = 0;
+      for (const j of cand) {
+        const o = items[j];
+        const d1x = rx * maxD, d1y = ry * maxD, d1z = rz * maxD;
+        const wx = px - o.ax, wy = py - o.ay, wz = pz - o.az;
+        const A = maxD * maxD;
+        const E = o.dx * o.dx + o.dy * o.dy + o.dz * o.dz + 1e-12;
+        const F = o.dx * wx + o.dy * wy + o.dz * wz;
+        const C = d1x * wx + d1y * wy + d1z * wz;
+        const Bq = d1x * o.dx + d1y * o.dy + d1z * o.dz;
+        const den = A * E - Bq * Bq;
+        let t = den > 1e-9 * A * E ? Math.min(1, Math.max(0, (Bq * F - C * E) / den)) : 0;
+        let u = (Bq * t + F) / E;
+        if (u < 0) {
+          u = 0;
+          t = Math.min(1, Math.max(0, -C / A));
+        } else if (u > 1) {
+          u = 1;
+          t = Math.min(1, Math.max(0, (Bq - C) / A));
+        }
+        const qx = wx + d1x * t - o.dx * u, qy = wy + d1y * t - o.dy * u, qz = wz + d1z * t - o.dz * u;
+        const rr = o.r0 + (o.r1 - o.r0) * u;
+        if (qx * qx + qy * qy + qz * qz >= rr * rr) continue;
+        // (A ray leaving from under the element's own root starts inside it: ignored.)
+        if (t < 0.02) continue;
+        best = 1;
+        break;
+      }
+      open += 1 - best;
+    }
+    occl[v] = 1 - open / rays;
+    memo.set(mk, occl[v]);
+  }
+  return occl;
+}

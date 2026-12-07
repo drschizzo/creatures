@@ -40,7 +40,9 @@ export function buildTrompe(b: Builder) {
     const r = k < drawn ? rng : b.traits;
     const a = ((k + r.range(-0.3, 0.3)) / buds) * Math.PI * 2;
     const x = r.range(-0.25, 0.5);
-    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.55).addScaledVector(V, Math.sin(a) * R * 0.55), r: R * r.range(0.5, 0.68) * tBud });
+    // (The film's heap stands high over the neck: the buds spread a little wider and rise, 2026-12-07;
+    // 0.55 R round the axis and no lift before.)
+    lobes.push({ c: new THREE.Vector3().addScaledVector(A, x * R).addScaledVector(U, Math.cos(a) * R * 0.6).addScaledVector(V, Math.sin(a) * R * 0.6).addScaledVector(ref, R * 0.12), r: R * r.range(0.5, 0.68) * tBud * 1.05 });
   }
   const shade = lerpColor(pal.p1, pal.p2, 0.35).multiplyScalar(0.72);
   // The neck and the bell (below) are hollow down into the body: the heap is dented under the
@@ -192,21 +194,28 @@ export function buildTrompe(b: Builder) {
     );
   }
 
-  // The coat of the heap: short open tubes of mixed bores, the wide ones on the bumps; behind the
-  // collars, the tail.
+  // The coat of the heap: short cups flaring to their mouths, of mixed widths, the wide ones on
+  // the bumps; behind the collars, the tail.
   // (Sown at 0.05 for 0.07, twice as many tubes, each nearly as long as
-  // before: the heap showed between them.)
-  const s = (0.05 * R) / Math.sqrt(b.p.density);
+  // before: the heap showed between them. Then 0.042, straight straws turned into flared cups, a
+  // little longer, 2026-12-07: in the film the heap is a packed field of little trumpets.)
+  // (0.042 for a few hours: the owner found the cups far too fine; the film's stand about 25 across
+  // the heap.)
+  const s = (0.075 * R) / Math.sqrt(b.p.density);
   b.coatDepth = s * 1.9 * size;
-  const bore = lerpColor(pal.p1, pal.p4, 0.12).multiplyScalar(0.5);
+  // (Light inside: a wide, short cup lets the light down to its floor. 0.5 of a darker tone before the cups.)
+  const bore = lerpColor(pal.p1, pal.p4, 0.22).multiplyScalar(0.8);
   for (const { p, n, gap, nearest } of b.scatter(heap, (p) => s * (1 + 0.42 * b.fbm(p, 1.5, 21)), s * 0.58)) {
     const x = along(p), d = away(p);
     if (x > coatTo) {
       // Not under the neck, nor against its foot.
       if (x > x0 - s && d < outer(Math.max(x, x0)) + s * 0.7) continue;
-      const w = Math.min(nearest * 0.85, gap * 0.82);
-      const tone = b.vary(lerpColor(pal.p1, white, 0.3 + 0.25 * b.fbm(p, 0.8, 4)), 0.015);
-      b.add('straw', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.45, 2.0) * size * tTube, tone.clone().multiplyScalar(0.8), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
+      // (The mouth is the cup's full width, its root under half: mouths nearly touch. Wider, they
+      // overlapped and the pruning of crossed elements left holes in the heap.)
+      const w = Math.min(nearest * 0.97, gap * 0.95);
+      // (Warm cream with a blush of the flesh colour, as in the film; white-cream before.)
+      const tone = b.vary(lerpColor(lerpColor(pal.p1, pal.p2, 0.38), white, 0.1 + 0.2 * b.fbm(p, 0.8, 4)), 0.015);
+      b.add('cup', p.clone().addScaledVector(n, -w * 0.3), jitterDir(n, 0.07, rng), anyPerpendicular(n, rng), w, w * rng.range(1.1, 1.5) * size * tTube, tone.clone().multiplyScalar(0.92), lerpColor(tone, white, 0.35), 0.9, rng.range(-0.06, 0.06), undefined, bore);
     } else if (x < tailFrom && rng.chance(tTail)) {
       // Filaments trailing behind, drooping.
       const dir = n.clone().addScaledVector(A, -1.4).addScaledVector(ref, -0.35).normalize();

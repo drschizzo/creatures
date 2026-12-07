@@ -224,7 +224,11 @@ export class BitmaskGIPass extends Pass {
           // Each term stays within 0..1 whatever the sliders say: a negative colour here is spread by
           // the subsurface blur and comes out of the tone mapping as a bluish white with a black rim.
           float shade = clamp( 1.0 - uContact * contact, 0.0, 1.0 );
-          gl_FragColor = vec4( max( ( c * mix( 1.0, gi.a, uAo ) + gi.rgb * tint * uGi * open ) * shade, vec3( 0.0 ) ), 1.0 );
+          // (The scene colour's alpha is the share of ambient light in it, flesh.ts: occlusion is
+          // the ambient light's visibility and leaves the lamps' light alone, 2026-12-07; it
+          // dimmed the whole colour before.)
+          float ambientShare = texture2D( tColor, vUv ).a;
+          gl_FragColor = vec4( max( ( c * mix( 1.0, gi.a, uAo * ambientShare ) + gi.rgb * tint * uGi * open ) * shade, vec3( 0.0 ) ), 1.0 );
         }`,
       depthTest: false,
       depthWrite: false,

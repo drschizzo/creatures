@@ -53,6 +53,7 @@ export function resizePipeline(width: number, height: number) {
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(width, height);
   finish.uniforms.uAspect.value = width / height;
+  finish.uniforms.uTexel.value.set(1 / (width * renderer.getPixelRatio()), 1 / (height * renderer.getPixelRatio()));
 }
 
 /** Sets the passes' uniforms from the render settings. */
@@ -79,4 +80,19 @@ export function applyPost(render: RenderSettings, dark = false) {
   f.uOffset.value.set(render.gradeOffsetR, render.gradeOffsetG, render.gradeOffsetB);
   f.uPower.value.set(render.gradePowerR, render.gradePowerG, render.gradePowerB);
   f.uSaturation.value = render.gradeSat;
+  f.uLook.value = render.look;
+  f.uDensity.value = render.lookDensity;
+  f.uContrast.value = render.lookContrast;
+  f.uPivot.value = render.lookPivot;
+  f.uKnee.value = render.lookKnee;
+  f.uRolloff.value = render.lookRolloff;
+  f.uBlack.value = render.lookBlack;
+  f.uShadowSat.value = render.lookShadowSat;
+  f.uHighlightSat.value = render.lookHighlightSat;
+  f.uShadowHue.value = render.lookShadowHue;
+  f.uShadowTint.value = render.lookShadowTint;
+  f.uHighlightHue.value = render.lookHighlightHue;
+  f.uHighlightTint.value = render.lookHighlightTint;
+  f.uTintBalance.value = render.lookBalance;
+  f.uSoften.value = render.soften;
 }

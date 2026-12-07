@@ -267,3 +267,21 @@ both shots.
   and behind, environment 0.4, AO 0.7). Next: a physical stand-in for ambient light diffusing
   under occluded flesh; AO is still applied to the whole lit colour in the GI pass (direct light
   included), which a split of direct / indirect buffers would fix.
+- 2026-12-07 (night): AO confined to the ambient share (scene alpha), body sky visibility under
+  the coat baked (`aCoat`), satin glossy kinds, trunk heap of flared cups. Next: shadowing of the
+  gaps between packed elements by the key (contact shadows reach / shadow map resolution).
+
+- 2026-12-07 (late night): **soft shadows of the soft box** (flesh.ts `SOFT_SHADOW`, PCSS after
+  Fernando 2005). Owner's report: seen from below, dark bands and moving dark dots on most
+  creatures. Cause, isolated with synchronous renders of a frozen frame: each of the four key
+  samples drew a hard shadow (three's PCF, 5 taps over 3 texels); under anything far from what it
+  shades (the trunk's tail under the collar, a pompom's spines under each other) the four
+  overlapping copies were bands and dots that slid as the creature moved. Now the blockers are
+  searched in the packed depth (6 taps, once per fragment in the first key's map), the penumbra
+  of each sample's share of the box (`uKeySpan` = 1.2 keySize × `shadowSoftness`) is spread over
+  8 hardware comparisons per key; the single-scattering pole visibility (`sssSingleVis`) uses the
+  same penumbra (6 packed taps, one lookup instead of two per key). Panel: Lighting → shadow
+  softness (1 = physical). Cost: pompom from below 18.6 → 20.4 ms, trunk ≈ +2.6 ms (searching per
+  key with 16 taps had doubled the frame). Physics untouched: penetration on the trunk median
+  0.001, occasional spikes to ≈ 0.010 with and without the change (pairs near the roots, the
+  fade band; not chased here).

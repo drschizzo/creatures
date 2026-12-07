@@ -100,6 +100,10 @@ export function applyLighting(render: RenderSettings, dark: boolean) {
     l.angle = render.keyAngle;
     l.target.position.set(0, render.keyTargetY, 0);
   });
+  // Soft shadows (flesh.ts SOFT_SHADOW): each sample stands for a square of the soft box as wide
+  // as their spacing; the map spans 2·tan(angle·focus) per unit of distance.
+  sss.uKeySpan.value = 1.2 * render.keySize * render.shadowSoftness;
+  sss.uKeyScale.value = keys[0].shadow.mapSize.x / (2 * Math.tan(render.keyAngle * focus));
   back.intensity = render.backLight * (dark ? DARK_STUDIO.back : 1);
   controls.autoRotate = render.autoRotate;
   // The shadow pass draws with each material's depth material, which packs the depth into the

@@ -77,6 +77,33 @@ export function straw(wall = 0.2, depth = 0.55, segments = 14, floor = 0.08, rin
 }
 
 /**
+ * Short tube that flares towards its mouth, the cups of the trunk's heap (film 0:14): narrower at
+ * the root (`root` of the mouth's width), the wall opening out at the top like a little trumpet, a
+ * thin rounded lip and a shallow bore whose floor stays light (the light gets down a wide, short
+ * cup). The cavity depth (`cav`) is measured against the bore's width where it is.
+ */
+export function cup(root = 0.42, wall = 0.14, depth = 0.35, segments = 14, floor = 0.55, rings: [number, number, number] = [7, 6, 5]): Primitive {
+  const [nWall, nLip, nBore] = rings;
+  const top = 0.97;
+  const rOut = (y: number) => 0.5 * (root + (1 - root) * Math.pow(Math.max(y, 0) / top, 1.6));
+  const p: ProfilePoint[] = [];
+  for (let i = 0; i <= nWall; i++) {
+    const t = i / nWall;
+    p.push({ r: rOut(t * top), y: t * top, grad: t, shade: 1, lip: t === 1 ? 0.7 : 0 });
+    if (i === nWall - 1) p.push({ r: rOut(0.93 * top), y: 0.93 * top, grad: 0.93, shade: 1 });
+  }
+  lip(p, 0.5, 0.5 - wall, top, 1, nLip, 0.8);
+  for (let i = 0; i <= nBore; i++) {
+    const t = i / nBore;
+    const y = top - t * depth;
+    const rIn = Math.max(rOut(y) - wall, 0.05);
+    p.push({ r: rIn, y, grad: 1, shade: THREE.MathUtils.lerp(0.9, floor, Math.pow(t, 0.8)), cav: (t * depth) / (0.5 - wall), lip: i === 0 ? 0.6 : 0 });
+  }
+  p.push({ r: 0, y: top - depth, grad: 1, shade: floor * 0.85, cav: depth / (0.5 - wall) });
+  return { geometry: lathe(p, segments), height: 1, uniform: false };
+}
+
+/**
  * Conical stem curving up into a deeply ruffled cup, like the purple-rimmed collars of the opening
  * shot. Swept along a bent spine rather than revolved about a straight axis: the stem leaves the
  * root leaning slightly towards +X (the side of the body when the element lies along it), then

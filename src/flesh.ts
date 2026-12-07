@@ -29,6 +29,9 @@ export const sss = {
   uSssThrough: { value: 1 },
   /** Depth of the key lights' shadow maps as plain textures (packed in their colour), set by stage.ts. */
   uSssDepth: { value: [] as THREE.Texture[] },
+  /** Soft shadows (SOFT_SHADOW): width of each key sample's share of the soft box, world units, and shadow-map texels per unit of lateral size over distance. Set by stage.ts. */
+  uKeySpan: { value: 2.8 },
+  uKeyScale: { value: 1000 },
   /**
    * Single scattering worked out along the line of sight inside the element (docs/SSS-PLAN.md,
    * phase 1): strength (0 = off), mean free path (world units, before each channel's reach),
@@ -61,6 +64,82 @@ export const sss = {
 
 /** Depth range of the key lights' shadow cameras (main.ts must use the same). */
 export const SHADOW_RANGE = { near: 1, far: 20 };
+
+const SOFT_SHADOW = /* glsl */ `
+// ----- soft shadows of the soft box (after shadowmap_pars_fragment) ---------------------------
+// The key is a soft box sampled by four spot lights, each with its shadow map. Filtered over a
+// few texels, as three does it, each map drew a hard shadow: under anything that stands far
+// from what it shades (the tail under the collar, the beads of a pompom under each other) the
+// four overlapping shadows were dark patches and dots, sliding over the creature as it moved.
+// The penumbra of an area light widens with the gap between the occluder and what it shades
+// (PCSS, Fernando 2005): the blockers are found in the packed depth (uSssDepth), their mean
+// distance gives the width of the penumbra of this sample's share of the soft box, and the
+// comparisons are spread over it.
+#if defined( SSS_DEPTH_MAPS )
+uniform float uKeySpan, uKeyScale;
+const int PCSS_SEARCH = 6;
+const int PCSS_TAPS = 8;
+const float PCSS_SEARCH_R = 20.0;
+const float PCSS_MAX = 32.0;
+// (The four samples of the soft box are close together: the blockers are looked for once per
+// fragment, in the first one's map, and the penumbra found serves all four. Searched for each,
+// with twice the taps, the frame took twice as long on a dense coat.)
+float sssPenR = -2.0, sssPoleR = -2.0;
+// Radius of the penumbra in texels, or −1 if nothing within reach is between this point and the
+// light (further than tol in front of it).
+float sssPenumbra( sampler2D map, vec2 uv, float zR, float tol, float phi, float minR ) {
+  ivec2 size = textureSize( map, 0 );
+  float sum = 0.0, found = 0.0;
+  for ( int k = 0; k < PCSS_SEARCH; k++ ) {
+    vec2 st = uv * vec2( size ) + vogelDiskSample( k, PCSS_SEARCH, phi ) * PCSS_SEARCH_R;
+    float z = sssLightDistance( dot( texelFetch( map, clamp( ivec2( st ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
+    if ( z < zR - tol ) { sum += z; found += 1.0; }
+  }
+  if ( found == 0.0 ) return -1.0;
+  float zB = sum / found;
+  // (Half the width of the penumbra at the receiver, then in texels at its distance.)
+  float w = 0.5 * uKeySpan * ( zR - zB ) / max( zB, 0.1 );
+  return clamp( w * uKeyScale / zR, minR, PCSS_MAX );
+}
+float sssSoftShadow( sampler2DShadow shadowMap, sampler2D depthMap, vec2 mapSize, float intensity, float bias, float radius, vec4 coord, float seed ) {
+  vec3 c = coord.xyz / coord.w;
+  c.z += bias;
+  if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
+  float phi = ( interleavedGradientNoise( gl_FragCoord.xy ) + seed ) * PI2;
+  if ( sssPenR < -1.5 ) sssPenR = sssPenumbra( depthMap, c.xy, sssLightDistance( c.z ), 0.01, phi, radius );
+  // (No blocker near: lit. Hardware comparisons still, in case one stands just outside the search.)
+  float r = max( sssPenR, radius );
+  float s = 0.0;
+  for ( int k = 0; k < PCSS_TAPS; k++ )
+    s += texture( shadowMap, vec3( c.xy + vogelDiskSample( k, PCSS_TAPS, phi ) * r / mapSize, c.z ) );
+  return mix( 1.0, s / float( PCSS_TAPS ), intensity );
+}
+#if NUM_SPOT_LIGHT_COORDS > 0
+uniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];
+// Is the place where the light entered the element seen by the light, or hidden behind another
+// element? Read from the packed depth of the key's shadow map, with the same soft penumbra.
+// (Four texels blended until 2026-12-07: a hard edge, dark dots on the far side of the beads.)
+float sssSingleVis( sampler2D map, const in mat4 m, const in vec3 point, float seed ) {
+  vec3 xw = transpose( mat3( viewMatrix ) ) * ( point - viewMatrix[ 3 ].xyz );
+  vec4 coord = m * vec4( xw, 1.0 );
+  vec3 c = coord.xyz / coord.w;
+  if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
+  float mine = sssLightDistance( c.z );
+  float phi = ( interleavedGradientNoise( gl_FragCoord.xy ) + seed ) * PI2;
+  if ( sssPoleR < -1.5 ) sssPoleR = sssPenumbra( map, c.xy, mine, 0.04, phi, 1.5 );
+  if ( sssPoleR < 0.0 ) return 1.0;
+  ivec2 size = textureSize( map, 0 );
+  float occ = 0.0;
+  for ( int k = 0; k < 6; k++ ) {
+    vec2 st = c.xy * vec2( size ) + vogelDiskSample( k, 6, phi ) * sssPoleR;
+    float entered = sssLightDistance( dot( texelFetch( map, clamp( ivec2( st ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
+    occ += smoothstep( 0.02, 0.06, mine - entered );
+  }
+  return 1.0 - occ / 6.0;
+}
+#endif
+#endif
+`;
 
 const SSS_FUNCTION = /* glsl */ `
 // What the light is filtered by under the surface. By default the surface colour itself; a
@@ -305,30 +384,6 @@ vec3 sssSingle( const in vec3 L ) {
   // (Fresnel transmission in and out, IOR 1.4: about 0.97 each at moderate angles.)
   return ssSigmaS * acc / float( SS_STEPS ) * hg * 0.94;
 }
-#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0
-uniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];
-// Is the place where the light entered the element seen by the light, or hidden behind another
-// element? Read from the packed depth of the key's shadow map, four texels blended.
-float sssSingleVis( sampler2D map, const in mat4 m, const in vec3 point ) {
-  vec3 xw = transpose( mat3( viewMatrix ) ) * ( point - viewMatrix[ 3 ].xyz );
-  vec4 coord = m * vec4( xw, 1.0 );
-  vec3 c = coord.xyz / coord.w;
-  if ( c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0 ) return 1.0;
-  float mine = sssLightDistance( c.z );
-  ivec2 size = textureSize( map, 0 );
-  vec2 st = c.xy * vec2( size ) - 0.5;
-  ivec2 corner = ivec2( floor( st ) );
-  vec2 f = fract( st );
-  float occ = 0.0;
-  for ( int k = 0; k < 4; k++ ) {
-    ivec2 o = ivec2( k & 1, k >> 1 );
-    float entered = sssLightDistance( dot( texelFetch( map, clamp( corner + o, ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
-    vec2 w = mix( 1.0 - f, f, vec2( o ) );
-    occ += smoothstep( 0.02, 0.06, mine - entered ) * w.x * w.y;
-  }
-  return 1.0 - occ;
-}
-#endif
 #endif
 
 vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in vec3 crossed, const in vec3 n ) {
@@ -362,10 +417,10 @@ function injectScattering(chunk: string): string {
   // Single scattering (SSS_SINGLE): the back light has no shadow map, the baked sky visibility
   // stands in for what hides it; the keys read their own maps (sssSingleVis).
   const singleDir = '\n\t\t#ifdef SSS_SINGLE\n\t\tssPoleVis = sqrt( vVis );\n\t\tsssSingleSum += sssSingle( directLight.direction ) * directLight.color * sqrt( vVis );\n\t\t#endif';
-  const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) {\n\t\t\t\tssLight *= sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssLightPoint );\n\t\t\t\tssPoleVis = sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssPole( directLight.direction ) );\n\t\t\t}\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
+  const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) {\n\t\t\t\tssPoleVis = sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssPole( directLight.direction ), float( UNROLLED_LOOP_INDEX ) * 0.618 + 0.31 );\n\t\t\t\tssLight *= ssPoleVis;\n\t\t\t}\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
   return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 ssLambertless = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nvec3 sssSingleSum = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
     .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tssPoleVis = 1.0;${m.includes('getDirectionalLightInfo') ? singleDir : ''}`)
-    .replace(spotShadow, (m) => `${m}${singleSpot}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
+    .replace(spotShadow, (m) => `#ifdef SSS_DEPTH_MAPS\n\t\t${m.replace('getShadow( spotShadowMap[ i ], ', 'sssSoftShadow( spotShadowMap[ i ], uSssDepth[ i ], ').replace('vSpotLightCoord[ i ] )', 'vSpotLightCoord[ i ], float( UNROLLED_LOOP_INDEX ) * 0.618 )')}\n\t\t#else\n\t\t${m}\n\t\t#endif${singleSpot}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
     .replace(
     /RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/g,
     (m) => `directLight.color *= cavityLight( directLight.direction, geometryNormal );\n\t\tssLambertless = reflectedLight.directDiffuse;\n\t\t${m}\n\t\t// (Multiple scattering takes the place of the Lambert diffuse: sssDirect.)\n\t\treflectedLight.directDiffuse = ssLambertless + sssDirect( directLight, sssUnshadowed, sssCrossedLight, geometryNormal );`,
@@ -409,8 +464,6 @@ export interface FleshOptions {
    * own colour: white skin over coloured flesh.
    */
   inner?: number;
-  /** Glassy bead shading: see-through core, bright rim, light gathered on the far side. */
-  bubble?: boolean;
   /**
    * Hollow elements (aShade.y = depth inside the cavity): strength of the closed-form occlusion
    * of the key and of the ambient light inside the bore or bell (0 = none).
@@ -472,7 +525,7 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
   // (The physical model is every material's since 2026-12-07; `single` is the strength of its single-scattering part.)
   const single = opts.single ?? 1, singleHead = opts.singleHead ?? 0.5, singleSphere = opts.singleSphere ? 1 : 0, singleMax = opts.singleMax ?? 10, msKeep = opts.msKeep ?? 1;
   const cavity = opts.cavity ?? 0, deepInside = opts.deepInside ?? 0, deepTip = opts.deepTip ?? 0, lip = opts.lip ?? 0, heap = opts.heap ?? 0;
-  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}-${single}-${singleHead}-${singleSphere}-${singleMax}-${msKeep}`;
+  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}-${single}-${singleHead}-${singleSphere}-${singleMax}-${msKeep}`;
   // Depth inside the cavity in inner radii: the profile stores it for a square instance, the
   // instance's own proportions (length / width) stretch it.
   const cavDepth = 'aShade.y * length( instanceMatrix[ 1 ].xyz ) / max( length( instanceMatrix[ 0 ].xyz ), 1e-5 )';
@@ -511,7 +564,7 @@ vec3 unpackColour( float v ) {
   vec3 c = vec3( v - g * 256.0, g, b ) / 255.0;
   return c * c;
 }`
-      : 'attribute float aOcc;';
+      : 'attribute float aOcc;\nattribute float aCoat;';
     const vertexColor = instanced
       ? `vColor.rgb = mix( iBase.rgb, iTip, smoothstep( ${g0.toFixed(3)}, ${g1.toFixed(3)}, aGrad ) );
 vColor.rgb *= aShade.x * mix( ${occ.toFixed(3)}, 1.0, pow( smoothstep( 0.0, 0.75, aGrad ), 1.4 ) );
@@ -529,7 +582,7 @@ vVis *= ribbonOpen( coatRoot );${`
   float ssScale = sqrt( coatScale2.x ) * coatSwell * length( ( modelViewMatrix * vec4( normalize( coatM[ 0 ] ), 0.0 ) ).xyz );
   vSsGeom = vec2( min( length( position.xz ), ${singleMax.toFixed(3)} ), ${singleHead.toFixed(3)} ) * ssScale;
 }`}`
-      : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\n// (aOcc: the sky a revolved part does not see, deep in a throat: builder.ts.)\nvVis = ribbonOpen( position ) * ( 1.0 - aOcc );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
+      : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\n// (aOcc: the sky a revolved part does not see, deep in a throat: builder.ts.)\n// (aCoat: the sky hidden by the coat standing on the body, bake.ts bakeSurface.)\nvVis = ribbonOpen( position ) * ( 1.0 - aOcc ) * ( 1.0 - aCoat );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\n// (vCav.x on the body: the occlusion of a throat alone, for the bounces there.)\nvCav = vec3( aOcc, 0.0, 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
     // vCav: x = depth inside the cavity (inner radii, 0 outside), y = lip, z = root → tip.
     const varyings = 'varying float vThin;\nvarying float vVis;\nvarying vec3 vBounce;\nvarying vec3 vDeep;\nvarying vec3 vCav;\nvarying vec3 vAxis;\nvarying vec3 vMot;';
 
@@ -612,6 +665,7 @@ diffuseColor.rgb = mix( diffuseColor.rgb, pow( max( diffuseColor.rgb, vec3( 1e-4
       // A skin is not evenly smooth: the highlight breaks up instead of running along the element.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ${(mottle * 2.2).toFixed(3)} * uMottle * ( fleshMottle - 0.5 ), 0.05, 1.0 );`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SSS_FUNCTION}`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SOFT_SHADOW}`)
       .replace(
         '#include <lights_physical_fragment>',
         (opts.iridescence ?? 0) > 0
@@ -643,7 +697,7 @@ reflectedLight.indirectDiffuse += vBounce * material.diffuseColor * uBounce;${in
 // cavity glows red-orange towards its back (the trunk's throat in the film). ρ is the
 // multiple-scattering albedo with the physical model. (o: the sky the wall does not see, aOcc.)
 {
-  float o = ( 1.0 - vVis ) * uCavityBounce;
+  float o = vCav.x * uCavityBounce;
   vec3 rho = min( ssAlbedoMs * ssKeep, vec3( 0.97 ) );
   vec3 gain = 1.0 / max( 1.0 - rho * o, vec3( 0.05 ) );
   reflectedLight.directDiffuse *= gain;
@@ -655,7 +709,20 @@ reflectedLight.directDiffuse += sssSingleSum * uSs * SINGLE;`,
       // A sub-pixel glint can be hundreds of times brighter than its neighbours; averaged with
       // them by the multisample resolve it still saturates the pixel, and it comes and goes as
       // things move (blinking bright dots). Bound every sample before the resolve.
-      .replace('#include <opaque_fragment>', 'outgoingLight = clamp( outgoingLight, vec3( 0.0 ), vec3( 2.2 ) );\n#include <opaque_fragment>');
+      .replace(
+        '#include <opaque_fragment>',
+        `outgoingLight = clamp( outgoingLight, vec3( 0.0 ), vec3( 2.2 ) );
+#include <opaque_fragment>
+// Share of the light here that came from the studio round about rather than from the lamps
+// (alpha of the scene colour): the screen-space occlusion (post/gi.ts) only dims that share.
+// Ambient occlusion is a visibility of the ambient light; on the light of the key it darkened
+// lit crowns that the key's own shadows already accounted for.
+{
+  vec3 ambient = reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular;
+  float total = dot( outgoingLight, vec3( 0.333 ) );
+  gl_FragColor.a = total > 1e-4 ? clamp( dot( ambient, vec3( 0.333 ) ) / total, 0.0, 1.0 ) : 1.0;
+}`,
+      );
   };
   color.customProgramCacheKey = () => `flesh-${key}`;
 

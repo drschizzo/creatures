@@ -1,0 +1,147 @@
+# Subsurface scattering upgrade — implementation plan and handoff
+
+Source: *Real-Time Subsurface Scattering via Hybrid ReSTIR-Path-Tracing and Diffusion*
+(Tianyi Zhang, Eugene d'Eon, NVIDIA, SIGGRAPH 2025 Advances in Real-Time Rendering; open-source
+reference implementation in NVIDIA RTX Character Rendering, github.com/NVIDIA-RTX/RTXCR).
+This file is the reference for continuing the work from another session: read it, then
+`docs/PIXEL-PERFECT.md` (the general loop and constraints), then update the **Status** section at
+the bottom before ending a session.
+
+Constraints that still hold: three.js / WebGL2 only, real time, wave animation kept, no visible
+interpenetration, owner's look settings are not reverted without asking.
+
+## 1. What the paper says (the parts that matter here)
+
+1. **Key observation (slide 44).** When the curvature of the object is comparable to the mean free
+   path (mfp), most of the appearance comes from **zero scattering** (the *boundary term*: light
+   that crosses the volume unscattered, `T(d) = exp(-σt d)`) and **single scattering** (one
+   scattering event in the volume). Higher orders only soften / saturate.
+2. **Diffusion profiles fail there (slides 36–42).** Burley / screen-space diffusion assumes a
+   flat, semi-infinite slab. On thin or curved parts (relative to mfp) it overshoots: spot too
+   large, too much energy, no awareness of thickness or concavity.
+3. **Hybrid method.** Single scattering is computed exactly (ray casts inside the mesh: exit
+   distance `d`, scatter distance sampled in `[0, d]`, Henyey-Greenstein phase, second exit
+   distance towards the light). Multiple scattering comes from a diffusion profile **with the
+   single-scattering part removed**: `R_n(r) = R(r) − R_1(r)`, otherwise single scattering is
+   counted twice and the result is oversaturated and too bright (slide 71).
+   - Burley: `R(r) = A s (e^{-s r/ℓ} + e^{-s r/(3ℓ)}) / (8π ℓ r)`, `s = 1.85 − A + 7|A − 0.8|³`.
+   - Fitted `A(α) = (1 − √(1−α)) / (1.554 √(1−α) + 1)` (diffuse transmission, IOR 1.4).
+   - Single-scattering profile: `R_1(r) = 0.0423281 (e^{-5.434 r/ℓ} + e^{-1.8113 r/ℓ}) / (ℓ r)`.
+4. **Material parameterisation (slide 29, Kulla & Conty 2017).** Artist colour `C` and scatter
+   distance `mfp` (plus a scale and anisotropy `g`):
+   `S = 4.09712 + 4.20863 C − √(9.59217 + 41.6808 C + 17.7126 C²)`,
+   `α = (1 − S²) / (1 − g S²)`, `σt = 1 / mfp`, `σs = α / mfp`.
+5. **Distance sampling inside a known exit distance d (slide 60):**
+   `t = −ln(1 − ξ (1 − e^{−σt d})) / σt`, `p(t) = σt e^{−σt t} / (1 − e^{−σt d})`.
+6. Not usable in WebGL: hardware ray casts against a BVH, ReSTIR (refraction-direction reservoirs),
+   DLSS-RR denoising, hero-wavelength channel CDF (we evaluate RGB together, deterministically).
+   Usable ideas: albedo demodulation before blurring, LTC area light + ratio shadow estimator.
+
+## 2. Where the project stands (before this work)
+
+All of the translucency is in `src/flesh.ts` (`SSS_FUNCTION`, `sssSetup`, `sssDirect`, the
+`lights_fragment_end` block) and `src/post/subsurface.ts`. Every term is of the *diffusion*
+family, hand-tuned:
+
+| term | where | nature |
+|---|---|---|
+| wrapped terminator, curvature-dependent | `sssWrap`, `sssDirect` §1 | pre-integrated diffusion (Penner) |
+| leak past cast-shadow edges | `sssLeak` | heuristic |
+| "through" towards the viewer | `sssThrough`, `pow(dot(v,-h), uSssPower)` | Barré-Brisebois, crude phase function |
+| back-lit diffuse glow | `sssBack` | heuristic |
+| light crossed from the shadow maps | `sssCrossed`, `sssCrossTint` | boundary term on the light side (translucent shadow maps) — the only physically based one; **off for `inner ≥ 2/3`** (fingers) |
+| ambient scattering | `uSssAmbient` in `lights_fragment_end` | constant glow |
+| deep / pale colouring | `uSssDeep`, `uSssPale` (`pow(hue, k)`) | heuristic stand-in for α^n |
+| screen-space blur | `SubsurfacePass`: Gaussian + tail, hard-coded per-channel sigmas | diffusion, applied to final colour (albedo and highlights included) |
+
+There is **no view-dependent single-scattering term**. Elements (fingers, straws, spines, beads)
+have radii ≈ 0.03–0.15 world units, the same order as `uSssRadius` (0.17): exactly the regime
+where the paper says diffusion fails and single scattering dominates. The history in
+`PIXEL-PERFECT.md` shows the double-counting symptom (turning terms up blows whites out / bleaches
+orange to yellow).
+
+## 3. Plan, in order
+
+### Phase 1 — analytic single scattering on instanced elements (prototype: fingers)
+
+Idea: the paper ray-casts to find distances inside the volume. Our elements are lathe primitives
+with a known axis and radius, so the distances are closed-form in the fragment shader — no BVH,
+no noise, no denoiser.
+
+- Local model of the element at the fragment: an **infinite cylinder** (radius `r`, axis `a` =
+  `vAxis`, centre line through `P − r·n⊥`) on the shaft; a **sphere** (centre `P − r·n`) on the
+  round head; blended on `aGrad`.
+- View ray inside: `w = refract(−v, n, 1/1.4)`; exit distance `d` (ray–cylinder / ray–sphere).
+- Deterministic quadrature: `N` (4) stratified ξ, `t_i` from formula §1.5 with a grey `σ̄t`;
+  per channel weight `σs_c e^{−σt_c t_i} / p(t_i)`.
+- At each `x_i = P + t_i w`: distance to the surface towards the light `d_L` (same intersection),
+  attenuation `e^{−σt_c d_L}`.
+- Phase: Henyey-Greenstein with `cos θ = dot(w, L)` (light propagating along −L, scattered back
+  along −w).
+- Visibility: other elements between the light and the element. Spot keys: one lookup of the
+  shadow map's packed depth at the light-side exit point of the middle sample (cheap test against
+  `uSssDepth`, like `sssCrossed`). Back light (directional, no map): visibility 1.
+- Coefficients: `σt_c = 1 / (mfp · sssReach_c)` (channels that travel further, as the rest of the
+  shader already says), `α` from the scatter colour `sssBody` through the Kulla mapping (§1.4).
+- Output added to `reflectedLight.directDiffuse` per light, × (1 − F) twice (entry / exit, F≈0.04),
+  × a strength uniform.
+- **Avoid double counting:** the crude `sssThrough` term is the old stand-in for the same light;
+  on materials with single scattering it is scaled by `1 − uSsReplace`.
+- Opt-in per material (`FleshOptions.single`), first on `fingerS / finger / fingerL` (anemone shot).
+
+Uniforms (in `sss`, panel + `creatureDebug.sss`): `uSs` (strength, 0 = off), `uSsMfp` (world
+units), `uSsG` (anisotropy), `uSsReplace` (share of `sssThrough` removed).
+
+Checks: anemone shot before / after (capture + `tools/compare.py` against `public/ref/anemone.png`),
+frame time (`creatureBench.time()`, pane in view), penetration unchanged (shader-only change, no
+geometry), `npm run build`.
+
+### Phase 2 — extend single scattering
+
+- Other kinds: spines, rods, clubs (cylinder + sphere head), beads / pearls (sphere), straws
+  (hollow: annulus — ray against two cylinders, wall chord), trumpets (cone, later).
+- Bending: the shader bends and swells elements (`coatBow`, `coatSwell`); the local cylinder uses
+  the *vertex* tangent rather than the instance axis if the error shows.
+- The body (not instanced, arbitrary mesh): back-face depth pre-pass → view-side thickness; the
+  light-side thickness is the existing `sssCrossed` / `SSS_BULK` reading.
+- Cost control: single scattering only for the key centre + back light rather than per key sample
+  if the four samples cost too much; `N` = 3 on light meshes (`PRIMS_LIGHT`).
+
+### Phase 3 — screen-space blur with a Burley multiple-scattering-only profile
+
+`src/post/subsurface.ts`: replace the Gaussian + `uTail` with Burley `R(r)` sampled per channel
+(`s` from the albedo), minus `R_1` on pixels whose material carries explicit single scattering
+(needs a flag in the G-buffer alpha or a material id). Golubev 2018 for the sampling.
+
+### Phase 4 — physical material parameters
+
+Per material `(C, mfp RGB, g)` → `(σt, σs, α)` shared by every term (boundary, single, profile,
+wrap LUT built from `R_n`), replacing `uSssDensity`, `sssReach`, `sssColor(pow…)`, `uSssDeep`,
+`uSssPale` where they overlap. Breaks every tuned look: needs the owner's agreement and a re-fit of
+both shots.
+
+### Phase 5 — independent improvements suggested by the paper
+
+- **Diffuse / specular split before the blur** (albedo demodulation, slide 102): MRT in `ScenePass`
+  (diffuse lighting / albedo in one target, specular + clearcoat in another), blur the first,
+  multiply back. Replaces the luminance threshold `smoothstep(0.9, 1.6)` in `SubsurfacePass`.
+- **Soft box as an LTC rectangle light** (`RectAreaLight`, works with `MeshPhysicalMaterial`) with
+  the four shadow maps kept for a visibility ratio (Heitz 2018). To check first on a close-up of a
+  glossy bead: the four spot samples may show as four highlights.
+- Transmission weighted by (1 − Fresnel) of the coat layers (slide 85: layering shifts colour).
+- Narrow the screen-space kernel on elements thinner than the scatter distance.
+
+## 4. How to verify (any phase)
+
+1. `npm install`, `npm run dev`, open `#ref=anemone` (or `#ref=straws`).
+2. `await creatureDebug.capture('anemone-ss')`; `python3 tools/compare.py public/ref/anemone.png
+   captures/anemone-ss.png --diff captures/anemone-ss-diff.png`. `public/ref/` is not in git:
+   the frames come from the film (see `PIXEL-PERFECT.md`, eleventh session, for how it was fetched).
+3. A/B in one page load: `creatureDebug.sss.uSs.value = 0` vs default.
+4. Frame time: `tools/bench.js` (`creatureBench.time()`), pane in the foreground, real GPU.
+   Timings from a headless / software-GL browser (cloud sessions) mean nothing.
+5. Penetration (`PIXEL-PERFECT.md` step 4) when geometry changes; `npm run build` always.
+
+## 5. Status (update at the end of each session)
+
+- 2026-12-07: plan written. Phase 1 prototype started on branch `claude/busy-hopper-wwk5qu`.

@@ -56,6 +56,38 @@ path; the anemone shot's lighting was refitted for it (key 3, back 3.5, AO 0.5, 
 wider subsurface blur). Fingers against the film: histogram distance 0.365 → 0.116, hue 4.9 → 3.7;
 whole frame mean |diff| 48 → 39. Details, measures and what is left: `docs/SSS-PLAN.md`, Status.
 
+Fourteenth session (2026-12-07, evening): the physical model is now on **every** flesh material
+(`SSS_SINGLE` everywhere, per-kind shapes in `kinds.ts`; LUT extended to eight albedos and α
+taken from inverting Burley's fit, which fixed the grey arch). Arch: pale milky mint close to the
+film's (mean (121,134,98) vs (111,131,103)). Trunk throat: closed-form cavity sky visibility per
+vertex (`aOcc`), light crossing the walls with the diffusion's extinction, wall-to-wall bounces
+E0 / (1 − ρ o) (`uCavityBounce`), throat painted rose-red (`deepC`): the owner finds it "pas mal".
+**Open, owner's remark: everything else on the trunk is far too grey** (heap, collar, neck). Cause
+measured on the 3/4 view, heap mean: old look 132, physical 79, plain Lambert 87 — the hand-made
+terms (ambient glow in the flesh, wrap) were what lit the heap in the light studio, whose
+environment is 0.008. Studio retunes tried (not applied, they change every creature): environment
+0.4 / AO 0.7 / exposure 0.85 brings the heap back to 126. Even the old look is grey against the
+film's cream (≈ 210): the tubes' dark bores seen end on dominate. `msKeep` (multiple scattering
+brought back to the painted colour where the single term can't make up its share) added, small effect.
+
+Then, at the owner's request ("supprimer toutes les couches qui ont été ajoutées pour tricher"),
+**the hand-made layers are gone**: in flesh.ts wrap, leak, the "through" lobe, back-lit glow,
+glass-bead lens and shell, ambient glow, deep / pale filter, inner tint and rim, cloudy flesh,
+the direct light dimmed by baked visibility (`directOcc`); in the GI pass the backdrop
+see-through (`backlit`) and the crease lines; the subsurface blur no longer passes light between
+elements (`uCross` 0). Left: the physical model (multiple + single scattering, crossed light on
+the body with 1/π and the entry cosine, cavity bounces), baked sky visibility on ambient only,
+contact shadows, AO, GI, the within-element blur. Light studio refitted for it: key above and a
+little behind (-1, 7, -2), environment 0.4, AO 0.7, exposure 0.85. Trunk: heap mean 79 → about
+125, the throat glows red-orange by the light through its walls (`captures/trompe-physical-sheet.png`:
+film | before / after 3/4 | before / after mouth). Anemone shot: mean |diff| 38.6 (was 39), finger
+histogram 0.129, hue 3.5. Straws shot relit (environment 0.3, AO 0.8): mean |diff| 61 → 57, lit
+orange still darker than the film's (0.56 vs 0.66 value). Advanced panel regrouped: Lighting
+(key position X / Y / Z, distance, softbox…), Material (subsurface), Shade. Trunk physics:
+penetration 0.0018, frame 29.8 ms in the in-app browser.
+Gaps: the trunk's heap is still beige-grey against the film's cream (dark bores seen end on);
+anemone fingers a little dull; the straws shot's framing differs from the film's.
+
 ## Earlier: eleventh session (2026-12-06)
 
 **Path tracer removed (2026-12-06).** Owner: it worked badly and served no purpose. Gone:

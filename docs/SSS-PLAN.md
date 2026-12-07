@@ -254,3 +254,16 @@ both shots.
   Next: the owner's judgement on the anemone shot and the medusa; then the straws shot (no
   `single` there yet: phase 2, straws as annuli); the body (phase 2, back-face thickness).
 
+- 2026-12-07 (evening, fourteenth session): model generalised to all flesh materials; eight-albedo
+  LUT; α by inverting Burley's A(α); crossed light with σ_eff = σt √(3(1−α)) on the body; cavity
+  bounces (`uCavityBounce`) and `aOcc` for the trunk's throat; `msKeep` / `uSsKeep` renormalises
+  the multiple scattering to the painted colour except on the anemone's fingers. **Next:** the light
+  studio needs refitting for the physical model (without the hand-made ambient terms dense parts
+  like the trunk's heap go grey — see PIXEL-PERFECT "Where things stand"); then a physical stand-in
+  for ambient light diffusing under occluded flesh (AO softened over the mean free path).
+  Trunk: penetration 0.0008, frame ≈ 49 ms in the in-app browser (not comparable with earlier timings).
+- 2026-12-07 (later): hand-made translucency terms and their switches (`uSssTricks`, `uSsMulti`,
+  `uSsReplace` …) deleted, the physical model is the only path; light studio refitted (key above
+  and behind, environment 0.4, AO 0.7). Next: a physical stand-in for ambient light diffusing
+  under occluded flesh; AO is still applied to the whole lit colour in the GI pass (direct light
+  included), which a split of direct / indirect buffers would fix.

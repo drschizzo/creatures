@@ -286,6 +286,8 @@ export class Builder {
     // (Every part of the body carries the frills' attributes, nil where there is none: parts are
     // merged, and the shader reads them.)
     for (const name of ['aFrill', 'aFrill2', 'aFrill3', 'aFrill4']) if (!geo.getAttribute(name)) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 4), 4));
+    // (Same for the sky occlusion of a revolved part, aOcc: nil elsewhere.)
+    if (!geo.getAttribute('aOcc')) geo.setAttribute('aOcc', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count), 1));
     this.body.push(geo);
   }
 

@@ -81,7 +81,10 @@ export function buildTrompe(b: Builder) {
   const rows = nOut + nLip + nIn + nFloor;
   const ribs = Math.round(rng.int(38, 46) * tRibs), twist = rng.range(0.7, 1.3) * (rng.chance(0.9) ? 1 : -1) * tTwist, rph = rng() * 6.28;
   const ripples = rng.range(44, 54);
-  const deepC = lerpColor(pal.p4, new THREE.Color(1, 0.45, 0.1), 0.35);
+  // (Rose-red: the light bouncing round the throat (flesh.ts, uCavityBounce) and crossing its
+  // walls deepens it to red-orange towards the back by itself. Painted orange until 2026-12-07,
+  // it came out brown under the physical model.)
+  const deepC = lerpColor(pal.p4, pal.p2, 0.3);
   const pinkC = lerpColor(pal.p2, white, 0.25);
   const milk = lerpColor(pal.p1, white, 0.55);
   const profile = (i: number, a: number, c: THREE.Color) => {
@@ -118,7 +121,11 @@ export function buildTrompe(b: Builder) {
     const lipward = 1 - THREE.MathUtils.smoothstep(s * stretch, 0.02, 0.5);
     c.copy(deepC).lerp(lerpColor(pal.p4, pal.p1, 0.55), 0.55 * ridge * (1 - 0.5 * lipward)).lerp(pinkC, lipward * 0.85);
     c.multiplyScalar(0.8 + 0.25 * ridge);
-    return { x, r: Math.max(0, r - R * 0.06 * (ridge - 0.5) * Math.min(1, r / (R * 0.3))) , thin: 0.95 };
+    // How much of the sky the wall does not see, h radii down the well (the closed form of a bore,
+    // 1 − h / √(h² + 4), as in flesh.ts; the flare opens it, hence the 0.6): the throat sinks into
+    // shade and its colour comes from the light through the walls, not from the key shining in.
+    const h = (0.6 * (xRim - x)) / Math.max(flare(x) - wall, R * 0.2);
+    return { x, r: Math.max(0, r - R * 0.06 * (ridge - 0.5) * Math.min(1, r / (R * 0.3))) , thin: 0.95, occ: h / Math.sqrt(h * h + 4) };
   };
   b.pushBody(buildRevolve({ rows, radial: 360, origin: O, axis: A, vertex: profile }));
   /** Radius of the neck and bell at x along the axis (0 where there is none). */

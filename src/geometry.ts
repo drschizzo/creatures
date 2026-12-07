@@ -436,7 +436,7 @@ export interface RevolveOptions {
   origin: THREE.Vector3;
   axis: THREE.Vector3;
   /** Row i at angle a: distance along the axis, radius, translucency; writes the colour. */
-  vertex: (i: number, a: number, color: THREE.Color) => { x: number; r: number; thin: number };
+  vertex: (i: number, a: number, color: THREE.Color) => { x: number; r: number; thin: number; occ?: number };
 }
 
 /**
@@ -450,7 +450,7 @@ export function buildRevolve(o: RevolveOptions): THREE.BufferGeometry {
   const ref = Math.abs(ax.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
   const u = new THREE.Vector3().crossVectors(ax, ref).normalize();
   const v = new THREE.Vector3().crossVectors(ax, u);
-  const pos: number[] = [], col: number[] = [], thin: number[] = [], idx: number[] = [];
+  const pos: number[] = [], col: number[] = [], thin: number[] = [], occ: number[] = [], idx: number[] = [];
   const c = new THREE.Color();
   for (let i = 0; i < o.rows; i++)
     for (let j = 0; j < o.radial; j++) {
@@ -460,6 +460,7 @@ export function buildRevolve(o: RevolveOptions): THREE.BufferGeometry {
       pos.push(_v.x, _v.y, _v.z);
       col.push(c.r, c.g, c.b);
       thin.push(q.thin);
+      occ.push(q.occ ?? 0);
     }
   for (let i = 0; i < o.rows - 1; i++)
     for (let j = 0; j < o.radial; j++) {
@@ -470,6 +471,8 @@ export function buildRevolve(o: RevolveOptions): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('aThin', new THREE.Float32BufferAttribute(thin, 1));
+  // How much of the sky the surface does not see (deep inside a throat), 0..1: aOcc in flesh.ts.
+  g.setAttribute('aOcc', new THREE.Float32BufferAttribute(occ, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;

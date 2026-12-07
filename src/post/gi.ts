@@ -31,9 +31,6 @@ export class BitmaskGIPass extends Pass {
     uThickness: { value: 0.06 },
     uAo: { value: 0.8 },
     uGi: { value: 1.0 },
-    /** Backdrop light let through by parts standing in front of it: strength and reach (world units). */
-    uBacklit: { value: 0.6 },
-    uBackRadius: { value: 0.12 },
     /** How much the baked visibility of a fragment (G-buffer alpha) holds back the bounce it receives. */
     uGiOcc: { value: 0.7 },
     /** Key light position in view space (set from keyWorld every frame). */
@@ -41,9 +38,6 @@ export class BitmaskGIPass extends Pass {
     /** Contact shadows towards the key: strength and length of the ray (world units). */
     uContact: { value: 0.6 },
     uContactLength: { value: 0.12 },
-    /** Crease lines (depth unsharp mask): strength and radius (world units). */
-    uCrease: { value: 0.6 },
-    uCreaseRadius: { value: 0.012 },
   };
   /** World position of the key light, for the contact shadows. */
   readonly keyWorld = new THREE.Vector3(0, 10, 0);
@@ -68,7 +62,7 @@ export class BitmaskGIPass extends Pass {
       uniform sampler2D tColor, tDepth, tNormal, tGI;
       uniform mat4 uProj, uProjInv;
       uniform vec2 uPixel, uDir;
-      uniform float uRadius, uThickness, uAo, uGi, uBacklit, uBackRadius, uGiOcc, uContact, uContactLength, uCrease, uCreaseRadius;
+      uniform float uRadius, uThickness, uAo, uGi, uGiOcc, uContact, uContactLength;
       uniform vec3 uKeyPos;
       varying vec2 vUv;
       vec3 viewPos( vec2 uv ) {
@@ -193,19 +187,9 @@ export class BitmaskGIPass extends Pass {
           vec4 gi = acc / tot;
           // No albedo buffer: the pixel's own hue stands in for it.
           vec3 tint = mix( vec3( 0.75 ), c / max( max( c.r, max( c.g, c.b ) ), 0.04 ), 0.85 ) * 0.8;
-          // Backdrop seen through: thin translucent parts that stand in front of the bright studio
-          // backdrop let some of it through. Around the pixel, how much of the neighbourhood is
-          // backdrop (and how bright) tells how much light arrives from behind; it comes out
-          // tinted by the material.
-          vec2 ring = vec2( uProj[ 0 ][ 0 ], uProj[ 1 ][ 1 ] ) * 0.5 * uBackRadius / -cd;
-          vec3 behind = vec3( 0.0 );
-          for ( int i = 0; i < 12; i++ ) {
-            float a = float( i ) * 2.39996323 + 0.7;
-            vec2 tc = vUv + vec2( cos( a ), sin( a ) ) * ring * sqrt( ( float( i ) + 0.5 ) / 12.0 );
-            if ( texture2D( tDepth, tc ).x >= 0.9999 ) behind += texture2D( tColor, tc ).rgb;
-          }
-          behind /= 12.0;
-          vec3 through = behind * tint * tint * uBacklit;
+          // (The backdrop seen through thin parts, uBacklit, and the crease lines, uCrease, were
+          // taken out with the hand-made translucency terms, 2026-12-07: light through the flesh
+          // is the flesh shader's.)
           vec3 P = viewPos( vUv );
           vec3 N = viewNormal( vUv );
           // Baked sky visibility of this fragment (fraction of the G-buffer alpha): what is buried
@@ -237,28 +221,10 @@ export class BitmaskGIPass extends Pass {
             contact *= clamp( ndl * 4.0, 0.0, 1.0 );
           }
 
-          // Crease lines (unsharp masking of the depth buffer, Luft et al. 2006): where the two
-          // neighbours on either side of the pixel stand in front of its tangent plane, the pixel
-          // lies in a crease or just behind a silhouette. This draws the thin dark line that
-          // separates each stem, straw and pearl from the one behind it in the film.
-          float crease = 0.0;
-          if ( uCrease > 0.0 ) {
-            vec2 r = clamp( vec2( uProj[ 0 ][ 0 ], uProj[ 1 ][ 1 ] ) * 0.5 * uCreaseRadius / -cd, 1.5 * uPixel, 6.0 * uPixel );
-            float range = uCreaseRadius * 1.5;
-            for ( int i = 0; i < 4; i++ ) {
-              float a = ( float( i ) + 0.25 ) * 0.7853982;
-              vec2 o = vec2( cos( a ), sin( a ) ) * r;
-              float za = viewPos( vUv + o ).z, zb = viewPos( vUv - o ).z;
-              float d = 0.5 * ( za + zb ) - cd;
-              // Something far in front (another mound, a cup in the foreground) draws no line.
-              crease += clamp( d / range, 0.0, 1.0 ) * ( 1.0 - smoothstep( 3.0, 8.0, ( max( za, zb ) - cd ) / range ) );
-            }
-            crease *= 0.25;
-          }
           // Each term stays within 0..1 whatever the sliders say: a negative colour here is spread by
           // the subsurface blur and comes out of the tone mapping as a bluish white with a black rim.
-          float shade = clamp( 1.0 - uContact * contact, 0.0, 1.0 ) * clamp( 1.0 - uCrease * crease, 0.0, 1.0 );
-          gl_FragColor = vec4( max( ( c * mix( 1.0, gi.a, uAo ) + gi.rgb * tint * uGi * open ) * shade + through * open, vec3( 0.0 ) ), 1.0 );
+          float shade = clamp( 1.0 - uContact * contact, 0.0, 1.0 );
+          gl_FragColor = vec4( max( ( c * mix( 1.0, gi.a, uAo ) + gi.rgb * tint * uGi * open ) * shade, vec3( 0.0 ) ), 1.0 );
         }`,
       depthTest: false,
       depthWrite: false,

@@ -62,15 +62,10 @@ export function applyPost(render: RenderSettings, dark = false) {
   g.uGi.value = render.gi;
   g.uRadius.value = render.giRadius;
   g.uThickness.value = render.giThickness;
-  g.uBacklit.value = render.backlit;
   g.uContact.value = render.contact;
   g.uContactLength.value = render.contactLength;
-  g.uCrease.value = render.crease;
-  g.uCreaseRadius.value = render.creaseRadius;
   g.uGiOcc.value = render.giOcc;
   gi.keyWorld.copy(keyCentre);
-  sss.uDirectOcc.value = render.directOcc;
-  sss.uSssAmbient.value = render.sssAmbient;
   subsurface.uniforms.uRadius.value = render.sssRadius;
   subsurface.uniforms.uAmount.value = render.sssAmount;
   dof.uniforms.uAperture.value = render.aperture * 0.35;

@@ -22,9 +22,9 @@ export class SubsurfacePass extends Pass {
     /** G-buffer normals; alpha carries the element identity (flesh.ts, GBUFFER_IDS). */
     tNormal: { value: null as THREE.Texture | null },
     /** Share of the light that passes from one element to its neighbour (0 = each element diffuses alone). */
-    // 0.12 kept every element crisp but lost the milky look the owner wants (light bleeding
-    // from one element into the next): half way is the trade.
-    uCross: { value: 0.4 },
+    // (0.4 until 2026-12-07, for the milky look: light does not jump from one element to the
+    // next through the air; what the neighbours give each other is the GI's.)
+    uCross: { value: 0 },
     /** Upper bound of the kernel half-width, as a fraction of the image height. */
     uMaxSpread: { value: 0.029 },
     /**

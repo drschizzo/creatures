@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { injectWaves, type WaveOptions } from './waves';
-import { multiScatterLut, RHO_MAX, RHO_MIN, SS_ALPHA_T } from './ssProfile';
+import { multiScatterLut, RHO_MAX, RHO_MIN, SS_ALPHA_T, SS_ROWS } from './ssProfile';
 
 /**
  * Flesh material: MeshPhysicalMaterial (clearcoat for the wet look, sheen for the velvety
@@ -16,72 +16,35 @@ export const sss = {
   uMottle: { value: 0.3 },
   /** Dark grains on the skin, same. */
   uSpeck: { value: 0 },
-  uSssDistortion: { value: 0.35 },
-  uSssPower: { value: 2.2 },
-  // (1.12, wrap 0.6, bounce 1.4 and through 1.74 until 2026-12-06: with the rest of the fill they
-  // lifted the side away from the key to four fifths of the lit side.)
-  // (Then 0.8, 0.35, 0.6 and 1.2, and cut again.)
-  // (0.45 and through 0.7 until the owner's settings of 2026-12-06 evening.)
-  uSssScale: { value: 0.48 },
-  // (Set from the render settings, pipeline.ts.)
-  uSssAmbient: { value: 0.18 },
-  /** How much of that ambient scattering the studio gives: 1 in a light studio, less in a dark one, where the key does the modelling (set by stage.ts). */
-  uSssStudio: { value: 1 },
-  uSssWrap: { value: 0.18 },
-  uSssTint: { value: new THREE.Color(1.0, 0.72, 0.62) },
   /** Strength of the baked one-bounce light (bake.ts). */
   uBounce: { value: 0.2 },
-  /** How much the baked sky visibility also dims direct light (shadow maps miss the finest crevices). */
-  uDirectOcc: { value: 0.47 },
-  /** Light through the material, from the shadow maps: extinction per world unit and strength. */
-  uSssDensity: { value: 9 },
-  uSssThrough: { value: 0.87 },
-  /** Share of that light a face lit directly gives back from inside (the glow of a milky body), no shadow map involved. */
-  // (0.07 keeps the frame as bright as when that share came from the shadow maps' noise; 0.3 bleaches orange to yellow.)
-  uSssFill: { value: 0.07 },
+  /** Light bouncing from wall to wall inside a throat (body only, from aOcc): 1 is the closed form. */
+  uCavityBounce: { value: 1 },
+  /** Share of the single-scattering albedo given back to the multiple scattering (MS_KEEP). */
+  uSsKeep: { value: 1 },
   /**
-   * Light seen by transparency: what a light gives the face turned away from it, having crossed
-   * the part (thin sheets, tubes, stems), deep and saturated in the part's own colour.
+   * Light that crossed a wall of the body, read from the key lights' shadow maps (strength: 1 is
+   * diffuse transmission with the diffusion's own extinction, sssCrossed).
    */
-  uSssBack: { value: 1.2 },
-  /**
-   * How uneven the inside of the flesh is: what crosses it (rims, light through, glow) varies with a
-   * slow noise fixed to each element, the denser places also a shade darker (the skin's mottling).
-   */
-  uSssCloud: { value: 1 },
+  uSssThrough: { value: 1 },
   /** Depth of the key lights' shadow maps as plain textures (packed in their colour), set by stage.ts. */
   uSssDepth: { value: [] as THREE.Texture[] },
-  /** Scattering distance (world units): parts whose radius of curvature is below it are lit all the way round. */
-  uSssRadius: { value: 0.17 },
-  /** How much dim regions take the deep colour of light that travelled far inside the material. */
-  uSssDeep: { value: 1.1 },
-  /** How much fully lit faces pale (the non-dominant channels rise): light that only crossed the surface layers is hardly filtered. */
-  // (0.3 bleached the lit orange straws to pale yellow; the owner wants them light orange.)
-  uSssPale: { value: 0.16 },
-  /** Materials with a scatter colour of their own (`inner`): strength of the tint, and of the pale rim. */
-  uInnerTint: { value: 0.65 },
-  uInnerRim: { value: 1.2 },
   /**
    * Single scattering worked out along the line of sight inside the element (docs/SSS-PLAN.md,
    * phase 1): strength (0 = off), mean free path (world units, before each channel's reach),
-   * anisotropy of the Henyey-Greenstein phase function, and how much of the old "through" term
-   * (its rough stand-in) it replaces on the materials that have it.
+   * anisotropy of the Henyey-Greenstein phase function.
    */
   // (1 until the multiple-scattering term came in; 2 against the anemone frame, 2026-12-07.)
   uSs: { value: 2 },
   /**
-   * Diagnostic: share kept of the hand-made translucency terms (wrap, leak, "through", back-lit
-   * glow, glass-bead lens, ambient scattering, pale rim, deep / pale filter). 1 = the look as
-   * tuned; 0 = what is left is the plain surface (diffuse, specular, coat), the light crossed from
-   * the shadow maps and the single scattering, to see what the physical terms do on their own.
+   * (2026-12-07, owner: "supprimer toutes les couches qui ont été ajoutées pour tricher". Removed
+   * with the switch that faded them out: wrap, leak, the "through" lobe, the back-lit glow, the
+   * glass-bead lens and shell, the ambient glow of the flesh, the deep / pale filter, the inner
+   * tint and rim, the cloudy flesh, the dimming of direct light by the baked sky visibility. The
+   * multiple scattering below, pre-integrated round the element (ssProfile.ts), takes the place
+   * of Lambert on every material; single scattering along the line of sight is added to it; light
+   * that crossed a wall of the body comes from the shadow maps; a throat lights itself by bounces.)
    */
-  uSssTricks: { value: 1 },
-  /**
-   * Multiple scattering from the Burley profile with its single-scattering part removed,
-   * pre-integrated round the element (ssProfile.ts), on the materials that carry `single`. It
-   * replaces their Lambert diffuse and, as it rises to 1, the hand-made translucency terms on them.
-   */
-  uSsMulti: { value: 1 },
   uSsLut: { value: null as THREE.Texture | null },
   /**
    * Colour the physical terms scatter with: 0 = the surface colour, 1 = the scatter colour of
@@ -94,95 +57,34 @@ export const sss = {
   uSsSpread: { value: 1.5 },
   uSsMfp: { value: 0.05 },
   uSsG: { value: 0.5 },
-  uSsReplace: { value: 1 },
 };
 
 /** Depth range of the key lights' shadow cameras (main.ts must use the same). */
 export const SHADOW_RANGE = { near: 1, far: 20 };
 
 const SSS_FUNCTION = /* glsl */ `
-// How far each channel travels inside the material, relative to the furthest (set once per
-// fragment from the albedo, before the lights). A fixed "red goes furthest" profile is right for
-// flesh and for the orange straws, but it turned everything white beige: in milky white or mint
-// silicone no channel is favoured, so what crosses a stem must come out as neutral as it went in.
-vec3 sssReach = vec3( 1.0 );
-float sssChroma = 0.0;
-// The material's milkiness (GLOW) as it applies to this fragment: a pigmented part absorbs what a
-// white one scatters on, so the self-glow fades as the fragment gets coloured — or the cups at
-// the end of the white stems, which share their material, turn into flat, shadowless violet.
-float sssGlow = GLOW;
 // What the light is filtered by under the surface. By default the surface colour itself; a
 // material with a scatter colour of its own (INNER: white skin, coloured flesh) is white where
 // lit and takes that colour only where light has travelled inside — the surface albedo and the
 // subsurface colour of film renderers.
 vec3 sssBody = vec3( 1.0 );
-// Per-fragment factors of the four transport terms of sssDirect (set by sssSetup).
-vec3 sssWrap, sssLeak, sssThrough, sssCrossTint, sssBack;
-// 1 while the light at hand is the back light (the directional one, which casts no shadow).
-float sssRimLight = 0.0;
-// Share kept of the hand-made terms here: the diagnostic switch, and on a material that has its
-// multiple scattering worked out, what that leaves of them.
-float sssTricks = 1.0;
-vec3 sssColor( const in vec3 albedo, float depth );
-#ifdef SSS_SINGLE
+// What leaves a wall of the body when light crossed it (set by sssSetup).
+vec3 sssCrossTint = vec3( 0.0 );
 vec3 ssAlbedo = vec3( 1.0 );
+// (Physical model, docs/SSS-PLAN.md: shared with the light crossed from the shadow maps.)
+vec3 ssP, ssA, ssW, ssCylC, ssSphC, ssSigmaT, ssSigmaS, ssLightPoint;
+float ssD = 0.0, ssHead = 0.0, ssMean = 1.0;
+vec3 ssRow, ssAlphaT, ssReach, ssAlbedoMs, ssKeep;
 void ssSetup( const in vec3 n );
-#endif
+float ssMultiChannel( float u, float row, float at );
 void sssSetup( const in vec3 albedo, const in vec3 n ) {
-  sssTricks = uSssTricks;
-  #ifdef SSS_SINGLE
-  sssTricks *= 1.0 - uSsMulti;
-  #endif
   vec3 fleshHue = vDeep / max( 1e-3, max( vDeep.r, max( vDeep.g, vDeep.b ) ) );
   sssBody = albedo * mix( vec3( 1.0 ), fleshHue, INNER );
-  float hi = max( albedo.r, max( albedo.g, albedo.b ) ), lo = min( albedo.r, min( albedo.g, albedo.b ) );
-  sssChroma = saturate( 1.6 * ( hi - lo ) / max( hi, 1e-3 ) );
-  sssReach = 0.55 + 0.45 * sqrt( sssBody / max( 1e-3, max( sssBody.r, max( sssBody.g, sssBody.b ) ) ) );
-  // (A scatter colour of its own spreads the channels further apart.)
-  sssReach = mix( sssReach, sssReach * sssReach, INNER );
-  sssGlow = mix( GLOW, min( GLOW, 1.5 ), sssChroma );
-  // The rest is the same for every light: worked out here, once per fragment.
-  // Soft, coloured terminator (diffusion profile): channels that scatter further (the material's
-  // own colour) wrap further around into the shadow side. How far it wraps depends on the size
-  // of the part against the scattering distance (pre-integrated scattering, Penner): a thin stem
-  // is filled with light, a broad cushion keeps a terminator. Curvature = change of normal per
-  // unit of surface.
-  vec3 profile = sssColor( sssBody, 0.6 ) / max( 1e-3, max( sssBody.r, max( sssBody.g, sssBody.b ) ) );
-  float curvature = length( fwidth( n ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 );
-  float filled = saturate( curvature * uSssRadius * sqrt( sssGlow ) );
-  sssWrap = sssTricks * uSssWrap * mix( 0.45, 1.25, filled ) * ( 0.35 + 0.65 * profile );
-  // What comes out under a cast shadow keeps the surface's colour there: tinted, the shadow's
-  // edge would show as a change of colour instead of fading out.
-  vec3 under = mix( sssBody, albedo, 0.85 * INNER );
-  // (A translucent body carries much more light under a cast shadow: a neighbour's shadow fades
-  // into it over the scattering distance instead of drawing a line.)
-  // Flesh is not a clear gel: milkier in places, and less gets across there (never more than
-  // the even material let through on average).
-  float clear = max( 1.0 + uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
-  sssLeak = sssTricks * sssColor( under, 0.5 ) * mix( 0.18, 0.8, INNER ) * vThin * clear;
-  sssThrough = sssTricks * sssColor( sssBody, 1.2 ) * uSssScale * vThin * sqrt( sssGlow ) * clear;
-  #ifdef SSS_SINGLE
-  // (The single-scattering term below is the same light, worked out: the rough lobe gives way.)
-  sssThrough *= 1.0 - uSsReplace * step( 1e-4, uSs );
   ssAlbedo = albedo;
   ssSetup( n );
-  #endif
-  sssCrossTint = sssColor( under, 0.7 ) * uSssThrough * min( sssGlow, 2.5 ) * 0.5 * clear;
-  // (Brought back to the level of the lit colour, then deepened: a pale part glows pale, a
-  // coloured one in a richer shade of itself, never darker than it is lit.)
-  // (Less clouded than the rest: over a broad back-lit sheet the full mottling drew blotches.)
-  sssBack = sssTricks * sssColor( sssBody, 1.2 ) / max( 0.25, pow( max( sssBody.r, max( sssBody.g, sssBody.b ) ), 1.2 ) ) * uSssBack * vThin * sqrt( sssGlow ) * mix( 1.0, clear, 0.35 )
-    // Whatever its pigment, flesh warms the light that crosses it: back-lit white silicone glows
-    // peach in the film, not white.
-    // (Half way only: at full strength the white fingers of the anemone shot turned pink.)
-    * mix( vec3( 1.0 ), uSssTint * uSssTint, 0.5 - 0.2 * sssChroma );
-}
-
-// Light that travelled under the surface comes out deeper and more saturated: each channel is
-// absorbed in proportion to how little the material reflects it (albedo^k). The warm tint only
-// applies as far as the material has a colour of its own (white stays white).
-vec3 sssColor( const in vec3 albedo, float depth ) {
-  return pow( max( albedo, vec3( 1e-3 ) ), vec3( 1.0 + depth ) ) * mix( vec3( 1.0 ), uSssTint, 0.35 * sssChroma );
+  // Light that crossed a wall leaves its far side diffusely, with the albedo of the multiple
+  // scattering (its colour along the way is the extinction's, sssCrossed).
+  sssCrossTint = ssAlbedoMs * ssKeep * uSssThrough;
 }
 
 // Closed-form light inside a hollow element (bore of a straw, bell of a cup). The fragment lies
@@ -207,12 +109,12 @@ float cavityLight( const in vec3 L, const in vec3 n ) {
 // Light that crossed the material (translucent shadow maps, after Dachsbacher & Stamminger and
 // the transmittance of Jimenez et al.). The shadow map knows where the light entered; how deep
 // behind that this fragment lies is the thickness the light had to cross, and what gets through
-// is exp(−density·thickness), each channel as far as the material carries it (sssReach).
+// is exp(−σ_eff·thickness) per channel, σ_eff the diffusion's effective extinction.
 // The thickness is read as a distance, from the depth the shadow pass packs into the colour of
 // its target (uSssDepth; the depth textures themselves are comparison samplers). It used to be
 // bracketed in eight steps of comparisons, which drew patches fixed to the shadow map's texels
 // on smooth parts — a blotchy texture that slid over the beads and the body as they moved.
-#if ( defined( SSS_CROSSED ) || defined( SSS_SINGLE ) ) && defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0
+#if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0
 #define SSS_DEPTH_MAPS
 uniform sampler2D uSssDepth[ NUM_SPOT_LIGHT_SHADOWS ];
 // (As three's packDepthToRGBA packs it.)
@@ -231,7 +133,10 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
   float d = sssLightDistance( c.z );
   ivec2 size = textureSize( map, 0 );
   vec2 st = c.xy * vec2( size ) - 0.5;
-  vec3 extinction = uSssDensity / sssReach;
+  // The light that crossed the flesh by diffusion fades with the diffusion's effective
+  // extinction, σt √(3 (1 − α)) per channel: the channels the material absorbs (its α is lower)
+  // die out first, so what comes through a pink wall is red-orange.
+  vec3 extinction = ssSigmaT * 1.732 * ssAlphaT;
   #ifdef SSS_BULK
   // The body is a broad mass with the coat standing on its lit side: read at one point, the
   // thickness is that of whichever element stands in front, and the coat was printed through
@@ -249,7 +154,8 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
   thickness /= float( BULK_TAPS );
   // (The lit face and a thin sheet get the steady share; the lookup is pushed back by the
   // light's normal bias, hence the margin.)
-  return mix( vec3( uSssFill ), exp( -thickness * extinction ), smoothstep( 0.03, 0.09, thickness ) );
+  // (Nothing on the lit face: what entered there and came back out is the multiple scattering.)
+  return exp( -thickness * extinction ) * smoothstep( 0.03, 0.09, thickness );
   #else
   ivec2 corner = ivec2( floor( st ) );
   vec2 f = fract( st );
@@ -281,36 +187,47 @@ vec3 sssCrossed( sampler2D map, vec4 coord ) {
 // quadrature, t drawn in [0, d] as in the paper), after crossing dL of flesh from the light.
 // Each channel is extinguished over its own reach; the single-scattering albedo comes from the
 // scatter colour (Kulla & Conty 2017).
+#ifdef SS_FROM_VERTEX
 varying vec2 vSsGeom;
+#endif
+// (Radius of the cylinder here, radius of the sphere: world units.)
+vec2 ssGeom = vec2( 0.05 );
 const int SS_STEPS = 4;
-vec3 ssP, ssA, ssW, ssCylC, ssSphC, ssSigmaT, ssSigmaS, ssLightPoint;
-float ssD = 0.0, ssHead = 0.0, ssMean = 1.0;
 // Multiple scattering: radius of the part in mean free paths, per channel (table row), and the
 // single-scattering albedo as √(1 − α) (table channel).
-vec3 ssRow, ssAlphaT, ssReach;
 // Visibility of the light at the element's lit pole (spot keys: shadow map; set per light).
 float ssPoleVis = 1.0;
 float ssExit( const in vec3 x, const in vec3 dir ) {
   vec3 o = x - ssCylC;
   o -= ssA * dot( o, ssA );
   vec3 dd = dir - ssA * dot( dir, ssA );
-  float a2 = dot( dd, dd ), b = dot( o, dd ), c = dot( o, o ) - vSsGeom.x * vSsGeom.x;
+  float a2 = dot( dd, dd ), b = dot( o, dd ), c = dot( o, o ) - ssGeom.x * ssGeom.x;
   float tc = a2 < 1e-6 ? 1e3 : ( -b + sqrt( max( b * b - a2 * c, 0.0 ) ) ) / a2;
   vec3 os = x - ssSphC;
-  float bs = dot( os, dir ), cs = dot( os, os ) - vSsGeom.y * vSsGeom.y;
+  float bs = dot( os, dir ), cs = dot( os, os ) - ssGeom.y * ssGeom.y;
   float ts = -bs + sqrt( max( bs * bs - cs, 0.0 ) );
   // (Along the axis the cylinder never ends: the element does, a few radii on.)
-  return clamp( mix( tc, ts, ssHead ), 0.0, 6.0 * vSsGeom.y );
+  return clamp( mix( tc, ts, ssHead ), 0.0, 6.0 * ssGeom.y );
 }
 void ssSetup( const in vec3 n ) {
+  #ifdef SS_FROM_VERTEX
+  ssGeom = vSsGeom;
+  #else
+  // The body is no lathe: locally a sphere as round as the surface here (curvature, as for the
+  // wrap above), flattened towards a thin sheet where the mesh says it is one (frills).
+  float curv = length( fwidth( n ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 );
+  float R = clamp( 1.0 / max( curv, 1e-3 ), 0.03, 0.6 );
+  R = mix( R, 0.02, smoothstep( 0.3, 0.9, vThin ) );
+  ssGeom = vec2( R );
+  #endif
   ssA = normalize( vAxis );
   ssP = -vViewPosition;
   vec3 v = normalize( vViewPosition );
   vec3 nPerp = n - ssA * dot( n, ssA );
   nPerp = dot( nPerp, nPerp ) > 1e-6 ? normalize( nPerp ) : n;
-  ssCylC = ssP - nPerp * vSsGeom.x;
-  ssSphC = ssP - n * vSsGeom.y;
-  ssHead = smoothstep( 0.3, 0.7, dot( n, ssA ) );
+  ssCylC = ssP - nPerp * ssGeom.x;
+  ssSphC = ssP - n * ssGeom.y;
+  ssHead = max( smoothstep( 0.3, 0.7, dot( n, ssA ) ), SS_SPHERE );
   ssW = refract( -v, n, 1.0 / 1.4 );
   if ( dot( ssW, ssW ) < 0.5 ) ssW = -n;
   ssD = ssExit( ssP, ssW );
@@ -320,23 +237,40 @@ void ssSetup( const in vec3 n ) {
   vec3 hue = sssBody / max( 1e-3, max( sssBody.r, max( sssBody.g, sssBody.b ) ) );
   ssReach = max( pow( max( hue, vec3( 1e-3 ) ), vec3( uSsSpread ) ), vec3( 0.04 ) );
   ssSigmaT = 1.0 / max( uSsMfp * ssReach, vec3( 1e-4 ) );
-  vec3 C = clamp( mix( ssAlbedo, sssBody, uSsBody ), 0.0, 0.999 );
-  vec3 S = 4.09712 + 4.20863 * C - sqrt( 9.59217 + 41.6808 * C + 17.7126 * C * C );
-  vec3 alpha = ( 1.0 - S * S ) / ( 1.0 - uSsG * S * S );
+  // Single-scattering albedo such that the profile's albedo A(α) is the colour asked for: the
+  // inverse of Burley's fit, √(1 − α) = (1 − C) / (1 + 1.554 C). (The mapping of Kulla & Conty
+  // gave a different A than the table's and washed saturated colours out: jade came out grey.)
+  vec3 C = clamp( mix( ssAlbedo, sssBody, uSsBody ), 0.004, 0.999 );
+  vec3 at = ( 1.0 - C ) / ( 1.0 + 1.554 * C );
+  vec3 alpha = 1.0 - at * at;
   ssSigmaS = alpha * ssSigmaT;
   ssMean = dot( ssSigmaT, vec3( 1.0 / 3.0 ) );
-  float radius = mix( vSsGeom.x, vSsGeom.y, ssHead );
+  float radius = mix( ssGeom.x, ssGeom.y, ssHead );
   vec3 rho = clamp( radius / max( uSsMfp * ssReach, vec3( 1e-4 ) ), ${RHO_MIN.toFixed(3)}, ${RHO_MAX.toFixed(3)} );
   ssRow = log( rho / ${RHO_MIN.toFixed(3)} ) / log( ${(RHO_MAX / RHO_MIN).toFixed(3)} );
-  ssAlphaT = sqrt( max( 1.0 - alpha, 0.0 ) );
+  ssAlphaT = at;
+  // Albedo of the multiple scattering on a broad face (the table's last row, light at the normal).
+  float uN = ${((64 - 0.5) / 64).toFixed(5)};
+  ssAlbedoMs = vec3( ssMultiChannel( uN, 1.0, at.r ), ssMultiChannel( uN, 1.0, at.g ), ssMultiChannel( uN, 1.0, at.b ) );
+  // Without its single-scattering share the multiple scattering returns only 52 % (C = 0.3) to
+  // 79 % (C = 0.9) of the colour asked for. The single term below gives that share back only
+  // where the line of sight runs through an element of known shape (the anemone's fingers);
+  // elsewhere — the body, a heap of tubes seen end on, flat discs — everything came out a dull
+  // grey. There the multiple scattering is brought back to the painted colour (MS_KEEP).
+  ssKeep = mix( vec3( 1.0 ), C / max( ssAlbedoMs, vec3( 0.01 ) ), uSsKeep * MS_KEEP );
 }
-// One channel of the table: row, then the four albedos interpolated (piecewise linear in √(1 − α)).
+// One channel of the table: row, then the eight albedos interpolated (piecewise linear in √(1 − α)).
 float ssMultiChannel( float u, float row, float at ) {
-  vec4 k = texture2D( uSsLut, vec2( u, row * ${((48 - 1) / 48).toFixed(5)} + ${(0.5 / 48).toFixed(5)} ) );
-  const vec4 T = vec4( ${SS_ALPHA_T.map((t) => t.toFixed(3)).join(', ')} );
-  if ( at >= T.y ) return mix( k.y, k.x, saturate( ( at - T.y ) / ( T.x - T.y ) ) );
-  if ( at >= T.z ) return mix( k.z, k.y, ( at - T.z ) / ( T.y - T.z ) );
-  return mix( k.w, k.z, saturate( ( at - T.w ) / ( T.z - T.w ) ) );
+  float v = row * ${((SS_ROWS - 1) / SS_ROWS).toFixed(5)} + ${(0.5 / SS_ROWS).toFixed(5)};
+  vec4 k0 = texture2D( uSsLut, vec2( u, v * 0.5 ) );
+  vec4 k1 = texture2D( uSsLut, vec2( u, 0.5 + v * 0.5 ) );
+  float k[ 8 ] = float[ 8 ]( k0.x, k0.y, k0.z, k0.w, k1.x, k1.y, k1.z, k1.w );
+  const float T[ 8 ] = float[ 8 ]( ${SS_ALPHA_T.map((t) => t.toFixed(3)).join(', ')} );
+  if ( at >= T[ 0 ] ) return k[ 0 ];
+  for ( int i = 1; i < 8; i++ ) {
+    if ( at >= T[ i ] ) return mix( k[ i ], k[ i - 1 ], ( at - T[ i ] ) / ( T[ i - 1 ] - T[ i ] ) );
+  }
+  return k[ 7 ];
 }
 // Multiple scattering per unit of irradiance at normal incidence, times π (radiance = E · this / π).
 vec3 sssMulti( float cosT ) {
@@ -348,7 +282,7 @@ vec3 sssMulti( float cosT ) {
 vec3 ssPole( const in vec3 L ) {
   vec3 Lp = L - ssA * dot( L, ssA );
   Lp = dot( Lp, Lp ) > 1e-6 ? normalize( Lp ) : L;
-  return mix( ssCylC + Lp * vSsGeom.x, ssSphC + L * vSsGeom.y, ssHead );
+  return mix( ssCylC + Lp * ssGeom.x, ssSphC + L * ssGeom.y, ssHead );
 }
 // Radiance towards the eye per unit of light arriving from direction L (unshadowed); also leaves
 // in ssLightPoint where the light entered for the middle sample (for its visibility).
@@ -397,62 +331,28 @@ float sssSingleVis( sampler2D map, const in mat4 m, const in vec3 point ) {
 #endif
 #endif
 
-vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in vec3 crossed, const in vec3 n, const in vec3 v, const in vec3 albedo ) {
+vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in vec3 crossed, const in vec3 n ) {
   float ndl = dot( n, dl.direction );
-  vec3 ms = vec3( 0.0 );
-  #ifdef SSS_SINGLE
-  // 0. Multiple scattering, pre-integrated round the element (it replaces Lambert, see
-  //    injectScattering). On the lit face the soft shadow of the keys says what arrives; the
-  //    face turned away is in the element's own shadow, and what reaches it went in at the lit
-  //    pole: the light there is what counts.
+  // Multiple scattering, pre-integrated round the element (in place of Lambert, see
+  // injectScattering). On the lit face the soft shadow of the keys says what arrives; the face
+  // turned away is in the element's own shadow, and what reaches it went in at the lit pole: the
+  // light there is what counts.
   vec3 shadowed = dl.color / max( unshadowed, vec3( 1e-5 ) );
   vec3 arrives = unshadowed * mix( vec3( ssPoleVis ), shadowed, smoothstep( 0.0, 0.35, ndl ) );
-  ms = uSsMulti * arrives * sssMulti( ndl ) * RECIPROCAL_PI;
-  #endif
-  // 1. Soft, coloured terminator: the light wraps round into the shadow side (sssWrap).
-  vec3 wrapped = saturate( ( vec3( ndl ) + sssWrap ) / ( 1.0 + sssWrap ) );
-  wrapped *= wrapped;
-  vec3 terminator = max( wrapped - vec3( saturate( ndl ) ), 0.0 ) * albedo;
-  // The edge of the cast shadow is softened the same way: a little light leaks past it.
-  vec3 shadowLeak = ( unshadowed - dl.color ) * saturate( ndl );
-  // 2. Transmission through thin parts (lips, rims, bells, thin stalks) towards the viewer.
-  vec3 h = normalize( dl.direction + n * uSssDistortion );
-  float through = pow( saturate( dot( v, -h ) ), uSssPower );
-  vec3 throughLight = mix( dl.color, unshadowed, vThin * 0.85 );
-  vec3 light = terminator * dl.color + shadowLeak * sssLeak + through * sssThrough * throughLight;
-  // 2b. …and diffusely, whatever the angle of view: the face turned away from the light shows
-  //     the light that fell on the other side of the part. (The shadow maps hold the faces
-  //     turned away from the light: such a face is only in shadow if something else stands
-  //     between it and the light, which is what dl.color says.)
-  float backLit = saturate( ( -ndl + 0.25 ) / 1.25 );
-  //     The back light has no shadow map, so nothing says how much flesh stands behind a face:
-  //     given to every face turned to the camera it was a flat fill that outshone the key (the
-  //     picture hardly changed with the key off). From it, only the outline glows.
-  float outline = pow( 1.0 - saturate( dot( n, v ) ), 2.0 );
-  light += backLit * backLit * sssBack * mix( dl.color, unshadowed, 0.3 ) * mix( 1.0, outline, sssRimLight );
-  #ifdef SSS_BUBBLE
-  // 3. Glassy beads act as little lenses: the light that enters on the lit side is gathered into
-  //    a bright crescent on the far side, inside the bead.
-  float lens = pow( saturate( 0.25 - ndl ), 2.0 ) * ( 0.35 + 0.65 * saturate( dot( n, v ) ) );
-  light += sssTricks * lens * unshadowed * albedo * 0.55;
-  #endif
+  vec3 light = arrives * sssMulti( ndl ) * ssKeep * RECIPROCAL_PI;
   #ifdef SSS_CROSSED
-  // 4. What crossed the material arrives on the far side and in the element's own shadow: it
-  //    leaves diffusely, coloured by the depth it travelled.
-  //    Only where the filtered shadow says the light did not arrive directly: on a lit slope
-  //    the thickness is the shadow map's own error, one value per texel, and showed as patches.
-  float shaded = 1.0 - saturate( dot( dl.color, vec3( 1.0 ) ) / max( dot( unshadowed, vec3( 1.0 ) ), 1e-5 ) );
-  //    A lit face gets a steady share instead: what entered around it and scattered back out.
+  // Light that crossed a wall of the body (the elements' own walls are in the term above): what
+  // fell on the far side, at about the angle this face turns from the light, gets through by
+  // exp(−σ_eff d) and leaves diffusely. Only where the filtered shadow says the light did not
+  // arrive directly: on a lit slope the thickness is the shadow map's own error.
   #ifdef SSS_BULK
-  //    (The body's own reading already blends the two, by the mean thickness in front of it:
-  //    the filtered shadow carries the outline of each element.)
   vec3 across = crossed;
   #else
-  vec3 across = mix( vec3( uSssFill ), crossed, shaded );
+  vec3 across = crossed * ( 1.0 - saturate( dot( dl.color, vec3( 1.0 ) ) / max( dot( unshadowed, vec3( 1.0 ) ), 1e-5 ) ) );
   #endif
-  light += across * unshadowed * sssCrossTint * ( 0.35 + 0.65 * saturate( 0.4 - ndl ) ) * ( 1.0 - saturate( 1.5 * INNER ) );
+  light += across * unshadowed * max( -ndl, 0.3 ) * sssCrossTint * RECIPROCAL_PI;
   #endif
-  return light + ms;
+  return light;
 }
 `;
 
@@ -464,11 +364,11 @@ function injectScattering(chunk: string): string {
   const singleDir = '\n\t\t#ifdef SSS_SINGLE\n\t\tssPoleVis = sqrt( vVis );\n\t\tsssSingleSum += sssSingle( directLight.direction ) * directLight.color * sqrt( vVis );\n\t\t#endif';
   const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) {\n\t\t\t\tssLight *= sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssLightPoint );\n\t\t\t\tssPoleVis = sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssPole( directLight.direction ) );\n\t\t\t}\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
   return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 ssLambertless = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nvec3 sssSingleSum = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
-    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tsssRimLight = ${m.includes('getDirectionalLightInfo') ? '1.0' : '0.0'};\n\t\t#ifdef SSS_SINGLE\n\t\tssPoleVis = 1.0;\n\t\t#endif${m.includes('getDirectionalLightInfo') ? singleDir : ''}`)
+    .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tssPoleVis = 1.0;${m.includes('getDirectionalLightInfo') ? singleDir : ''}`)
     .replace(spotShadow, (m) => `${m}${singleSpot}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
     .replace(
     /RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/g,
-    (m) => `directLight.color *= cavityLight( directLight.direction, geometryNormal );\n\t\t#ifdef SSS_SINGLE\n\t\tssLambertless = reflectedLight.directDiffuse;\n\t\t#endif\n\t\t${m}\n\t\t#ifdef SSS_SINGLE\n\t\t// (Multiple scattering takes the place of the Lambert diffuse: sssDirect.)\n\t\treflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, ssLambertless, uSsMulti );\n\t\t#endif\n\t\treflectedLight.directDiffuse += sssDirect( directLight, sssUnshadowed, sssCrossedLight, geometryNormal, geometryViewDir, material.diffuseColor );`,
+    (m) => `directLight.color *= cavityLight( directLight.direction, geometryNormal );\n\t\tssLambertless = reflectedLight.directDiffuse;\n\t\t${m}\n\t\t// (Multiple scattering takes the place of the Lambert diffuse: sssDirect.)\n\t\treflectedLight.directDiffuse = ssLambertless + sssDirect( directLight, sssUnshadowed, sssCrossedLight, geometryNormal );`,
   );
 }
 
@@ -534,6 +434,12 @@ export interface FleshOptions {
    */
   single?: number;
   singleHead?: number;
+  /** The whole element is read as a sphere of radius `singleHead` widths (beads, discs, thin sheets). */
+  singleSphere?: boolean;
+  /** Bring the multiple scattering back to the painted colour (1, the default) or leave it to the single term to make up (0: the anemone's fingers). */
+  msKeep?: number;
+  /** Upper bound of the cylinder's radius, widths: thin-walled elements (bore of a straw, bell). */
+  singleMax?: number;
 }
 
 /**
@@ -563,9 +469,10 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
   const occ = opts.baseOcclusion ?? 1;
   const [g0, g1] = opts.gradRange ?? [0, 1];
   const glow = opts.glow ?? 1;
-  const single = opts.instanced ? opts.single ?? 0 : 0, singleHead = opts.singleHead ?? 0.5;
+  // (The physical model is every material's since 2026-12-07; `single` is the strength of its single-scattering part.)
+  const single = opts.single ?? 1, singleHead = opts.singleHead ?? 0.5, singleSphere = opts.singleSphere ? 1 : 0, singleMax = opts.singleMax ?? 10, msKeep = opts.msKeep ?? 1;
   const cavity = opts.cavity ?? 0, deepInside = opts.deepInside ?? 0, deepTip = opts.deepTip ?? 0, lip = opts.lip ?? 0, heap = opts.heap ?? 0;
-  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}-${single}-${singleHead}`;
+  const key = `${opts.instanced ? 'i' : 'm'}-${waveOpts.sway}-${waveOpts.height}-${occ}-${g0}-${g1}-${glow}-${opts.bubble ? 'b' : ''}-${cavity}-${deepInside}-${deepTip}-${lip}-${heap}-${opts.inner ?? 0}-${waveOpts.organic}-${mottle}-${speck}-${opts.iridescence ?? 0}-${opts.flap ?? 0}-${single}-${singleHead}-${singleSphere}-${singleMax}-${msKeep}`;
   // Depth inside the cavity in inner radii: the profile stores it for a square instance, the
   // instance's own proportions (length / width) stretch it.
   const cavDepth = 'aShade.y * length( instanceMatrix[ 1 ].xyz ) / max( length( instanceMatrix[ 0 ].xyz ), 1e-5 )';
@@ -587,12 +494,7 @@ export function makeFlesh(opts: FleshOptions): FleshSet {
   });
 
   const instanced = opts.instanced;
-  // Light that crossed the material (translucent shadow maps) is not shown on thick translucent
-  // elements, so there it is not worked out at all. (When its thickness was bracketed in a few
-  // steps of the shadow map, it came out on a fat cylinder as a pale band with a sharp edge that
-  // came and went as it swayed: seen and singled out by the owner.)
-  const crossed = (opts.inner ?? 0) < 2 / 3;
-  if (single > 0 && !sss.uSsLut.value) sss.uSsLut.value = multiScatterLut();
+  if (!sss.uSsLut.value) sss.uSsLut.value = multiScatterLut();
   color.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, sss);
     injectWaves(shader, waveOpts);
@@ -609,7 +511,7 @@ vec3 unpackColour( float v ) {
   vec3 c = vec3( v - g * 256.0, g, b ) / 255.0;
   return c * c;
 }`
-      : '';
+      : 'attribute float aOcc;';
     const vertexColor = instanced
       ? `vColor.rgb = mix( iBase.rgb, iTip, smoothstep( ${g0.toFixed(3)}, ${g1.toFixed(3)}, aGrad ) );
 vColor.rgb *= aShade.x * mix( ${occ.toFixed(3)}, 1.0, pow( smoothstep( 0.0, 0.75, aGrad ), 1.4 ) );
@@ -621,18 +523,18 @@ vDeep = unpackColour( iDeepBounce.x );
 vCav = vec3( ${cavDepth}, aShade.z, aGrad );
 vMot = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) ) * ( 46.0 / uSize ) + coatHash( instanceMatrix[ 3 ].xyz / uSize * 3.71 ) * 37.0;
 vAxis = normalize( ( modelViewMatrix * vec4( uRibbon.z > 0.5 ? ribbonTurn( coatB, coatTurn ) : coatB, 0.0 ) ).xyz );
-vVis *= ribbonOpen( coatRoot );${single > 0 ? `
+vVis *= ribbonOpen( coatRoot );${`
 // Radius of the cross-section here and of the round head, world units (single scattering).
 {
   float ssScale = sqrt( coatScale2.x ) * coatSwell * length( ( modelViewMatrix * vec4( normalize( coatM[ 0 ] ), 0.0 ) ).xyz );
-  vSsGeom = vec2( length( position.xz ), ${singleHead.toFixed(3)} ) * ssScale;
-}` : ''}`
-      : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\nvVis = ribbonOpen( position );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
+  vSsGeom = vec2( min( length( position.xz ), ${singleMax.toFixed(3)} ), ${singleHead.toFixed(3)} ) * ssScale;
+}`}`
+      : 'vMot = position * ( 46.0 / uSize );\nvThin = aThin;\n// (aOcc: the sky a revolved part does not see, deep in a throat: builder.ts.)\nvVis = ribbonOpen( position ) * ( 1.0 - aOcc );\nvBounce = vec3( 0.0 );\nvDeep = vec3( 0.0 );\nvCav = vec3( 0.0 );\nvAxis = vec3( 0.0, 1.0, 0.0 );';
     // vCav: x = depth inside the cavity (inner radii, 0 outside), y = lip, z = root → tip.
     const varyings = 'varying float vThin;\nvarying float vVis;\nvarying vec3 vBounce;\nvarying vec3 vDeep;\nvarying vec3 vCav;\nvarying vec3 vAxis;\nvarying vec3 vMot;';
 
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${varyings}\n${vertexDecl}${single > 0 ? '\nvarying vec2 vSsGeom;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${varyings}\n${vertexDecl}${instanced ? '\nvarying vec2 vSsGeom;' : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>\n${vertexColor}`);
 
     shader.fragmentShader = shader.fragmentShader
@@ -640,18 +542,15 @@ vVis *= ribbonOpen( coatRoot );${single > 0 ? `
         '#include <common>',
         `#include <common>
 ${varyings}
-uniform float uBounce, uDirectOcc, uMottle, uSpeck;
-uniform float uSssDistortion, uSssPower, uSssScale, uSssAmbient, uSssStudio, uSssWrap, uSssDensity, uSssThrough, uSssFill, uSssBack, uSssCloud, uSssRadius, uSssDeep, uSssPale, uInnerTint, uInnerRim;
-uniform vec3 uSssTint;
-${opts.bubble ? '#define SSS_BUBBLE' : ''}
-${crossed ? '#define SSS_CROSSED' : ''}
-${crossed && !instanced ? '#define SSS_BULK' : ''}
-${single > 0 ? '#define SSS_SINGLE' : ''}
-uniform float uSs, uSsMfp, uSsG, uSsReplace, uSssTricks, uSsMulti, uSsBody, uSsSpread;
+uniform float uBounce, uMottle, uSpeck, uCavityBounce, uSsKeep, uSssThrough;
+${instanced ? '' : '#define SSS_CROSSED\n#define SSS_BULK'}
+#define SSS_SINGLE
+${instanced ? '#define SS_FROM_VERTEX' : ''}
+const float SS_SPHERE = ${singleSphere.toFixed(1)};
+const float MS_KEEP = ${msKeep.toFixed(1)};
+uniform float uSs, uSsMfp, uSsG, uSsBody, uSsSpread;
 uniform sampler2D uSsLut;
 const float SINGLE = ${single.toFixed(3)};
-const float GLOW = ${glow.toFixed(3)};
-const float BUBBLE = ${opts.bubble ? '1.0' : '0.0'};
 const float CAVITY = ${cavity.toFixed(3)};
 const float HEAP = ${heap.toFixed(3)};
 const float INNER = ${(opts.inner ?? 0).toFixed(3)};
@@ -735,62 +634,23 @@ float heapSky = mix( 1.0, smoothstep( -1.0, 0.45, dot( geometryNormal, normalize
 float skyVis = vVis * cavSky * heapSky;
 reflectedLight.indirectDiffuse *= skyVis;
 reflectedLight.indirectSpecular *= mix( 1.0, skyVis, 0.85 );
-float directVis = mix( 1.0, skyVis, uDirectOcc );
-reflectedLight.directDiffuse *= directVis;
-reflectedLight.directSpecular *= directVis;
-reflectedLight.indirectDiffuse += vBounce * material.diffuseColor * uBounce;
-reflectedLight.indirectDiffuse += sssTricks * sssColor( material.diffuseColor, 0.4 ) * vThin * uSssAmbient * uSssStudio * sssGlow * sqrt( skyVis ) * max( 1.0 + 0.5 * uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
-// Glassy beads are thin milky shells, not solid white balls: what leaves towards the eye depends
-// on how much shell the line of sight crosses. Edge-on (the rim) it is the brightest part; just
-// inside, the sight goes through to the dim heap below; and the middle picks up the light the
-// bead gathers like a lens. Applied to all the diffuse light, so a lit bead reads as a pale ring
-// around a dimmer disc with a soft core instead of clipping to a flat white dot; the pinpoint
-// highlight is left to the clearcoat.
+// (Direct light is the shadow maps' and the contact shadows' business: dimming it by the baked
+// sky visibility as well, uDirectOcc, was taken out with the other hand-made terms.)
+reflectedLight.indirectDiffuse += vBounce * material.diffuseColor * uBounce;${instanced ? '' : `
+// Inside a throat the wall faces itself: light that enters bounces from wall to wall, each bounce
+// filtered by the flesh's colour. In an enclosure that sees itself over a share o of its view,
+// E = E0 + ρ o E, so E = E0 / (1 − ρ o) per channel (the closed sum of every bounce): a pink
+// cavity glows red-orange towards its back (the trunk's throat in the film). ρ is the
+// multiple-scattering albedo with the physical model. (o: the sky the wall does not see, aOcc.)
 {
-  float mu = saturate( dot( geometryNormal, geometryViewDir ) );
-  float shell = 0.62 + 0.7 * pow( 1.0 - mu, 1.5 ) + 0.2 * smoothstep( 0.75, 1.0, mu );
-  reflectedLight.directDiffuse *= mix( 1.0, shell, BUBBLE );
-  reflectedLight.indirectDiffuse *= mix( 1.0, shell, BUBBLE );
-}
-// Where little light arrives, what does arrive has travelled far inside the material and has
-// been filtered by it at every step: shadows of a milky solid are not grey, they are a deeper,
-// more saturated version of its colour (the red-orange slots between pale straws). The
-// brightest channel is left alone, the others sink.
-{
-  vec3 hue = material.diffuseColor / max( 1e-3, max( material.diffuseColor.r, max( material.diffuseColor.g, material.diffuseColor.b ) ) );
-  float arriving = dot( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3( 0.3333 ) ) / max( dot( material.diffuseColor, vec3( 0.3333 ) ), 0.03 );
-  // Parts buried among their neighbours (baked sky visibility) are reached the same way.
-  float buried = max( 1.0 - smoothstep( 0.0, 0.9, arriving ), 0.9 * ( 1.0 - skyVis ) * ( 1.0 - INNER ) );
-  // (With a scatter colour the filter is that colour, and only the light that arrives drives it:
-  // the baked visibility is per vertex and would draw straight boundaries across an element.)
-  hue = mix( hue, sssBody / max( 1e-3, max( sssBody.r, max( sssBody.g, sssBody.b ) ) ), INNER );
-  // …and it must not follow the light that arrives here at all: the edge of a neighbour's cast
-  // shadow is a straight line across the element, and a filter keyed to the light turns it into
-  // a white / tinted boundary that moves as the elements sway. Light that reaches the root of a
-  // translucent element has come down its length from the tip, more filtered the lower it gets
-  // and the deeper the element stands among its neighbours — both continuous along it.
-  float down = 1.0 - smoothstep( 0.05, 0.95, vCav.z );
-  // Seen face-on the sight goes into the flesh; along the silhouette it only crosses the skin:
-  // the middle of an element is a little more tinted than its outline (view-dependent, smooth).
-  float rimEdge = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 2.2 );
-  buried = mix( buried, uInnerTint * ( 0.09 + 0.14 * ( 1.0 - rimEdge ) + 0.55 * down * mix( 0.6, 1.0, 1.0 - vVis ) ), INNER );
-  // The other end of the same law: where a lot of light arrives, most of what comes back has
-  // only crossed the first layers of the material and is hardly filtered, so fully lit faces
-  // are paler than the pigment (the cream faces of the orange straws, the pale lavender of the
-  // lit cups in the film), while the dominant channel keeps its level.
-  float lit = smoothstep( 0.5, 2.0, arriving );
-  vec3 deep = pow( max( hue, vec3( 1e-3 ) ), vec3( sssTricks * ( uSssDeep * buried - uSssPale * lit * ( 1.0 - INNER ) ) ) );
-  reflectedLight.directDiffuse *= deep;
-  reflectedLight.indirectDiffuse *= deep;
-  // …and that skin scatters the surrounding light back: a pale, luminous rim around each
-  // translucent element (untinted, added after the filter).
-  reflectedLight.indirectDiffuse += sssTricks * INNER * rimEdge * uInnerRim * uSssAmbient * uSssStudio * material.diffuseColor * mix( 0.55, 1.0, vVis );
-}
-#ifdef SSS_SINGLE
-// Single scattering is added after the filter above: its colour is already the material's own
-// extinction, filtering it again would count the depth twice.
-reflectedLight.directDiffuse += sssSingleSum * uSs * SINGLE;
-#endif`,
+  float o = ( 1.0 - vVis ) * uCavityBounce;
+  vec3 rho = min( ssAlbedoMs * ssKeep, vec3( 0.97 ) );
+  vec3 gain = 1.0 / max( 1.0 - rho * o, vec3( 0.05 ) );
+  reflectedLight.directDiffuse *= gain;
+  reflectedLight.indirectDiffuse *= gain;
+}`}
+// Single scattering along the line of sight (its colour is the material's own extinction).
+reflectedLight.directDiffuse += sssSingleSum * uSs * SINGLE;`,
       )
       // A sub-pixel glint can be hundreds of times brighter than its neighbours; averaged with
       // them by the multisample resolve it still saturates the pixel, and it comes and goes as

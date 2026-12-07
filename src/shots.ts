@@ -21,10 +21,11 @@ export const SHOTS: Record<string, Shot> = {
     // (Closer and lower since the creature was made shorter and smaller, four folds instead of five:
     // its lower edge now sits near the bottom of the frame, where the film's columns run on out of it.)
     camera: { position: [0.13, 2.29, 4.97], target: [0.13, 0.05, 0.2], fov: 20 },
-    // Little ambient light and full occlusion: with the milky defaults the slots between the
-    // sheets only go dark if nothing but the key reaches them.
+    // (Environment 0.06 and occlusion 1.5 while the flesh had an ambient glow of its own; with the
+    // physical subsurface model only, 2026-12-07, 0.3 and 0.8: lit orange value 0.46 → 0.56
+    // against the film's 0.66, mean |diff| 61 → 57.)
     // (exposure … backdropX: the general defaults the shot was lit under, before they became the owner's.)
-    render: { exposure: 1.0, sssAmount: 0.75, vignette: 0.14, backdropX: 0.5, aperture: 1.0, keyX: -1, keyY: 8, keyZ: 0.4, keyDistance: 4.5, keyLight: 17, environment: 0.06, backLight: 0.6, shadow: 1.0, keySize: 1.2, directOcc: 1.0, ao: 1.5, backlit: 0.8, gi: 1.78, sssAmbient: 0.66,
+    render: { exposure: 1.0, sssAmount: 0.75, vignette: 0.14, backdropX: 0.5, aperture: 1.0, keyX: -1, keyY: 8, keyZ: 0.4, keyDistance: 4.5, keyLight: 17, environment: 0.3, backLight: 0.6, shadow: 1.0, keySize: 1.2, ao: 0.8, gi: 1.78,
       // Grade fitted on the film frame (tools/fitgrade.py --colours): blacker reds, a blue floor
       // in the shadows (the film's dark oranges are less saturated than ours), backdrop unchanged.
       gradeSlopeR: 1.046, gradeSlopeG: 1.015, gradeSlopeB: 0.995, gradeOffsetR: -0.027, gradeOffsetG: -0.006, gradeOffsetB: 0.04, gradePowerR: 0.977, gradePowerG: 0.999, gradePowerB: 1.152 },
@@ -41,6 +42,6 @@ export const SHOTS: Record<string, Shot> = {
     // that carries light under its surface would not show this dark, is halved, the key is softer
     // and the back light stronger. (Was: environment 0.24, keyLight 5.54, backLight 2.5, ao 1.3,
     // subsurface blur 0.03 / 0.53 from the general defaults.)
-    render: { exposure: 0.83, environment: 0.3, keyLight: 3, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, directOcc: 0.47, backLight: 3.5, ao: 0.5, gi: 1.78, vignette: 0.04, sssAmbient: 0.66, keySize: 1.55, sssRadius: 0.06, sssAmount: 0.7 },
+    render: { exposure: 0.83, environment: 0.3, keyLight: 3, keyX: -4.5, keyY: 6.2, keyZ: 3.2, keyDistance: 8, shadow: 0.38, backLight: 3.5, ao: 0.5, gi: 1.78, vignette: 0.04, keySize: 1.55, sssRadius: 0.06, sssAmount: 0.7 },
   },
 };

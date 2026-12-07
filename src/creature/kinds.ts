@@ -13,7 +13,8 @@ const fingerFlesh = (height: number) =>
   // Fat milky tentacles: matte, light bleeding through, roots in the shade of the pack.
   makeFlesh({ instanced: true, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.12, glow: 1.8, inner: 0.7, speck: 0.22, organic: 1.5, sway: 1, height, baseOcclusion: 0.55, gradRange: [0.1, 0.85],
     // Single scattering along the line of sight (docs/SSS-PLAN.md, phase 1 prototype).
-    single: 1 });
+    // (Their single term gives back the share the multiple scattering leaves out: no MS_KEEP.)
+    single: 1, msKeep: 0 });
 const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
 
 export const PRIMS: Record<Kind, () => Primitive> = {
@@ -62,32 +63,35 @@ export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
   hair: () => club(11, 0.16, 8),
 };
 
+// Every material carries the physical subsurface model (flesh.ts, docs/SSS-PLAN.md): the local
+// shape it is read as is a cylinder round the axis ending in a round head of `singleHead` widths,
+// a sphere (`singleSphere`), or a thin wall (`singleMax` caps the cylinder's radius).
 export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   // Soft silicone look of the reference: broad, low highlights, almost no sheen (sheen washes the
   // colours out), and roots sunk in shadow between packed elements.
   body: makeFlesh({ instanced: false, roughness: 0.66, clearcoat: 0.06, sheen: 0.05, speck: 0.15, iridescence: 1 }),
-  straw: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.45, organic: 0.7, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
-  pearl: makeFlesh({ instanced: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, iridescence: 0.5, bubble: true, heap: 0.8 }),
-  trumpet: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
+  straw: makeFlesh({ instanced: true, singleMax: 0.08, singleHead: 0.08, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.45, organic: 0.7, sheen: 0.08, sway: 0.5, baseOcclusion: 0.3, gradRange: [0.15, 1], cavity: 1, deepInside: 0.85, lip: 0.6 }),
+  pearl: makeFlesh({ instanced: true, singleSphere: true, mottle: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.08, sheen: 0.05, sway: 0, baseOcclusion: 0.5, gradRange: [0, 1], glow: 2.2, iridescence: 0.5, bubble: true, heap: 0.8 }),
+  trumpet: makeFlesh({ instanced: true, singleMax: 0.12, singleHead: 0.1, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
   clubLong: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
   clubShort: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
-  bead: makeFlesh({ instanced: true, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
-  coin: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
-  bristle: makeFlesh({ instanced: true, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
+  bead: makeFlesh({ instanced: true, singleSphere: true, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
+  coin: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.08, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
+  bristle: makeFlesh({ instanced: true, singleHead: 0.45, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
   // Glossy discs on stalks, swaying with the fur they stand in.
-  paddle: makeFlesh({ instanced: true, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, organic: 0.6, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
+  paddle: makeFlesh({ instanced: true, singleHead: 0.08, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.2, organic: 0.6, sheen: 0, sway: 1, height: 2.2, baseOcclusion: 0.6, gradRange: [0.3, 0.85] }),
   // Waxy, matte silicone spines and rods, packed: no gloss to speak of, light held inside, roots
   // sunk in the coloured shade of the pack.
-  spine: makeFlesh({ instanced: true, roughness: 0.72, clearcoat: 0.04, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.7, inner: 0.55, organic: 1.1, sway: 1, baseOcclusion: 0.38, gradRange: [0.05, 0.9] }),
+  spine: makeFlesh({ instanced: true, singleHead: 0.27, roughness: 0.72, clearcoat: 0.04, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.7, inner: 0.55, organic: 1.1, sway: 1, baseOcclusion: 0.38, gradRange: [0.05, 0.9] }),
   rod: makeFlesh({ instanced: true, roughness: 0.7, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.6, inner: 0.5, organic: 0.9, sway: 1, baseOcclusion: 0.4, gradRange: [0.1, 0.92] }),
   hair: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5, sheen: 0.1, glow: 2, sway: 1, height: 11, baseOcclusion: 0.3, gradRange: [0.2, 0.95] }),
-  drum: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.12, clearcoatRoughness: 0.45, sheen: 0.06, glow: 1.6, sway: 0, baseOcclusion: 0.7, gradRange: [0, 1] }),
+  drum: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.3, roughness: 0.6, clearcoat: 0.12, clearcoatRoughness: 0.45, sheen: 0.06, glow: 1.6, sway: 0, baseOcclusion: 0.7, gradRange: [0, 1] }),
   // Nacre: smooth and satin, a soft broad highlight on each scale. Shingled by construction
   // (archetypes/ecailles.ts): neither simulated nor fitted, so it is in neither table below.
-  scale: makeFlesh({ instanced: true, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.11, iridescence: 1, baseOcclusion: 0.8, gradRange: [0, 1] }),
+  scale: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.06, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.11, iridescence: 1, baseOcclusion: 0.8, gradRange: [0, 1] }),
   // The same nacre on a stem: placed so that no two can meet (archetypes/ecailles.ts), and nodding
   // together about their roots (flap), so neither simulated nor rigid.
-  tack: makeFlesh({ instanced: true, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.09, iridescence: 1, baseOcclusion: 0.55, gradRange: [0.2, 0.9] }),
+  tack: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.06, mottle: 0.5, roughness: 0.3, clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.09, iridescence: 1, baseOcclusion: 0.55, gradRange: [0.2, 0.9] }),
   fingerS: fingerFlesh(FINGER.fingerS),
   finger: fingerFlesh(FINGER.finger),
   fingerL: fingerFlesh(FINGER.fingerL),

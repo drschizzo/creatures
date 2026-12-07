@@ -73,7 +73,9 @@ scene.add(back);
 // (side / front: the key swings round towards the camera — coats of spines only light up when lit
 // along their length — and back: the back light, whose glow through thin parts flattens the forms
 // and turns every colour orange when nothing else competes with it.)
-export const DARK_STUDIO = { ambient: 0.25, key: 1.3, shadow: 2.4, side: 0.6, front: 2, back: 0.15 };
+// (key 1.3 → 2 on 2026-12-07 with the physical subsurface model: the hand-made glow no longer
+// lifts the lit faces; set against the film's jade arch.)
+export const DARK_STUDIO = { ambient: 0.25, key: 2, shadow: 2.4, side: 0.6, front: 2, back: 0.15 };
 
 /** Sets the lights from the render settings. `dark`: a dark studio (palette), with less bounce light. */
 export function applyLighting(render: RenderSettings, dark: boolean) {
@@ -81,9 +83,7 @@ export function applyLighting(render: RenderSettings, dark: boolean) {
   // Dark studio: less bounce light, so the key models the forms more (as in the black-backdrop shots).
   scene.environmentIntensity = render.environment * (dark ? 0.55 : 1);
   // The film's black-backdrop shots are lit by the key almost alone: forms turn from pale, fully
-  // lit crowns to deep saturated shade. The ambient scattering of the flesh (a light of its own,
-  // right for a white studio) is turned down there, and the key and its shadows up.
-  sss.uSssStudio.value = dark ? DARK_STUDIO.ambient : 1;
+  // lit crowns to deep saturated shade, the key and its shadows up.
   const keyGain = dark ? DARK_STUDIO.key : 1;
   // Same illuminance at the subject as a directional light of intensity keyLight.
   keyCentre.set(render.keyX * (dark ? DARK_STUDIO.side : 1), render.keyY, render.keyZ * (dark ? DARK_STUDIO.front : 1)).setLength(render.keyDistance);

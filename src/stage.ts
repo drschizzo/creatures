@@ -68,6 +68,13 @@ const keyU = new THREE.Vector3(), keyV = new THREE.Vector3();
 export const back = new THREE.DirectionalLight(0xffffff, 2.6);
 back.position.set(2.5, 3, -6);
 scene.add(back);
+// Floor bounce (dark studio): the key's light thrown back up by the studio floor, a dim warm grey
+// from below and nothing from above. Without it a creature seen from below was black under a
+// blown crown (owner, 2026-12-08). A hemisphere light is one term of the ambient light, not a
+// turn of the light loop: it stays in the scene, at 0 in the light studio (no recompile on a
+// change of palette).
+export const floor = new THREE.HemisphereLight(0x000000, 0xd8d0c4, 0);
+scene.add(floor);
 
 /** Dark studio (dark palettes): share of the ambient scattering kept, gain of the key and of its shadows. */
 // (side / front: the key swings round towards the camera — coats of spines only light up when lit
@@ -75,7 +82,9 @@ scene.add(back);
 // and turns every colour orange when nothing else competes with it.)
 // (key 1.3 → 2 on 2026-12-07 with the physical subsurface model: the hand-made glow no longer
 // lifts the lit faces; set against the film's jade arch.)
-export const DARK_STUDIO = { ambient: 0.25, key: 2, shadow: 2.4, side: 0.6, front: 2, back: 0.15 };
+// (floor: the floor bounce's intensity, 2026-12-08: under the anemone 36 → 50 of 255 on average,
+// its crown 102 → 105; at 2 the forms went flat.)
+export const DARK_STUDIO = { ambient: 0.25, key: 2, shadow: 2.4, side: 0.6, front: 2, back: 0.15, floor: 1 };
 
 /** Sets the lights from the render settings. `dark`: a dark studio (palette), with less bounce light. */
 export function applyLighting(render: RenderSettings, dark: boolean) {
@@ -105,6 +114,7 @@ export function applyLighting(render: RenderSettings, dark: boolean) {
   sss.uKeySpan.value = 1.2 * render.keySize * render.shadowSoftness;
   sss.uKeyScale.value = keys[0].shadow.mapSize.x / (2 * Math.tan(render.keyAngle * focus));
   back.intensity = render.backLight * (dark ? DARK_STUDIO.back : 1);
+  floor.intensity = dark ? DARK_STUDIO.floor : 0;
   controls.autoRotate = render.autoRotate;
   // The shadow pass draws with each material's depth material, which packs the depth into the
   // colour of the map: that is where the flesh shader reads how thick the lit element is.

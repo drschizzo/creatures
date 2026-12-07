@@ -249,6 +249,23 @@ against the film, where a body is almost always fully hidden under layered eleme
     already noted for this seed); prune 0.65 → 0.9 s. Chenille now keeps all its rods and
     spines; urchin 4 104 of 4 220. Sheet: `captures/pompom-holes-before-after.jpg`.
   - Still visible: the skin at the very crown of a tuft, where bristles fan out end on.
+- **Dark studio: black from below, white on top** (owner, 2026-12-08, anemone 536565931). Not
+  the shadow optimisation: the pre-optimisation shader gives the same picture (boxOnce darkens
+  the underside by ~15 % only). The dark studio's key is doubled and overhead and nothing lit the
+  underside (the studio environment's floor is at 12 % of the walls, and at 0.55 of it). Added a
+  floor bounce (stage.ts `floor`, a hemisphere light: black above, warm grey below, at
+  DARK_STUDIO.floor = 1, 0 in the light studio). Underside of the anemone, mean over the creature:
+  36 → 50 of 255; crown 102 → 105; at 2 the forms went flat. No measurable cost
+  (`captures/anemone-floor-bounce.jpg`: below and above, before / after).
+- **Grain on the lit tips with boxOnce** (owner, 2026-12-08: "un effet bizarre sur
+  l'eclairage" since the optimisation). The shared pole lookup gave each map only POLE_TAPS/4
+  taps, interleaved from one Vogel disk with the same rotation: a fine crosshatched grain on the
+  lit, back-scattering tips, where the old per-key lookup (6 per key, rotated per key) was
+  smooth. Now each map takes its own full Vogel disk of POLE_SHARE taps, rotated by the golden
+  angle per map, and pole = 32 (8 per map). Grain (mean |image − median 5×5|, close-up of straws
+  838877425): before the optimisation 0.62, pole 16 0.69, pole 24 0.62, pole 32 0.59. Frame
+  (same view): per key 21.2 ms, box 16 18.5, 24 18.8, 32 19.6 ms
+  (`captures/pole-grain-16-32-old.jpg`: 16, 32, before).
 - **Trunk: the neck's foot stood proud of the heap on some seeds** (owner, 2026-12-08). The neck
   starts at 0.45 R along the axis with its swollen foot 0.92 R wide, wider than the core ball
   (0.7 R): only the buds hid it, and on a sparse or low heap a ribbed ring with an edge showed.

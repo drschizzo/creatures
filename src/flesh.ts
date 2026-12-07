@@ -74,7 +74,7 @@ export const SHADOW_RANGE = { near: 1, far: 20 };
  * PIXEL-PERFECT.md). `stub` (diagnostic): s, p, c stub out the soft shadow, the pole, the light
  * crossed.
  */
-export const shadowQuality = { search: 6, taps: 8, pole: 16, boxOnce: true, stub: '' };
+export const shadowQuality = { search: 6, taps: 8, pole: 32, boxOnce: true, stub: '' };
 
 const softShadow = () => /* glsl */ `
 // ----- soft shadows of the soft box (after shadowmap_pars_fragment) ---------------------------
@@ -175,7 +175,7 @@ float sssPoleBox( const in vec3 point ) {
         if ( sssPoleR >= 0.0 ) {
           ivec2 size = textureSize( uSssDepth[ i ], 0 );
           for ( int k = 0; k < POLE_SHARE; k++ ) {
-            vec2 st = c.xy * vec2( size ) + vogelDiskSample( k * NUM_SPOT_LIGHT_SHADOWS + UNROLLED_LOOP_INDEX, POLE_TAPS, phi ) * sssPoleR;
+            vec2 st = c.xy * vec2( size ) + vogelDiskSample( k, POLE_SHARE, phi + float( UNROLLED_LOOP_INDEX ) * 3.883 ) * sssPoleR;
             float entered = sssLightDistance( dot( texelFetch( uSssDepth[ i ], clamp( ivec2( st ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
             occ += smoothstep( 0.02, 0.06, mine - entered );
           }

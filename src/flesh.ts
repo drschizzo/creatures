@@ -67,6 +67,13 @@ export const sss = {
    * (its rough stand-in) it replaces on the materials that have it.
    */
   uSs: { value: 1 },
+  /**
+   * Diagnostic: share kept of the hand-made translucency terms (wrap, leak, "through", back-lit
+   * glow, glass-bead lens, ambient scattering, pale rim, deep / pale filter). 1 = the look as
+   * tuned; 0 = what is left is the plain surface (diffuse, specular, coat), the light crossed from
+   * the shadow maps and the single scattering, to see what the physical terms do on their own.
+   */
+  uSssTricks: { value: 1 },
   uSsMfp: { value: 0.05 },
   uSsG: { value: 0.4 },
   uSsReplace: { value: 1 },
@@ -117,7 +124,7 @@ void sssSetup( const in vec3 albedo, const in vec3 n ) {
   vec3 profile = sssColor( sssBody, 0.6 ) / max( 1e-3, max( sssBody.r, max( sssBody.g, sssBody.b ) ) );
   float curvature = length( fwidth( n ) ) / max( length( fwidth( vViewPosition ) ), 1e-5 );
   float filled = saturate( curvature * uSssRadius * sqrt( sssGlow ) );
-  sssWrap = uSssWrap * mix( 0.45, 1.25, filled ) * ( 0.35 + 0.65 * profile );
+  sssWrap = uSssTricks * uSssWrap * mix( 0.45, 1.25, filled ) * ( 0.35 + 0.65 * profile );
   // What comes out under a cast shadow keeps the surface's colour there: tinted, the shadow's
   // edge would show as a change of colour instead of fading out.
   vec3 under = mix( sssBody, albedo, 0.85 * INNER );
@@ -126,8 +133,8 @@ void sssSetup( const in vec3 albedo, const in vec3 n ) {
   // Flesh is not a clear gel: milkier in places, and less gets across there (never more than
   // the even material let through on average).
   float clear = max( 1.0 + uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
-  sssLeak = sssColor( under, 0.5 ) * mix( 0.18, 0.8, INNER ) * vThin * clear;
-  sssThrough = sssColor( sssBody, 1.2 ) * uSssScale * vThin * sqrt( sssGlow ) * clear;
+  sssLeak = uSssTricks * sssColor( under, 0.5 ) * mix( 0.18, 0.8, INNER ) * vThin * clear;
+  sssThrough = uSssTricks * sssColor( sssBody, 1.2 ) * uSssScale * vThin * sqrt( sssGlow ) * clear;
   #ifdef SSS_SINGLE
   // (The single-scattering term below is the same light, worked out: the rough lobe gives way.)
   sssThrough *= 1.0 - uSsReplace * step( 1e-4, uSs );
@@ -137,7 +144,7 @@ void sssSetup( const in vec3 albedo, const in vec3 n ) {
   // (Brought back to the level of the lit colour, then deepened: a pale part glows pale, a
   // coloured one in a richer shade of itself, never darker than it is lit.)
   // (Less clouded than the rest: over a broad back-lit sheet the full mottling drew blotches.)
-  sssBack = sssColor( sssBody, 1.2 ) / max( 0.25, pow( max( sssBody.r, max( sssBody.g, sssBody.b ) ), 1.2 ) ) * uSssBack * vThin * sqrt( sssGlow ) * mix( 1.0, clear, 0.35 )
+  sssBack = uSssTricks * sssColor( sssBody, 1.2 ) / max( 0.25, pow( max( sssBody.r, max( sssBody.g, sssBody.b ) ), 1.2 ) ) * uSssBack * vThin * sqrt( sssGlow ) * mix( 1.0, clear, 0.35 )
     // Whatever its pigment, flesh warms the light that crosses it: back-lit white silicone glows
     // peach in the film, not white.
     // (Half way only: at full strength the white fingers of the anemone shot turned pink.)
@@ -356,7 +363,7 @@ vec3 sssDirect( const in IncidentLight dl, const in vec3 unshadowed, const in ve
   // 3. Glassy beads act as little lenses: the light that enters on the lit side is gathered into
   //    a bright crescent on the far side, inside the bead.
   float lens = pow( saturate( 0.25 - ndl ), 2.0 ) * ( 0.35 + 0.65 * saturate( dot( n, v ) ) );
-  light += lens * unshadowed * albedo * 0.55;
+  light += uSssTricks * lens * unshadowed * albedo * 0.55;
   #endif
   #ifdef SSS_CROSSED
   // 4. What crossed the material arrives on the far side and in the element's own shadow: it
@@ -568,7 +575,7 @@ ${opts.bubble ? '#define SSS_BUBBLE' : ''}
 ${crossed ? '#define SSS_CROSSED' : ''}
 ${crossed && !instanced ? '#define SSS_BULK' : ''}
 ${single > 0 ? '#define SSS_SINGLE' : ''}
-uniform float uSs, uSsMfp, uSsG, uSsReplace;
+uniform float uSs, uSsMfp, uSsG, uSsReplace, uSssTricks;
 const float SINGLE = ${single.toFixed(3)};
 const float GLOW = ${glow.toFixed(3)};
 const float BUBBLE = ${opts.bubble ? '1.0' : '0.0'};
@@ -659,7 +666,7 @@ float directVis = mix( 1.0, skyVis, uDirectOcc );
 reflectedLight.directDiffuse *= directVis;
 reflectedLight.directSpecular *= directVis;
 reflectedLight.indirectDiffuse += vBounce * material.diffuseColor * uBounce;
-reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin * uSssAmbient * uSssStudio * sssGlow * sqrt( skyVis ) * max( 1.0 + 0.5 * uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
+reflectedLight.indirectDiffuse += uSssTricks * sssColor( material.diffuseColor, 0.4 ) * vThin * uSssAmbient * uSssStudio * sssGlow * sqrt( skyVis ) * max( 1.0 + 0.5 * uSssCloud * ( fleshCloud - 0.5 ), 0.0 );
 // Glassy beads are thin milky shells, not solid white balls: what leaves towards the eye depends
 // on how much shell the line of sight crosses. Edge-on (the rim) it is the brightest part; just
 // inside, the sight goes through to the dim heap below; and the middle picks up the light the
@@ -699,12 +706,12 @@ reflectedLight.indirectDiffuse += sssColor( material.diffuseColor, 0.4 ) * vThin
   // are paler than the pigment (the cream faces of the orange straws, the pale lavender of the
   // lit cups in the film), while the dominant channel keeps its level.
   float lit = smoothstep( 0.5, 2.0, arriving );
-  vec3 deep = pow( max( hue, vec3( 1e-3 ) ), vec3( uSssDeep * buried - uSssPale * lit * ( 1.0 - INNER ) ) );
+  vec3 deep = pow( max( hue, vec3( 1e-3 ) ), vec3( uSssTricks * ( uSssDeep * buried - uSssPale * lit * ( 1.0 - INNER ) ) ) );
   reflectedLight.directDiffuse *= deep;
   reflectedLight.indirectDiffuse *= deep;
   // …and that skin scatters the surrounding light back: a pale, luminous rim around each
   // translucent element (untinted, added after the filter).
-  reflectedLight.indirectDiffuse += INNER * rimEdge * uInnerRim * uSssAmbient * uSssStudio * material.diffuseColor * mix( 0.55, 1.0, vVis );
+  reflectedLight.indirectDiffuse += uSssTricks * INNER * rimEdge * uInnerRim * uSssAmbient * uSssStudio * material.diffuseColor * mix( 0.55, 1.0, vVis );
 }
 #ifdef SSS_SINGLE
 // Single scattering is added after the filter above: its colour is already the material's own

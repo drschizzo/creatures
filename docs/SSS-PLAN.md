@@ -171,3 +171,32 @@ both shots.
   decide strength / g; then try the chroma of the shadow side (single scattering only carries
   colour through σt per channel — a larger spread of `sssReach` for this term, or Phase 3's
   multiple-scattering profile, is where the deep colour must come from).
+- 2026-12-07, later: **the owner sees very little difference** and suspects the hand-made terms
+  hide the new one. Measured with a diagnostic switch, `sss.uSssTricks` (panel "diagnostic:
+  hand-made terms", default 1 = unchanged look; 0 removes wrap, leak, "through", back-lit glow,
+  bead lens, ambient scattering, pale rim and the deep / pale filter). Anemone shot, pose frozen
+  (`render.animate = false`), one page load, mean |diff| per channel / 255:
+  | comparison | R | G | B |
+  |---|---|---|---|
+  | same settings twice (grain, motes: the noise floor) | 3.0 | 3.0 | 3.0 |
+  | single scattering on/off, hand-made terms on | 3.8 | 3.7 | 4.0 |
+  | single scattering on/off, hand-made terms off | 8.3 | 7.1 | 8.0 |
+  | hand-made terms on/off (single scattering off) | 44.7 | 37.6 | 42.1 |
+  Mean image level: terms on ≈ (167, 157, 159), off ≈ (123, 121, 118). So the owner is right: on
+  top of the hand-made terms the new one is barely above the noise. And with them off the fingers
+  are **grey plaster** (`captures/tricks-sheet.png`, not in git): the milky, pink look is entirely
+  made by the hand-made terms. That is physics, not a bug: for a high-albedo milky material most of
+  the light comes back after *many* scattering events; single scattering is the minority of the
+  energy and carries the directional character (silhouettes, lit flanks, back light), which is
+  where the term shows (×4 difference image). The hand-made terms stand in for the missing
+  multiple scattering.
+  Seen on the ×4 difference: a dark spot at the centre of heads seen end-on (no single scattering
+  there) — not explained yet (suspects: the light-side visibility lookup at a grazing exit point,
+  or the sphere/cylinder blend).
+  **Revised order (proposed to the owner, not started):** bring multiple scattering in *before*
+  tuning single scattering — on the materials that carry `single`, replace Lambert + wrap + leak +
+  back + ambient + deep/pale by (a) a pre-integrated multiple-scattering term built from the
+  Burley `R_n = R − R_1` profile (lookup table over curvature × N·L, per channel, Penner-style) and
+  (b) the screen-space blur with the same `R_n` profile (phase 3); colour then comes from
+  (C, mfp RGB, g) only (phase 4). This changes the tuned look: owner's go-ahead needed.
+

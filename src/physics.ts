@@ -863,6 +863,45 @@ export class CoatPhysics {
     return pen;
   }
 
+  /**
+   * For each ball (x, y, z, radius, at rest, in the coat's frame), how deep the deepest stem goes
+   * into it in the pose the coat is in now, with `sway` (a share of the stem's length, growing up
+   * the stem) added for the motion still to come; ≤ 0 means clear. For the understory
+   * (Builder.understory), which is placed against the stems' rest pose and is not simulated.
+   */
+  overlapBalls(balls: Float32Array, sway: number): Float32Array {
+    const n = this.count, out = new Float32Array(balls.length / 4).fill(-Infinity);
+    const { root, tip, anchorNow } = this;
+    let maxL = 0;
+    for (let i = 0; i < n; i++) maxL = Math.max(maxL, this.len[i]);
+    const cell = Math.max(maxL * 1.5 + 0.02, 1e-3);
+    const key = (x: number, y: number, z: number) => ((Math.floor(x / cell) + 1024) * 2048 + (Math.floor(y / cell) + 1024)) * 2048 + (Math.floor(z / cell) + 1024);
+    const grid = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const k = key(root[i * 3], root[i * 3 + 1], root[i * 3 + 2]);
+      const l = grid.get(k);
+      if (l) l.push(i);
+      else grid.set(k, [i]);
+    }
+    for (let b = 0; b < out.length; b++) {
+      const bx = balls[b * 4], by = balls[b * 4 + 1], bz = balls[b * 4 + 2], br = balls[b * 4 + 3];
+      for (let a = -1; a <= 1; a++)
+        for (let q = -1; q <= 1; q++)
+          for (let w = -1; w <= 1; w++) {
+            const l = grid.get(key(bx + a * cell, by + q * cell, bz + w * cell));
+            if (l) for (const i of l) {
+              const o = i * 3;
+              const gx = bx - root[o], gy = by - root[o + 1], gz = bz - root[o + 2];
+              const dx = tip[o] - anchorNow[o], dy = tip[o + 1] - anchorNow[o + 1], dz = tip[o + 2] - anchorNow[o + 2];
+              const s = Math.min(1, Math.max(0, (gx * dx + gy * dy + gz * dz) / (dx * dx + dy * dy + dz * dz + 1e-12)));
+              const pen = this.radiusAt(i, s) + br + sway * s * this.len[i] - Math.hypot(dx * s - gx, dy * s - gy, dz * s - gz);
+              if (pen > out[b]) out[b] = pen;
+            }
+          }
+    }
+    return out;
+  }
+
   /** Collision radius of element i at fraction t of its length. */
   private radiusAt(i: number, t: number): number {
     const h0 = this.h0[i], h1 = this.h1[i];

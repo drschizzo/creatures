@@ -148,6 +148,118 @@ Then (after commit 1afa917):
   0.0009, seed 27 0.0006, seed 3 0.0031. Sheet: `captures/trompe-cups.png`.
 Open: the film's bells have wider, rounder lips and a little more shadow between them.
 
+**Fifteenth session (2026-12-07, night): the understory.** Owner: the creatures lack density
+against the film, where a body is almost always fully hidden under layered elements.
+- **Measure:** `await creatureDebug.coverage([0, 90, 180, 270], 'name')` draws the creature
+  alone with its G-buffer materials and returns the share of its pixels where the body is the
+  nearest surface (`mask` also saves captures/name-<az>.png, body red). Frills and the trunk's
+  bell are body geometry, so volants / trompe read high for that reason. Seed 838877425, matched
+  palettes, default view: dendrite 0.50, ecailles 0.24, chenille 0.21, arche 0.15, pompom 0.14,
+  medusa 0.14, helix 0.13, urchin 0.12, straws 0.08, anemone 0.05.
+- **`Builder.understory(geo, spacing, opts)`**: once the coat is sown (and pruned, which it does
+  first), rigid `grain` domes fill the skin left bare between roots, in two passes (spacing, then
+  half-size grains in the holes). Each grain keeps clear of every stem's capsule plus a lean of
+  0.45 × its length at that height (`LEAN`: the settled coat leans that far where crowded) and is
+  at most 0.6 of a main bead. Grains: not in the physics (fit.ts skips them in the statics), no
+  shadows, baked from the nearest body vertex's `aCoat` (baking them as elements took 4–7 s on
+  pompom). After `physics.relax`, grains a settled stem goes into (with 0.3 × length of sway
+  room, `CoatPhysics.overlapBalls`) are drawn at zero size. `creatureDebug.understory.on` for A/B;
+  `creatureBench.grains()` (tools/bench.js) measures stems in grains in the pose drawn now.
+  Light grain mesh: 10 sides (with 6 the nearest grains of a close view showed as hexagons: the
+  switch goes by the median grain's size on screen).
+- Applied to **dendrite** (polyp crust of the branch colour, 0.034) and **medusa** (beads of the
+  arm's flesh, 0.5 s). Coverage, four azimuths: dendrite 0.51 → 0.28, medusa 0.11 → 0.08 (fixed
+  close camera: 0.46 → 0.15, 0.17 → 0.10). Stems in grains (animated, 2 s): medusa 0.0032,
+  7 pairs; dendrite 0.0042, 1 pair. Frame: dendrite +1.5 ms, medusa +0.5–4 ms (drifts between
+  loads); generation dendrite 0.65 → 1.5 s, **medusa 1.2 → 3.9–4.2 s** (18 000 grains; the
+  scatter is most of it). Sheet: `captures/understory-sheet.jpg`.
+- **Pompom: tried and taken out.** Grains (owner: "trop petits et courts, on dirait une texture
+  à points"), then still upright stubs (only ~340 fit, stems swayed into them), then short
+  simulated bristles (6 400 sown, 1 650 survived the pruning, 8.5 s to generate), then the fur
+  at 1.4 × density: coverage did not move (0.131 → 0.131). The coverage mask shows why: the skin
+  shows at the crown of each tuft, where the bristles fan out and are seen end on, not between
+  roots. To try next: fur tufts that do not part at the crown (bristles leaning together, or
+  wider roots), or a short simulated undercoat placed with the main scatter rather than after it.
+- **Owner, after: density is lacking on most creatures, not only pompom** (close-ups of pompom,
+  chenille, volants). Tried and measured, seed 838877425:
+  - Combing (every simulated element leaned 23° or 40° along a smooth field): coverage chenille
+    0.155 → 0.159 / 0.157, pompom 0.19 → 0.20 / 0.23 (more pruned). No gain; taken out.
+  - Darkening the skin by hand (test only): chenille's is already dark and still reads sparse;
+    pompom reads a little denser. Not the main lever.
+  - **Twice the elements (density × 2, each one thinner)**: chenille and volants come much
+    closer to the film's look (`captures/density-x2.jpg`); coverage is scale-free, so it does not
+    move, but the grain of the coat does. Cost, in-app browser: frame chenille 27.8 → 32.6 ms
+    (×1.5: 28.9), volants 27.2 → 35.9 (×1.5: 30.9); **physics on the CPU doubles** (chenille 6 →
+    12 ms, volants 4.8 → 13.8, pompom 7 → 15); generation 1.4 → 2.7 s, 1.9 → 4.1 s. Penetration
+    stays in range (chenille 0.0027, volants 0.0012; pompom 0.017 → 0.0064).
+  - Next: raise each archetype's own spacing rather than the global slider, and keep the
+    physics cost flat by simulating a fixed number of guides (the solver already has guides and
+    followers) with the rest following them.
+- **Which side limits the frame (`creatureBench.cpuGpu()`, in-app browser, seed 838877425, slider
+  density 1.45 = ×1).** The display refreshes at 120 Hz; the pacer draws one refresh in 3–4.
+
+  | | CPU per frame (physics + draw calls) | GPU per frame (frozen, serialised) | frames drawn |
+  |---|---|---|---|
+  | chenille ×1 | 4.3 + 0.4 ms | 22.2 ms | 40/s (scale 0.85) |
+  | chenille ×2 | 9.4 + 0.4 ms | 23.9 ms | 35/s (scale 0.67) |
+  | volants ×1 | 7.3 + 0.3 ms | 26.2 ms | 32/s (scale 0.67) |
+  | volants ×2 | 10.4 + 0.3 ms | 30.2 ms | 32/s (scale 0.67) |
+
+  **GPU-bound, by 2–4×**: the CPU waits on it. Moving the physics to the GPU would only add to
+  the side that limits. `breakdown()` on volants ×2: of 30 ms, 20.7 ms go when the keys stop
+  casting shadows, ~2 ms of it drawing the four maps.
+- **What the shadows cost, and the fix** (`creatureDebug.shadowQuality`, volants ×2 at 1410 px;
+  after a change set `needsUpdate` on the materials: they are built once, not per creature).
+  - Fewer taps hardly matter: PCSS search 6 → 1, filter 8 → 1, pole 6 → 1 together save ~5 ms.
+    Nor do the four `vSpotLightCoord` varyings (computed per fragment instead: same time).
+  - Stubbing the terms out (`stub`): the pole visibility of single scattering ~9 ms, the soft
+    shadow ~5–8 ms, the light crossed ~1–2 ms; all three: 36 → 17 ms. The cost is the per-key
+    work around the taps (single scattering's 4 steps and its pole, done for each of 4 keys).
+  - **`boxOnce` (default)**: single scattering is worked out once towards the centre of the soft
+    box, each key taking it times its own light, and the pole's visibility once with its taps
+    dealt out over the four maps (`sssPoleBox`, 4 per map: with 2 the stills were 2 % grainier). Volants ×2 37.7 → 30.2 ms, chenille
+    ×2 29 → 23.6 ms (−20 %); volants ×1 at 990 px: GPU 26.2 → 22.7 ms, live 32 → 40 fps.
+    Stills (anemone, pompom, volants, straws, frozen pose): mean difference ~1/255, no pattern.
+    Tried first: the pole read from the first key's map only (dark patches on the far side of
+    anemone tentacles), single scattering towards the first key only (tentacles too pink and
+    bright); splitting the soft-shadow taps over the four maps (no gain, taken out).
+  - Left: the MSAA ×4 of the scene costs ~8 ms on a dense coat (thin elements are all edges);
+    the soft shadow ~5–8 ms. Next if needed: shadows resolved in screen space from the G-buffer.
+- **Owner, after the shadow work: holes on pompom (and many creatures), an artefact on straws,
+  lighting "a little lower in quality".**
+  - Straws artefact: holes through the body (the backdrop showed, ringed by straw mouths).
+    `pulseField` (spine.ts) kept its run bounds in a Float32Array: for a run of one sample the
+    rounded lower bound exceeded the upper one, every run was skipped and the points beyond the
+    end of the axis got NaN in `aPulse` (14 vertices on seed 838877425): the contraction wave
+    sent them to NaN and their triangles vanished. Bounds in doubles now; the same field places
+    the elements' roots (iPulse), so it held for every creature.
+  - Lighting: the stills with `boxOnce` were 2 % grainier (high-pass RMS); 16 pole taps (4 per
+    map) bring it back to the old level for +0.3 ms. The in-app tab had also been left by the
+    measurements at a fixed render size with adaptive resolution off (reload to restore).
+  - Pompom's holes: `pruneDebug.show` paints what pruning removes: the bald crown in the centre
+    of the shot was all pruned bristles, plus a ring round each coin's stalk (676 bristles and
+    92 straws for 72 coins). Two changes in `pruneFlexible`:
+    - "unequal" (wider berth by a much bigger element) compares the radii where the two come
+      closest, not their heads: by a coin's thin stalk a bristle is not by a big element.
+    - A crossing element is first leant aside (up to 0.6 rad about its root, away from the
+      other), else cut back (to 25 % of its length at least, three widths), and only then
+      removed; a last pass removes any rescued element that now meets one checked before.
+    Pompom keeps 4 026 bristles of 4 678 (3 492 before) and 648 straws of 700 (472); body seen
+    (four azimuths) 0.14 → 0.113; penetration animated median 0.0097, max 0.016 (in the range
+    already noted for this seed); prune 0.65 → 0.9 s. Chenille now keeps all its rods and
+    spines; urchin 4 104 of 4 220. Sheet: `captures/pompom-holes-before-after.jpg`.
+  - Still visible: the skin at the very crown of a tuft, where bristles fan out end on.
+- **Trunk: the neck's foot stood proud of the heap on some seeds** (owner, 2026-12-08). The neck
+  starts at 0.45 R along the axis with its swollen foot 0.92 R wide, wider than the core ball
+  (0.7 R): only the buds hid it, and on a sparse or low heap a ribbed ring with an edge showed.
+  `footR` (trompe.ts) keeps the foot 0.03 R under the heap's skin (the surface found along each
+  direction as buildLobes finds it), releasing it towards the neck proper (smoothstep from a
+  quarter of the way up to xNeck), never inside the throat; the cups' keep-out round the foot
+  follows it. Seeds 11, 222, 3333, 44444, 555555, 6666666: the neck now grows out from under the
+  cups (`captures/trunk-foot-before-after.jpg`, 3333 on top); penetration animated 0.0002 / 0.003.
+- Pompom penetration reads 0.016 median on this seed with or without any of this (the notes had
+  0.004–0.010): pre-existing, not looked at.
+
 ## Earlier: eleventh session (2026-12-06)
 
 **Path tracer removed (2026-12-06).** Owner: it worked badly and served no purpose. Gone:

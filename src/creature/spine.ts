@@ -106,7 +106,9 @@ export function pulseField(branches: SpineBranch[], source: THREE.Vector3, point
   // Runs of consecutive samples (close together: they follow a branch), each with its centre and
   // radius: a run that cannot hold a near enough sample is skipped whole.
   const G = 8, groups = Math.ceil(n / G);
-  const gc = new Float32Array(groups * 3), gr = new Float32Array(groups), lb = new Float32Array(groups);
+  // (Bounds in doubles: lb rounded to a float could exceed ub for a run of one sample, every run
+  // was skipped, and the point got NaN — holes through the body where its vertices went.)
+  const gc = new Float32Array(groups * 3), gr = new Float32Array(groups), lb = new Float64Array(groups);
   for (let g = 0; g < groups; g++) {
     const a = g * G, b = Math.min(n, a + G);
     let x = 0, y = 0, z = 0;

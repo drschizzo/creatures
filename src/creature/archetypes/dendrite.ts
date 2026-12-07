@@ -67,5 +67,7 @@ export function buildDendrite(b: Builder) {
     const c = colorAt(p);
     b.addUniform('clubShort', p, jitterDir(n.clone().addScaledVector(UP, 0.4).normalize(), 0.4, rng), UP, s * rng.range(0.5, 0.75) * size, b.vary(c, 0.03), b.vary(lerpColor(c, pal.p3, 0.2), 0.03), 0.9, rng.range(-0.3, 0.3));
   }
+  // Understory: the branches crusted with little polyps of their own colour.
+  b.understory(body, 0.034 * size, { color: (p) => b.vary(lerpColor(colorAt(p), pal.p3, 0.1), 0.04) });
   b.coatDepth = 0.15;
 }

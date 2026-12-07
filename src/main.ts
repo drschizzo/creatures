@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { compare, cycleCompare, layoutCompare, shot } from './compare';
-import { ARCHETYPES, DEFAULT_PARAMS, detailMode, generateCreature, updateDetail, type Creature, type CreatureParams } from './creature';
-import { sss } from './flesh';
+import { ARCHETYPES, DEFAULT_PARAMS, detailMode, pruneDebug, understorySettings, generateCreature, updateDetail, type Creature, type CreatureParams } from './creature';
+import { shadowQuality, sss } from './flesh';
 import { autoFocus, focusPoint, rackFocus, resetFocus, surfaceAt } from './focus';
 import { buildGui } from './gui';
 import { Locomotion, motion } from './motion';
@@ -198,6 +198,69 @@ async function capture(name: string): Promise<string> {
   return r.text();
 }
 
+/**
+ * Dev measure of how well the coat hides the body: the creature alone is drawn with its
+ * G-buffer materials (alpha 0.9 on the body, ≥ 1 on an element, 0 where nothing is) and the
+ * share of its pixels where the body is the nearest surface is returned. The film hides the
+ * body almost everywhere. `views`: azimuths (degrees) to turn the camera by about its target;
+ * `mask`: also saves captures/<mask>-<azimuth>.png (body red, elements grey).
+ */
+async function coverage(views: number[] = [0], mask?: string): Promise<{ views: { az: number; pixels: number; body: number }[]; body: number }> {
+  if (!creature) return { views: [], body: 0 };
+  const w = renderer.domElement.width, h = renderer.domElement.height;
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType });
+  const buf = new Float32Array(w * h * 4);
+  const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+  creature.group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const nm = m.userData?.normalMaterial as THREE.Material | undefined;
+    if (m.isMesh && nm) (swapped.push([m, m.material]), (m.material = nm));
+  });
+  const clear = renderer.getClearColor(new THREE.Color()), clearA = renderer.getClearAlpha();
+  const pos = camera.position.clone(), out: { az: number; pixels: number; body: number }[] = [];
+  const shots: [number, Float32Array][] = [];
+  for (const az of views) {
+    camera.position.copy(pos).sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(az)).add(controls.target);
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(creature.group, camera);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+    let pixels = 0, body = 0;
+    for (let i = 3; i < buf.length; i += 4) {
+      const a = buf[i];
+      if (a > 0.5) pixels++;
+      if (a > 0.5 && a < 0.95) body++;
+    }
+    out.push({ az, pixels, body: pixels ? +(body / pixels).toFixed(4) : 0 });
+    if (mask) shots.push([az, buf.slice()]);
+  }
+  camera.position.copy(pos);
+  camera.lookAt(controls.target);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(clear, clearA);
+  for (const [m, mat] of swapped) m.material = mat;
+  rt.dispose();
+  // Masks written once everything is put back (the frame loop runs while they are sent): body
+  // red, elements grey, nothing black (rows flipped: GL reads bottom up).
+  for (const [az, px] of shots) {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!, img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const a = px[((h - 1 - y) * w + x) * 4 + 3];
+        img.data.set(a > 0.5 && a < 0.95 ? [230, 40, 40, 255] : a > 0.5 ? [120, 120, 120, 255] : [0, 0, 0, 255], (y * w + x) * 4);
+      }
+    ctx.putImageData(img, 0, 0);
+    await fetch(`/__capture?name=${encodeURIComponent(`${mask}-${az}`)}`, { method: 'POST', body: cv.toDataURL('image/png') });
+  }
+  return { views: out, body: +(out.reduce((s, v) => s + v.body, 0) / Math.max(1, out.length)).toFixed(4) };
+}
+
 // ----- interface ---------------------------------------------------------------------------
 
 const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPNG });
@@ -327,7 +390,7 @@ requestAnimationFrame(() =>
 // Handy from the devtools console.
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
-    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
-    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film,
+    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, shadowQuality, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
+    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, coverage, understory: understorySettings, pruneDebug,
   },
 });

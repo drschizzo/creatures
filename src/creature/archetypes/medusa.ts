@@ -105,4 +105,6 @@ export function buildMedusa(b: Builder) {
       b.addUniform('bead', p.clone().addScaledVector(n, -s * 0.12), n, anyPerpendicular(n, rng), gap * rng.range(1.12, 1.25), base, base.clone().lerp(pal.p1, 0.35), 0.9);
     }
   }
+  // Understory: small beads of the arm's flesh between the roots of everything above.
+  b.understory(body, s * 0.5, { color: () => b.vary(lerpColor(flesh, pal.p1, 0.35), 0.04) });
 }

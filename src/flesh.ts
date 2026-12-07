@@ -65,7 +65,18 @@ export const sss = {
 /** Depth range of the key lights' shadow cameras (main.ts must use the same). */
 export const SHADOW_RANGE = { near: 1, far: 20 };
 
-const SOFT_SHADOW = /* glsl */ `
+/**
+ * Shadow lookups per fragment (read when the materials compile: after a change, set needsUpdate
+ * on them). `search`: blocker lookups for the penumbra (once per fragment); `taps`: comparisons
+ * per key; `pole`: lookups for the light reaching the element's lit pole (shared by the four keys
+ * with `boxOnce`). `boxOnce`: single scattering and its pole's visibility worked out once for the
+ * soft box rather than once per key (−20 % of the frame on a dense coat, same picture: docs/
+ * PIXEL-PERFECT.md). `stub` (diagnostic): s, p, c stub out the soft shadow, the pole, the light
+ * crossed.
+ */
+export const shadowQuality = { search: 6, taps: 8, pole: 16, boxOnce: true, stub: '' };
+
+const softShadow = () => /* glsl */ `
 // ----- soft shadows of the soft box (after shadowmap_pars_fragment) ---------------------------
 // The key is a soft box sampled by four spot lights, each with its shadow map. Filtered over a
 // few texels, as three does it, each map drew a hard shadow: under anything that stands far
@@ -77,14 +88,20 @@ const SOFT_SHADOW = /* glsl */ `
 // comparisons are spread over it.
 #if defined( SSS_DEPTH_MAPS )
 uniform float uKeySpan, uKeyScale;
-const int PCSS_SEARCH = 6;
-const int PCSS_TAPS = 8;
+const int PCSS_SEARCH = ${shadowQuality.search};
+const int PCSS_TAPS = ${shadowQuality.taps};
+const int POLE_TAPS = ${shadowQuality.pole};
 const float PCSS_SEARCH_R = 20.0;
 const float PCSS_MAX = 32.0;
 // (The four samples of the soft box are close together: the blockers are looked for once per
 // fragment, in the first one's map, and the penumbra found serves all four. Searched for each,
 // with twice the taps, the frame took twice as long on a dense coat.)
-float sssPenR = -2.0, sssPoleR = -2.0;
+float sssPenR = -2.0, sssPoleR = -2.0, ssPoleShared = 1.0;
+// (BOX_ONCE: single scattering is worked out once, towards the centre of the box, ssBoxL, and
+// each key takes it times its own light; likewise the visibility of the lit pole, sssPoleBox.
+// Per key, these two were 40 % of the frame on a dense coat.)
+vec3 ssSingleShared = vec3( 0.0 ), ssBoxL = vec3( 0.0, 1.0, 0.0 );
+${shadowQuality.boxOnce ? '#define BOX_ONCE' : ''}
 // Radius of the penumbra in texels, or −1 if nothing within reach is between this point and the
 // light (further than tol in front of it).
 float sssPenumbra( sampler2D map, vec2 uv, float zR, float tol, float phi, float minR ) {
@@ -130,13 +147,46 @@ float sssSingleVis( sampler2D map, const in mat4 m, const in vec3 point, float s
   if ( sssPoleR < 0.0 ) return 1.0;
   ivec2 size = textureSize( map, 0 );
   float occ = 0.0;
-  for ( int k = 0; k < 6; k++ ) {
-    vec2 st = c.xy * vec2( size ) + vogelDiskSample( k, 6, phi ) * sssPoleR;
+  for ( int k = 0; k < POLE_TAPS; k++ ) {
+    vec2 st = c.xy * vec2( size ) + vogelDiskSample( k, POLE_TAPS, phi ) * sssPoleR;
     float entered = sssLightDistance( dot( texelFetch( map, clamp( ivec2( st ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
     occ += smoothstep( 0.02, 0.06, mine - entered );
   }
-  return 1.0 - occ / 6.0;
+  return 1.0 - occ / float( POLE_TAPS );
 }
+#ifdef BOX_ONCE
+// The same for the whole soft box at once: the samples of the box stand close together, so the
+// lit pole is found once (for the first) and the POLE_TAPS taps are dealt out over the maps of
+// all four, each reading its own. Reading the first map alone printed its shadow where the
+// others saw light: dark patches on the far side of tentacles.
+const int POLE_SHARE = POLE_TAPS / NUM_SPOT_LIGHT_SHADOWS;
+float sssPoleBox( const in vec3 point ) {
+  vec3 xw = transpose( mat3( viewMatrix ) ) * ( point - viewMatrix[ 3 ].xyz );
+  float phi = ( interleavedGradientNoise( gl_FragCoord.xy ) + 0.31 ) * PI2;
+  float occ = 0.0;
+  #pragma unroll_loop_start
+  for ( int i = 0; i < NUM_SPOT_LIGHT_SHADOWS; i ++ ) {
+    {
+      vec4 coord = spotLightMatrix[ i ] * vec4( xw, 1.0 );
+      vec3 c = coord.xyz / coord.w;
+      if ( c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 && c.z <= 1.0 ) {
+        float mine = sssLightDistance( c.z );
+        if ( sssPoleR < -1.5 ) sssPoleR = sssPenumbra( uSssDepth[ i ], c.xy, mine, 0.04, phi, 1.5 );
+        if ( sssPoleR >= 0.0 ) {
+          ivec2 size = textureSize( uSssDepth[ i ], 0 );
+          for ( int k = 0; k < POLE_SHARE; k++ ) {
+            vec2 st = c.xy * vec2( size ) + vogelDiskSample( k * NUM_SPOT_LIGHT_SHADOWS + UNROLLED_LOOP_INDEX, POLE_TAPS, phi ) * sssPoleR;
+            float entered = sssLightDistance( dot( texelFetch( uSssDepth[ i ], clamp( ivec2( st ), ivec2( 0 ), size - 1 ), 0 ), SSS_UNPACK ) );
+            occ += smoothstep( 0.02, 0.06, mine - entered );
+          }
+        }
+      }
+    }
+  }
+  #pragma unroll_loop_end
+  return 1.0 - occ / float( POLE_SHARE * NUM_SPOT_LIGHT_SHADOWS );
+}
+#endif
 #endif
 #endif
 `;
@@ -417,7 +467,7 @@ function injectScattering(chunk: string): string {
   // Single scattering (SSS_SINGLE): the back light has no shadow map, the baked sky visibility
   // stands in for what hides it; the keys read their own maps (sssSingleVis).
   const singleDir = '\n\t\t#ifdef SSS_SINGLE\n\t\tssPoleVis = sqrt( vVis );\n\t\tsssSingleSum += sssSingle( directLight.direction ) * directLight.color * sqrt( vVis );\n\t\t#endif';
-  const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) {\n\t\t\t\tssPoleVis = sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssPole( directLight.direction ), float( UNROLLED_LOOP_INDEX ) * 0.618 + 0.31 );\n\t\t\t\tssLight *= ssPoleVis;\n\t\t\t}\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
+  const singleSpot = '\n\t\t#ifdef SSS_SINGLE\n\t\t{\n\t\t\t#ifdef BOX_ONCE\n\t\t\t#if UNROLLED_LOOP_INDEX == 0\n\t\t\t#if NUM_SPOT_LIGHTS == 4\n\t\t\tssBoxL = normalize( 0.25 * ( spotLights[ 0 ].position + spotLights[ 1 ].position + spotLights[ 2 ].position + spotLights[ 3 ].position ) - geometryPosition );\n\t\t\t#else\n\t\t\tssBoxL = directLight.direction;\n\t\t\t#endif\n\t\t\tssSingleShared = sssSingle( ssBoxL );\n\t\t\t#endif\n\t\t\tvec3 ssLight = ssSingleShared * sssUnshadowed;\n\t\t\t#else\n\t\t\tvec3 ssLight = sssSingle( directLight.direction ) * sssUnshadowed;\n\t\t\t#endif\n\t\t\t#if defined( SSS_DEPTH_MAPS ) && NUM_SPOT_LIGHT_COORDS > 0\n\t\t\tif ( receiveShadow ) {\n\t\t\t\t#ifdef BOX_ONCE\n\t\t\t\t#if UNROLLED_LOOP_INDEX == 0\n\t\t\t\tssPoleShared = sssPoleBox( ssPole( ssBoxL ) );\n\t\t\t\t#endif\n\t\t\t\tssPoleVis = ssPoleShared;\n\t\t\t\t#else\n\t\t\t\tssPoleVis = sssSingleVis( uSssDepth[ i ], spotLightMatrix[ i ], ssPole( directLight.direction ), float( UNROLLED_LOOP_INDEX ) * 0.618 + 0.31 );\n\t\t\t\t#endif\n\t\t\t\tssLight *= ssPoleVis;\n\t\t\t}\n\t\t\t#endif\n\t\t\tsssSingleSum += ssLight;\n\t\t}\n\t\t#endif';
   return 'vec3 sssUnshadowed = vec3( 0.0 );\nvec3 ssLambertless = vec3( 0.0 );\nvec3 sssCrossedLight = vec3( 0.0 );\nvec3 sssSingleSum = vec3( 0.0 );\nsssSetup( material.diffuseColor, normal );\n' + chunk
     .replace(/(get\w+LightInfo\( [^;]+\);)/g, (m) => `${m}\n\t\tsssUnshadowed = directLight.color;\n\t\tsssCrossedLight = vec3( 0.0 );\n\t\tssPoleVis = 1.0;${m.includes('getDirectionalLightInfo') ? singleDir : ''}`)
     .replace(spotShadow, (m) => `#ifdef SSS_DEPTH_MAPS\n\t\t${m.replace('getShadow( spotShadowMap[ i ], ', 'sssSoftShadow( spotShadowMap[ i ], uSssDepth[ i ], ').replace('vSpotLightCoord[ i ] )', 'vSpotLightCoord[ i ], float( UNROLLED_LOOP_INDEX ) * 0.618 )')}\n\t\t#else\n\t\t${m}\n\t\t#endif${singleSpot}\n\t\t#if defined( SSS_CROSSED ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t// (Only under a shadow: sssDirect gives a lit face its share without the map.)\n\t\t#ifndef SSS_BULK\n\t\tif ( receiveShadow && dot( directLight.color, vec3( 1.0 ) ) < 0.998 * dot( sssUnshadowed, vec3( 1.0 ) ) )\n\t\t#endif\n\t\tsssCrossedLight = sssCrossed( uSssDepth[ i ], vSpotLightCoord[ i ] );\n\t\t#endif`)
@@ -665,7 +715,7 @@ diffuseColor.rgb = mix( diffuseColor.rgb, pow( max( diffuseColor.rgb, vec3( 1e-4
       // A skin is not evenly smooth: the highlight breaks up instead of running along the element.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + ${(mottle * 2.2).toFixed(3)} * uMottle * ( fleshMottle - 0.5 ), 0.05, 1.0 );`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SSS_FUNCTION}`)
-      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SOFT_SHADOW}`)
+      .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${softShadow()}`)
       .replace(
         '#include <lights_physical_fragment>',
         (opts.iridescence ?? 0) > 0
@@ -723,8 +773,14 @@ reflectedLight.directDiffuse += sssSingleSum * uSs * SINGLE;`,
   gl_FragColor.a = total > 1e-4 ? clamp( dot( ambient, vec3( 0.333 ) ) / total, 0.0, 1.0 ) : 1.0;
 }`,
       );
+    // (Diagnostic: stub the shadow terms out, s = soft shadow, p = pole, c = crossed.)
+    const stub = shadowQuality.stub;
+    if (stub.includes('s')) shader.fragmentShader = shader.fragmentShader.replace(/(float sssSoftShadow\([^)]*\) \{)/, '$1 return 1.0;');
+    if (stub.includes('p')) shader.fragmentShader = shader.fragmentShader.replace(/(float sssSingleVis\([^)]*\) \{)/, '$1 return 1.0;');
+    if (stub.includes('c')) shader.fragmentShader = shader.fragmentShader.replace(/(vec3 sssCrossed\([^)]*\) \{)/, '$1 return vec3( 0.0 );');
   };
-  color.customProgramCacheKey = () => `flesh-${key}`;
+  // (Read at each compile: after changing shadowQuality, set needsUpdate on the materials.)
+  color.customProgramCacheKey = () => `flesh-${key}-${shadowQuality.search}.${shadowQuality.taps}.${shadowQuality.pole}.${shadowQuality.boxOnce ? 1 : 0}.${shadowQuality.stub}`;
 
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side });
   depth.onBeforeCompile = (shader) => injectWaves(shader, waveOpts);

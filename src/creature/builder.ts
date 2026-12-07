@@ -7,7 +7,11 @@ import { buildTube } from '../geometry';
 import type { Ribbon } from '../waves';
 import type { PhysicsElement } from '../physics';
 import type { SpineBranch } from './spine';
-import { DYNAMIC, type Kind } from './kinds';
+import { DYNAMIC, RIGID, type Kind } from './kinds';
+import { capsuleRadius, pruneFlexible } from './fit';
+
+/** How far (as a share of its length) a stem may lean over the understory at its height. */
+const LEAN = 0.45;
 import type { CreatureParams } from './types';
 
 /**
@@ -48,6 +52,9 @@ export function jitterDir(d: THREE.Vector3, amount: number, rng: Rng): THREE.Vec
 /** gap: typical distance to the nearest neighbours once the scatter is done. */
 export interface SurfacePoint { p: THREE.Vector3; n: THREE.Vector3; gap: number; nearest: number }
 
+/** Dev switch (creatureDebug.understory): off builds every coat without its understory, for A/B checks. */
+export const understorySettings = { on: true, scale: 1 };
+
 export class Builder {
   readonly rng: Rng;
   /** The traits' own stream (see trait). */
@@ -68,6 +75,8 @@ export class Builder {
   /** The skeleton the contraction wave runs along (spine.ts), and where it starts (the first point given, unless set). */
   spine: SpineBranch[] = [];
   spineSource: THREE.Vector3 | null = null;
+  /** Set once the flexible elements have been pruned (the understory does it before sowing). */
+  pruned = false;
 
   constructor(p: CreatureParams, pal: Palette, rng: Rng) {
     this.p = p;
@@ -171,13 +180,13 @@ export class Builder {
    * when closer than the local spacing to an accepted point (spatial hash). Gives the evenly
    * packed, cellular arrangement of the reference instead of random clumps.
    */
-  scatter(geo: THREE.BufferGeometry, spacing: (p: THREE.Vector3, n: THREE.Vector3) => number, minSpacing: number, maxCount = 40000): SurfacePoint[] {
+  scatter(geo: THREE.BufferGeometry, spacing: (p: THREE.Vector3, n: THREE.Vector3) => number, minSpacing: number, maxCount = 40000, tries = 12): SurfacePoint[] {
     const sampler = new MeshSurfaceSampler(new THREE.Mesh(geo));
     // setRandomGenerator exists at runtime but is missing from @types/three.
     (sampler as unknown as { setRandomGenerator(f: () => number): void }).setRandomGenerator(this.rng);
     sampler.build();
     const area = surfaceArea(geo);
-    const candidates = Math.min(maxCount * 14, Math.round((area / (minSpacing * minSpacing)) * 12));
+    const candidates = Math.min(maxCount * 14, Math.round((area / (minSpacing * minSpacing)) * tries));
     // Points are chained per cell of a dense grid over the mesh's box (head / next indices):
     // hundreds of thousands of candidates each look at their 27 cells, and a hash map per lookup
     // was most of the time spent building a creature. Coarser cells if the box is too large.
@@ -271,6 +280,106 @@ export class Builder {
       if (d.length) sp.nearest = Math.min(d[0], sp.gap * 2);
     }
     return out;
+  }
+
+  /**
+   * The understory: once the coat is sown, small rigid grains fill the skin it leaves bare
+   * between its roots (the film's coats are layered — a carpet of papillae or beads under the
+   * main elements — so the body almost never shows). Crossing elements are pruned first, so the
+   * holes they leave are filled too. Each grain is as large as its free space allows: clear of
+   * every element's capsule at rest (with the room it sways in) and of every rigid sphere, and at
+   * most 0.6 of that sphere's size, so fitRigid never shrinks a main bead for it.
+   * `spacing`: between grains; `color(p, n)` their colour; `where` limits them to part of the body;
+   * `fine: false` skips the second pass of half-size grains (they shimmer where they are sub-pixel).
+   * Returns how many were added.
+   */
+  understory(geo: THREE.BufferGeometry, spacing: number, opts: { color: (p: THREE.Vector3, n: THREE.Vector3) => THREE.Color; tip?: (base: THREE.Color) => THREE.Color; where?: (p: THREE.Vector3, n: THREE.Vector3) => boolean; size?: number; maxCount?: number; fine?: boolean }): number {
+    if (!understorySettings.on) return 0;
+    spacing *= understorySettings.scale;
+    pruneFlexible(this.batches);
+    this.pruned = true;
+    // Obstacles: capsules (the coat's stems) and spheres (rigid beads; grains placed here).
+    type Ob = { cap: true; root: THREE.Vector3; rest: THREE.Vector3; e: Parameters<typeof capsuleRadius>[0]; lean: number } | { cap: false; c: THREE.Vector3; r: number; grain: boolean };
+    const obs: Ob[] = [];
+    // Hash of the obstacles by the cells their bounding boxes cover (cell ~ a few grains).
+    const cell = Math.max(spacing * 4, 1e-3);
+    const grid = new Map<number, number[]>();
+    const key = (x: number, y: number, z: number) => ((x + 32768) * 65536 + (y + 32768)) * 65536 + (z + 32768);
+    const lo = new THREE.Vector3(), hi = new THREE.Vector3(), tip = new THREE.Vector3();
+    const put = (o: Ob) => {
+      obs.push(o);
+      if (o.cap) {
+        const pad = Math.max(o.e.shaft, o.e.head) + o.lean * o.rest.length();
+        tip.addVectors(o.root, o.rest);
+        lo.copy(o.root).min(tip).subScalar(pad);
+        hi.copy(o.root).max(tip).addScalar(pad);
+      } else (lo.copy(o.c).subScalar(o.r), hi.copy(o.c).addScalar(o.r));
+      for (let x = Math.floor(lo.x / cell); x <= Math.floor(hi.x / cell); x++)
+        for (let y = Math.floor(lo.y / cell); y <= Math.floor(hi.y / cell); y++)
+          for (let z = Math.floor(lo.z / cell); z <= Math.floor(hi.z / cell); z++) {
+            const k = key(x, y, z);
+            const l = grid.get(k);
+            if (l) l.push(obs.length - 1);
+            else grid.set(k, [obs.length - 1]);
+          }
+    };
+    for (const [kind, batch] of this.batches) {
+      // (Room for a stem to lean: the coat settles with stems leaning by up to ~40 % of their
+      // length where it is crowded, then sways — far more than SWAY_ROOM, for rigid beads up the stem.)
+      for (const e of batch.elements) put({ cap: true, root: e.root, rest: e.rest, e, lean: LEAN });
+      const def = RIGID[kind];
+      if (def) for (const r of batch.rigid) put({ cap: false, c: r.root.clone().addScaledVector(r.axis, def.centre * r.height), r: def.radius * r.width, grain: false });
+    }
+    const size = opts.size ?? 1;
+    const centre = new THREE.Vector3(), seg = new THREE.Vector3(), rel = new THREE.Vector3();
+    let added = 0, r = 0;
+    const test = (id: number) => {
+      const o = obs[id];
+      if (o.cap) {
+        const L2 = o.rest.lengthSq();
+        rel.subVectors(centre, o.root);
+        const t = THREE.MathUtils.clamp(rel.dot(o.rest) / L2, 0, 1);
+        seg.copy(o.root).addScaledVector(o.rest, t);
+        r = Math.min(r, centre.distanceTo(seg) - capsuleRadius(o.e, t) - o.lean * t * Math.sqrt(L2));
+      } else {
+        const d = centre.distanceTo(o.c) - o.r;
+        // (A main bead: at most 0.6 of it, so fitRigid never shrinks it for a grain.)
+        if (d < o.r * 2) r = Math.min(r, d, o.grain ? d : o.r * 0.6);
+      }
+    };
+    /** Free radius (at most `want`) of a ball at height h over p; sets and returns r. */
+    const free = (p: THREE.Vector3, n: THREE.Vector3, want: number, h: number) => {
+      centre.copy(p).addScaledVector(n, h);
+      r = want;
+      // (Every cell the ball could reach into: an obstacle's box may stop just short of the ball's own cell.)
+      for (let x = Math.floor((centre.x - want) / cell); x <= Math.floor((centre.x + want) / cell); x++)
+        for (let y = Math.floor((centre.y - want) / cell); y <= Math.floor((centre.y + want) / cell); y++)
+          for (let z = Math.floor((centre.z - want) / cell); z <= Math.floor((centre.z + want) / cell); z++) grid.get(key(x, y, z))?.forEach(test);
+      return r;
+    };
+    // Two passes: grains at the given spacing, then grains half that size in the holes left
+    // between them and the coat — a graded packing like the film's, not one even size.
+    for (const pass of opts.fine === false ? [1] : [1, 0.5]) {
+      const sp = spacing * pass;
+      // Blocked candidates are turned down while sowing: the scatter then spreads its points over
+      // the free skin only, instead of the whole surface (most of which is under the coat).
+      const pts = this.scatter(geo, (p, n) => ((!opts.where || opts.where(p, n)) && free(p, n, sp * 0.6 * size, sp * 0.12 * size) >= sp * 0.27 * size ? sp : -1), sp, opts.maxCount ?? 30000, 4);
+      for (const { p, n, gap } of pts) {
+        const base = opts.color(p, n);
+        const tipC = opts.tip ? opts.tip(base) : base.clone().multiplyScalar(1.12);
+        const want = gap * 0.62 * size * (pass === 1 ? this.rng.range(0.85, 1.2) : 1);
+        // A grain is sunk to a dome: its centre about a tenth of its size above the skin.
+        free(p, n, want, want * 0.2);
+        if (r < want * 0.45) continue;
+        // (Kept a little under its free space: fitRigid shares what is left with the other grains.)
+        const d = 2 * r * 0.95;
+        this.addUniform('grain', p.clone().addScaledVector(n, -d * 0.24), jitterDir(n, 0.15, this.rng), anyPerpendicular(n, this.rng), d, base, tipC, 0.85);
+        added++;
+        // Later grains keep clear of this one (at the size fitRigid will leave it: half the gap).
+        if (pass === 1) put({ cap: false, c: p.clone().addScaledVector(n, d * 0.08), r: Math.min(d / 2, gap / 2), grain: true });
+      }
+    }
+    return added;
   }
 
   /**

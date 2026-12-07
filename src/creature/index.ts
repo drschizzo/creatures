@@ -9,7 +9,7 @@ import { bakeLighting, bakeSurface, type BakeItem } from '../bake';
 import { Builder } from './builder';
 import { fallbackSpine, pulseField } from './spine';
 import { pruneFlexible, fitRigid } from './fit';
-import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, type Kind } from './kinds';
+import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, UNDERSTORY, type Kind } from './kinds';
 import { ARCHETYPES, type Archetype, type Creature, type CreatureParams } from './types';
 import { buildAnemone } from './archetypes/anemone';
 import { buildDendrite } from './archetypes/dendrite';
@@ -24,6 +24,8 @@ import { buildVolants } from './archetypes/volants';
 import { buildEcailles } from './archetypes/ecailles';
 import { buildTrompe } from './archetypes/trompe';
 
+export { understorySettings } from './builder';
+export { pruneDebug } from './fit';
 export { ARCHETYPES, DEFAULT_PARAMS, type Archetype, type Creature, type CreatureParams } from './types';
 
 const PREFERRED_PALETTES: Record<Archetype, string[]> = {
@@ -131,7 +133,8 @@ export function generateCreature(params: CreatureParams): Creature {
   const counts: Creature['counts'] = {};
   for (const [kind, batch] of b.batches) counts[kind] = { placed: batch.matrices.length, kept: 0 };
   lap('body');
-  pruneFlexible(b.batches);
+  // (Elements added after an understory are not pruned again: none is, the understory comes last.)
+  if (!b.pruned) pruneFlexible(b.batches);
   lap('prune');
   const statics = fitRigid(b.batches);
   lap('fit');
@@ -158,17 +161,66 @@ export function generateCreature(params: CreatureParams): Creature {
       }
     });
   }
-  const baked = bakeLighting(bakeItems);
+  // The understory (Builder.understory) is baked like the skin it covers, not as
+  // elements: tens of thousands of them, each looking for its neighbours among the others, took
+  // longer than all the rest of a creature; and they are too low to shade the coat above.
+  const under = new Uint8Array(bakeItems.length);
+  for (const kind of UNDERSTORY) {
+    const from = bakeStart.get(kind);
+    if (from !== undefined) under.fill(1, from, from + b.batches.get(kind)!.matrices.length);
+  }
+  const coatIndex: number[] = [], underIndex: number[] = [];
+  bakeItems.forEach((_, i) => (under[i] ? underIndex : coatIndex).push(i));
+  const coatItems = coatIndex.map((i) => bakeItems[i]);
+  const bakedCoat = bakeLighting(coatItems);
+  const baked = { visibility: new Float32Array(bakeItems.length * 2), bounce: new Float32Array(bakeItems.length * 6) };
+  coatIndex.forEach((i, j) => {
+    baked.visibility.set(bakedCoat.visibility.subarray(j * 2, j * 2 + 2), i * 2);
+    baked.bounce.set(bakedCoat.bounce.subarray(j * 6, j * 6 + 6), i * 6);
+  });
   lap('bake');
   {
     // The body under its coat (bake.ts, bakeSurface): the sky the coat hides from it (aCoat).
     const pos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
     const nor = bodyGeo.getAttribute('normal') as THREE.BufferAttribute;
-    bodyGeo.setAttribute('aCoat', new THREE.BufferAttribute(bakeSurface(pos.array, nor.array, pos.count, bakeItems), 1));
+    bodyGeo.setAttribute('aCoat', new THREE.BufferAttribute(bakeSurface(pos.array, nor.array, pos.count, coatItems), 1));
+  }
+  if (underIndex.length) {
+    // Each grain sees the sky of the skin it stands on: the nearest body vertex's (aCoat).
+    const pos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
+    const coat = bodyGeo.getAttribute('aCoat') as THREE.BufferAttribute;
+    const g0 = bakeItems[underIndex[0]];
+    const cell = Math.max(4 * Math.max(g0.r0, 1e-3), 0.02);
+    const key = (x: number, y: number, z: number) => ((Math.floor(x / cell) + 32768) * 65536 + (Math.floor(y / cell) + 32768)) * 65536 + (Math.floor(z / cell) + 32768);
+    const grid = new Map<number, number[]>();
+    for (let v = 0; v < pos.count; v++) {
+      const k = key(pos.getX(v), pos.getY(v), pos.getZ(v));
+      const l = grid.get(k);
+      if (l) l.push(v);
+      else grid.set(k, [v]);
+    }
+    for (const i of underIndex) {
+      const it = bakeItems[i];
+      let best = Infinity, hidden = 0;
+      for (let r = 1; r <= 3 && best === Infinity; r++)
+        for (let dx = -r; dx <= r; dx++)
+          for (let dy = -r; dy <= r; dy++)
+            for (let dz = -r; dz <= r; dz++)
+              grid.get(key(it.ax + dx * cell, it.ay + dy * cell, it.az + dz * cell))?.forEach((v) => {
+                const d = (pos.getX(v) - it.ax) ** 2 + (pos.getY(v) - it.ay) ** 2 + (pos.getZ(v) - it.az) ** 2;
+                if (d < best) (best = d), (hidden = coat.getX(v));
+              });
+      const v = 1 - hidden;
+      // (Root and top of a grain see about the same sky; what the coat hides returns some of its colour, as in bakeLighting.)
+      baked.visibility[i * 2] = v;
+      baked.visibility[i * 2 + 1] = Math.min(1, v * 1.1);
+      for (let c = 0; c < 3; c++) baked.bounce[i * 6 + c] = baked.bounce[i * 6 + 3 + c] = 0.5 * (1 - v) * it.base[c];
+    }
   }
   lap('bake body');
 
   const detail: Creature['detail'] = [];
+  const underMeshes: { kind: Kind; mesh: THREE.InstancedMesh; batch: (typeof b.batches extends Map<Kind, infer B> ? B : never) }[] = [];
   const physicsElements: PhysicsElement[] = [];
   const offsetAttrs: THREE.InstancedBufferAttribute[] = [];
   for (const [kind, batch] of b.batches) {
@@ -212,9 +264,12 @@ export function generateCreature(params: CreatureParams): Creature {
     mesh.computeBoundingSphere();
     mesh.frustumCulled = false;
     addMesh(mesh, set);
+    if (UNDERSTORY.includes(kind)) underMeshes.push({ kind, mesh, batch });
     // Glass beads let the light through: four hard little shadows per bead (one per key sample)
     // only dappled the stems below. Their mutual occlusion is closed-form in the shader (heap).
     if (kind === 'pearl') mesh.castShadow = false;
+    // (Grains are small and many, and sit in the coat's shade: their own shadows are not worth four more passes.)
+    if (UNDERSTORY.includes(kind)) mesh.castShadow = false;
     const lightPrim = PRIMS_LIGHT[kind];
     if (lightPrim) {
       const light = lightPrim().geometry;
@@ -252,6 +307,28 @@ export function generateCreature(params: CreatureParams): Creature {
   lap('physics');
   physics.relax(1.5);
   lap('relax');
+  // The understory was placed against the stems at rest; where the settled coat leans into a
+  // grain anyway (a crowded patch), that grain goes (drawn at zero size).
+  for (const { kind, mesh, batch } of underMeshes) {
+    const at = [0.32];
+    const balls = new Float32Array(batch.matrices.length * at.length * 4);
+    batch.matrices.forEach((m, k) => {
+      const e = m.elements, w = Math.hypot(e[0], e[1], e[2]);
+      at.forEach((t, a) => balls.set([e[12] + e[4] * t, e[13] + e[5] * t, e[14] + e[6] * t, 0.5 * w], (k * at.length + a) * 4));
+    });
+    const pen = physics.overlapBalls(balls, 0.3);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    let culled = 0;
+    for (let k = 0; k < batch.matrices.length; k++) {
+      let worst = -Infinity;
+      for (let a = 0; a < at.length; a++) worst = Math.max(worst, pen[k * at.length + a]);
+      if (worst > 0) (mesh.setMatrixAt(k, zero), culled++);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    counts[kind].kept -= culled;
+    counts[kind].culled = culled;
+  }
+  lap('understory');
 
   return {
     group,

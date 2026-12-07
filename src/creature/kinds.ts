@@ -5,7 +5,10 @@ import { bead, bristle, club, coin, cup, drum, finger, paddle, rod, scale, spine
  * The kinds of element a coat is made of: the shape each is drawn with (primitives.ts), its
  * material (flesh.ts), and the capsule or sphere it is collided as.
  */
-export type Kind = 'straw' | 'cup' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle' | 'spine' | 'rod' | 'hair' | 'drum' | 'scale' | 'tack';
+export type Kind = 'straw' | 'cup' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle' | 'spine' | 'rod' | 'hair' | 'drum' | 'scale' | 'tack' | 'grain';
+
+/** The understory's kinds (Builder.understory): baked like the skin, no shadows of their own. */
+export const UNDERSTORY: Kind[] = ['grain'];
 
 /** Fingers come in three proportions (height in widths), so their tips stay round at any length. */
 export const FINGER = { fingerS: 2.3, finger: 3.3, fingerL: 4.6 } as const;
@@ -41,6 +44,8 @@ export const PRIMS: Record<Kind, () => Primitive> = {
   drum: () => drum(),
   scale: () => scale(),
   tack: () => tack(),
+  // The understory (Builder.understory): small grains filling the skin between the coat's roots.
+  grain: () => bead(12, 8),
 };
 
 /**
@@ -57,6 +62,9 @@ export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
   clubLong: () => club(6.5, 0.12, 10),
   clubShort: () => club(2.6, 0.16, 10),
   bead: () => bead(10),
+  // (Ten sides: the switch goes by the median grain, and in a close view the nearest grains are
+  // many times that size on screen; with six they showed as hexagons.)
+  grain: () => bead(10, 6),
   fingerS: () => finger(FINGER.fingerS, 14),
   finger: () => finger(FINGER.finger, 14),
   fingerL: () => finger(FINGER.fingerL, 14),
@@ -79,6 +87,8 @@ export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   trumpet: makeFlesh({ instanced: true, singleMax: 0.12, singleHead: 0.1, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.4, sheen: 0.12, sway: 1, baseOcclusion: 0.8, gradRange: [0.3, 0.8], glow: 5, cavity: 0.9, deepInside: 0.9, deepTip: 0.8, lip: 0.35 }),
   clubLong: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 1, height: 6.5, baseOcclusion: 0.2, gradRange: [0.45, 0.95] }),
   clubShort: makeFlesh({ instanced: true, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.4, sheen: 0.1, sway: 0.7, height: 2.6, baseOcclusion: 0.5, gradRange: [0.4, 0.95] }),
+  // Matte grains in the shade of the coat (the understory).
+  grain: makeFlesh({ instanced: true, singleSphere: true, roughness: 0.62, clearcoat: 0.05, clearcoatRoughness: 0.5, sheen: 0.06, sway: 0, baseOcclusion: 0.6, gradRange: [0, 1] }),
   bead: makeFlesh({ instanced: true, singleSphere: true, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.35, sheen: 0.05, sway: 0, baseOcclusion: 0.3, gradRange: [0, 1] }),
   coin: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.08, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.35, sheen: 0, sway: 0, baseOcclusion: 1, gradRange: [0.2, 1] }),
   bristle: makeFlesh({ instanced: true, singleHead: 0.45, roughness: 0.55, clearcoat: 0.12, clearcoatRoughness: 0.4, sheen: 0.1, glow: 1.5, sway: 1, baseOcclusion: 0.15, gradRange: [0.25, 1] }),
@@ -136,6 +146,7 @@ export const DYNAMIC: Partial<Record<Kind, Shape>> = {
 export const RIGID: Partial<Record<Kind, { centre: number; radius: number; dominant?: boolean }>> = {
   bead: { centre: 0.32, radius: 0.5 },
   pearl: { centre: 0.32, radius: 0.5 },
+  grain: { centre: 0.32, radius: 0.5 },
   coin: { centre: 0, radius: 0.47, dominant: true },
   drum: { centre: 0.3, radius: 0.5, dominant: true },
 };

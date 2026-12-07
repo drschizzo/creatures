@@ -70,6 +70,35 @@ export function buildTrompe(b: Builder) {
   };
   const heap = buildLobes(lobes, dented, (_p, out) => out.copy(shade));
   b.pushBody(heap);
+  // Where the heap's surface lies along a direction from the centre (as buildLobes finds it).
+  let far = 0, small = Infinity;
+  for (const l of lobes) (far = Math.max(far, l.c.length() + l.r)), (small = Math.min(small, l.r));
+  far *= 1.25;
+  const _h = new THREE.Vector3();
+  const heapAt = (dir: THREE.Vector3) => {
+    let t = far;
+    while (t > small * 0.2 && lobeField(lobes, dir.x * t, dir.y * t, dir.z * t) < 1) t -= small * 0.2;
+    let lo = t, hi = t + small * 0.2;
+    for (let k = 0; k < 8; k++) {
+      const mid = (lo + hi) / 2;
+      if (lobeField(lobes, dir.x * mid, dir.y * mid, dir.z * mid) >= 1) lo = mid;
+      else hi = mid;
+    }
+    return lo * (1 + dented(_h.copy(dir).multiplyScalar(lo)));
+  };
+  // The foot of the neck stays under the heap's skin, and only rises out of it along the neck: on
+  // a sparse or low heap its swollen foot stood proud of the body, a ring with an edge, instead of
+  // growing out of it (owner, 2026-12-08). Nothing changes where the heap covers it.
+  const _n = new THREE.Vector3();
+  const footR = (x: number, a: number, r: number) => {
+    if (x >= xNeck) return r;
+    _n.copy(A).multiplyScalar(x).addScaledVector(U, r * Math.cos(a)).addScaledVector(V, r * Math.sin(a));
+    const H = heapAt(_n.normalize()) - R * 0.03;
+    const inside = H > Math.abs(x) ? Math.sqrt(H * H - x * x) : 0;
+    // (Never inside the throat, which runs down the neck: it would break through.)
+    const keep = Math.min(r, Math.max(inside, rNeck + wall * 0.5));
+    return THREE.MathUtils.lerp(keep, r, THREE.MathUtils.smoothstep(x, x0 + (xNeck - x0) * 0.25, xNeck));
+  };
 
   // The neck and the bell, one profile: out along the neck, round the flare, over the lip, back
   // down the inside to the bottom of the throat.
@@ -98,7 +127,7 @@ export function buildTrompe(b: Builder) {
       const ridge = Math.pow(0.5 + 0.5 * Math.cos(wave), 1.6);
       c.copy(pinkC).lerp(milk, ridge * (1 - 0.6 * f) * 0.9 + 0.45 * (1 - f)).lerp(pal.p2, 0.35 * f * (1 - ridge));
       c.multiplyScalar(0.62 + 0.38 * ridge * (1 - 0.5 * f) + 0.2 * f);
-      return { x, r: outer(x) + R * (0.085 - 0.065 * f) * (ridge - 0.5), thin: 0.55 + 0.35 * f };
+      return { x, r: footR(x, a, outer(x) + R * (0.085 - 0.065 * f) * (ridge - 0.5)), thin: 0.55 + 0.35 * f };
     }
     if (i < nOut + nLip) {
       const th = ((i - nOut + 1) / (nLip + 1)) * Math.PI;
@@ -209,7 +238,7 @@ export function buildTrompe(b: Builder) {
     const x = along(p), d = away(p);
     if (x > coatTo) {
       // Not under the neck, nor against its foot.
-      if (x > x0 - s && d < outer(Math.max(x, x0)) + s * 0.7) continue;
+      if (x > x0 - s && d < footR(Math.max(x, x0), Math.atan2(p.dot(V), p.dot(U)), outer(Math.max(x, x0))) + s * 0.7) continue;
       // (The mouth is the cup's full width, its root under half: mouths nearly touch. Wider, they
       // overlapped and the pruning of crossed elements left holes in the heap.)
       const w = Math.min(nearest * 0.97, gap * 0.95);

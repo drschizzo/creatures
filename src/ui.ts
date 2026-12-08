@@ -59,6 +59,12 @@ export interface UiHooks {
   setTrunk(kind: 'solid' | 'hollow' | null): void;
   /** The layout asked for (kept for the next creatures), or 'auto' (each draws its own). */
   setLayout(value: Layout | 'auto'): void;
+  /** The range of sizes of one kind of element, as factors ([1, 1]: as the seed builds it). */
+  setSize(kind: CoatKind, range: [number, number]): void;
+  /** Builds the changes waiting in the dock, all at once. */
+  apply(): void;
+  /** Drops the changes waiting in the dock. */
+  discard(): void;
   /** Locks a part on what it is now, or unlocks it. */
   toggleLock(slot: Slot): void;
   /** Shows a specimen of the film (a new seed of it), or goes back to composing (null). */
@@ -88,8 +94,17 @@ export interface UiState {
   paletteName: string;
   /** What was asked for, as opposed to what the seed gave. */
   askedPalette: string;
+  /** The size range asked for each kind of element (absent: [1, 1]). */
+  sizes: Partial<Record<CoatKind, [number, number]>>;
+  /** Changes are waiting to be applied: the dock shows them, the creature is still the old one. */
+  pending: boolean;
   dark: boolean;
 }
+
+/** The size factors a slider spans. */
+const SIZE_MIN = 0.3, SIZE_MAX = 2, SIZE_STEP = 0.05;
+const fmtSize = (x: number) => `×${(+x.toFixed(2)).toString()}`;
+const isDefault = (r?: [number, number]) => !r || (r[0] === 1 && r[1] === 1);
 
 /** "Cluster of Tubes & Frills", "Star of Cups, Beads & Fur". */
 export function compositionName(body: BodyKind, elements: CoatKind[]) {
@@ -106,6 +121,7 @@ const ICONS = {
   renew: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.8v2.8H9"/></svg>',
   still: '<svg viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5"/><circle cx="8" cy="8.5" r="2.3"/><path d="M5.5 4 6.5 2.5h3L10.5 4"/></svg>',
   settings: '<svg viewBox="0 0 16 16"><path d="M2.5 4.5h5M10.5 4.5h3M2.5 11.5h2M7.5 11.5h6"/><circle cx="9" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></svg>',
+  apply: '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>',
   help: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg>',
 };
 
@@ -168,8 +184,13 @@ export function buildUi(h: UiHooks) {
   trunkChip.append(trunkBtn, trunkX);
   trunkBtn.onclick = () => h.setTrunk(state?.trunk === 'hollow' ? 'solid' : 'hollow');
   trunkX.onclick = () => h.setTrunk(null);
-  less.onclick = () => state?.count != null && h.setCount(state.count - 1);
-  more.onclick = () => state?.count != null && h.setCount(state.count + 1);
+  /** The count to step from: the creature's, or mid-range for a body not built yet. */
+  const countNow = () => {
+    const c = state?.body ? BODIES[state.body].count : undefined;
+    return state?.count ?? (c ? Math.round((c.min + c.max) / 2) : null);
+  };
+  less.onclick = () => { const n = countNow(); if (n != null) h.setCount(state?.count == null ? n : n - 1); };
+  more.onclick = () => { const n = countNow(); if (n != null) h.setCount(state?.count == null ? n : n + 1); };
   countValue.onclick = () => state?.countAsked && h.setCount('auto');
   bodySlot.append(bodyPick, countChip, trunkChip, bodyLock);
 
@@ -202,7 +223,16 @@ export function buildUi(h: UiHooks) {
   palBtn.title = 'Choose the palette (↑ ↓)';
   const renew = el('button', 'cm-btn cm-renew', `${ICONS.renew}<span>New</span>`);
   renew.title = 'New creature (space)';
-  dock.append(bodySlot, elSlot, layoutPick, specSlot, sep(), palBtn, sep(), renew);
+  // Changes are gathered, then built at once: Apply (Enter) and the way to drop them.
+  const applySlot = el('div', 'cm-slot cm-apply-slot');
+  const applyBtn = el('button', 'cm-btn cm-apply', `${ICONS.apply}<span>Apply</span>`);
+  applyBtn.title = 'Build the creature with these changes (Enter)';
+  const discardBtn = el('button', 'cm-btn cm-icon cm-discard', ICONS.remove);
+  discardBtn.title = 'Drop the changes (Esc)';
+  applySlot.append(applyBtn, discardBtn);
+  applyBtn.onclick = () => h.apply();
+  discardBtn.onclick = () => h.discard();
+  dock.append(bodySlot, elSlot, layoutPick, specSlot, sep(), palBtn, sep(), applySlot, renew);
 
   // Popovers, above the dock.
   const bodyPop = el('div', 'cm-pop cm-pop-types cm-pop-bodies');
@@ -216,8 +246,23 @@ export function buildUi(h: UiHooks) {
     bodyPop.append(b);
   }
   const elPop = el('div', 'cm-pop cm-pop-types cm-pop-elements');
+  // When a chip is opened: the range of sizes of its elements, then the kinds to replace it with.
+  const sizeBox = el('div', 'cm-size');
+  const sizeHead = el('div', 'cm-pop-head');
+  const sizeRow = (label: string) => {
+    const row = el('label', 'cm-size-row');
+    const input = el('input');
+    Object.assign(input, { type: 'range', min: String(SIZE_MIN), max: String(SIZE_MAX), step: String(SIZE_STEP) });
+    const value = el('span', 'cm-size-value');
+    row.append(el('span', 'cm-size-label', label), input, value);
+    return { row, input, value };
+  };
+  const sizeLo = sizeRow('min'), sizeHi = sizeRow('max');
+  const sizeReset = el('button', 'cm-btn cm-size-reset', 'Reset');
+  sizeReset.title = 'Back to the sizes the seed draws';
+  sizeBox.append(sizeHead, sizeLo.row, sizeHi.row, sizeReset);
   const elPopHead = el('div', 'cm-pop-head');
-  elPop.append(elPopHead);
+  elPop.append(sizeBox, elPopHead);
   for (const k of ELEMENT_KINDS) {
     const b = el('button', 'cm-opt', ELEMENTS[k].label);
     b.dataset.value = k;
@@ -274,12 +319,14 @@ export function buildUi(h: UiHooks) {
     'cm-help',
     `<h2>Creature Machine</h2>
      <p>Imaginary creatures, generated and animated in real time. Pick a body for the overall shape,
-        then the elements that grow on it; lock either to keep it while you draw new ones.</p>
+        then the elements that grow on it (click one for its size range); lock either to keep it
+        while you draw new ones. Changes gather in the dock until you apply them.</p>
      <dl>
        <dt>Hover</dt><dd>stroke the coat</dd>
        <dt>Click</dt><dd>focus and ripple</dd>
        <dt>Drag · wheel</dt><dd>orbit · zoom</dd>
        <dt>Shift + drag · wheel</dt><dd>move the light · its distance</dd>
+       <dt>Enter · Esc</dt><dd>apply · drop the changes</dd>
        <dt>Space</dt><dd>new creature</dd>
        <dt>← →</dt><dd>body</dd>
        <dt>↑ ↓</dt><dd>palette</dd>
@@ -330,7 +377,9 @@ export function buildUi(h: UiHooks) {
     if (open === elPop && replacing === i) return setOpen(null);
     replacing = i;
     const els = state?.elements ?? [];
-    elPopHead.textContent = i < 0 ? 'Add an element' : `Replace ${ELEMENTS[els[i]].label}`;
+    elPopHead.textContent = i < 0 ? 'Add an element' : `Replace ${ELEMENTS[els[i]].label} with`;
+    sizeBox.hidden = i < 0;
+    if (i >= 0) showSize(els[i]);
     for (const o of elPop.querySelectorAll<HTMLElement>('.cm-opt')) {
       const k = o.dataset.value as CoatKind, at = els.indexOf(k);
       o.classList.toggle('current', at >= 0);
@@ -340,6 +389,33 @@ export function buildUi(h: UiHooks) {
     if (open === elPop) setOpen(null);
     setOpen(elPop);
   };
+
+  /** The size sliders on the range of this kind. */
+  const showSize = (k: CoatKind) => {
+    const [lo, hi] = state?.sizes[k] ?? [1, 1];
+    sizeHead.textContent = `Size of the ${ELEMENTS[k].label.toLowerCase()}`;
+    sizeLo.input.value = String(lo);
+    sizeHi.input.value = String(hi);
+    sizeLo.value.textContent = fmtSize(lo);
+    sizeHi.value.textContent = fmtSize(hi);
+    sizeReset.disabled = lo === 1 && hi === 1;
+  };
+  const sizeKind = () => (state && replacing >= 0 ? state.elements[replacing] : undefined);
+  // (While dragging: the other end follows so that min ≤ max; the range is sent on release.)
+  const onSlide = (moved: 'lo' | 'hi') => {
+    let lo = Number(sizeLo.input.value), hi = Number(sizeHi.input.value);
+    if (lo > hi) moved === 'lo' ? (hi = lo) : (lo = hi);
+    sizeLo.input.value = String(lo);
+    sizeHi.input.value = String(hi);
+    sizeLo.value.textContent = fmtSize(lo);
+    sizeHi.value.textContent = fmtSize(hi);
+    return [lo, hi] as [number, number];
+  };
+  sizeLo.input.oninput = () => onSlide('lo');
+  sizeHi.input.oninput = () => onSlide('hi');
+  sizeLo.input.onchange = () => { const k = sizeKind(); if (k) h.setSize(k, onSlide('lo')); };
+  sizeHi.input.onchange = () => { const k = sizeKind(); if (k) h.setSize(k, onSlide('hi')); };
+  sizeReset.onclick = () => { const k = sizeKind(); if (k) h.setSize(k, [1, 1]); };
 
   bodyPick.onclick = () => setOpen(bodyPop);
   layoutPick.onclick = () => setOpen(layoutPop);
@@ -406,7 +482,10 @@ export function buildUi(h: UiHooks) {
   window.addEventListener('pointerdown', wake, { passive: true });
   window.addEventListener('keydown', (e) => {
     wake();
-    if (e.code === 'Escape' && open) setOpen(null);
+    if (e.code === 'Escape') {
+      if (open) setOpen(null);
+      else if (state?.pending) h.discard();
+    }
   });
   // The first hint goes after a while, or at the first touch of the creature.
   const dropHint = () => hint.classList.add('gone');
@@ -432,9 +511,14 @@ export function buildUi(h: UiHooks) {
       state = s;
       document.body.classList.toggle('cm-dark', s.dark);
       const composed = !s.specimen && s.body;
-      name.textContent = s.specimen ? TYPE_NAMES[s.specimen] : composed ? compositionName(s.body!, s.elements) : '';
-      meta.textContent = `${s.specimen ? 'From the film' : 'Specimen'} no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
-      if (changed) {
+      // (The title names the creature built; what waits to be applied shows in the dock only.)
+      if (!s.pending) {
+        name.textContent = s.specimen ? TYPE_NAMES[s.specimen] : composed ? compositionName(s.body!, s.elements) : '';
+        meta.textContent = `${s.specimen ? 'From the film' : 'Specimen'} no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
+      }
+      applySlot.hidden = !s.pending;
+      dock.classList.toggle('pending', s.pending);
+      if (changed && !s.pending) {
         // The name comes in again for a new creature.
         title.classList.remove('fresh');
         void title.offsetWidth;
@@ -447,13 +531,14 @@ export function buildUi(h: UiHooks) {
       if (composed) {
         bodyValue.textContent = BODIES[s.body!].label;
         const counts = BODIES[s.body!].count;
-        countChip.hidden = !counts || s.count == null;
-        if (counts && s.count != null) {
-          countValue.textContent = `${s.count} ${s.count === 1 ? counts.one : counts.many}`;
+        countChip.hidden = !counts;
+        if (counts) {
+          // (A new body not built yet has no number drawn: shown as drawn, − + start mid-range.)
+          countValue.textContent = s.count == null ? counts.many : `${s.count} ${s.count === 1 ? counts.one : counts.many}`;
           countChip.classList.toggle('any', !s.countAsked);
           countValue.title = s.countAsked ? `Back to a number drawn for each creature` : `Drawn for this creature: − + to choose`;
-          less.disabled = s.count <= counts.min;
-          more.disabled = s.count >= counts.max;
+          less.disabled = s.count != null && s.count <= counts.min;
+          more.disabled = s.count != null && s.count >= counts.max;
           less.title = `Fewer ${counts.many}`;
           more.title = `More ${counts.many}`;
         }
@@ -467,8 +552,10 @@ export function buildUi(h: UiHooks) {
         chips.replaceChildren(
           ...s.elements.map((k, i) => {
             const chip = el('span', 'cm-chip');
+            const r = s.sizes[k];
             const label = el('button', 'cm-chip-label', ELEMENTS[k].label);
-            label.title = `Replace ${ELEMENTS[k].label}`;
+            if (!isDefault(r)) label.append(el('span', 'cm-chip-size', r![0] === r![1] ? fmtSize(r![0]) : `${fmtSize(r![0])}–${(+r![1].toFixed(2)).toString()}`));
+            label.title = `Size, or replace ${ELEMENTS[k].label}`;
             label.onclick = () => openElements(i);
             chip.append(label);
             if (s.elements.length > 1) {
@@ -481,9 +568,10 @@ export function buildUi(h: UiHooks) {
           }),
         );
         addBtn.hidden = s.elements.length >= MAX_ELEMENTS;
+        if (open === elPop && replacing >= 0 && s.elements[replacing]) showSize(s.elements[replacing]);
         // The layout: what the creature has, marked when drawn; the ones that do not fit greyed.
         const single = s.elements.length < 2;
-        layoutValue.textContent = single ? 'Whole body' : s.layout ? LAYOUTS[s.layout].label : '';
+        layoutValue.textContent = single ? 'Whole body' : s.layout ? LAYOUTS[s.layout].label : 'Auto';
         layoutPick.classList.toggle('any', s.askedLayout === 'auto' && !single);
         layoutPick.disabled = single;
         layoutPick.title = single ? 'One kind of element covers the whole body: add another to share it out' : 'How the elements share the body';

@@ -102,6 +102,16 @@ export function buildHybride(b: Builder) {
   const meanInv = coats.reduce((sum, c) => sum + 1 / COATS[c].spacing ** 2, 0) / coats.length;
   const u = THREE.MathUtils.clamp(Math.sqrt((area * meanInv) / 3800), 0.04, 0.1) * Math.sqrt(1.45 / b.p.density);
   const size = (0.55 + 0.45 * b.p.elementSize) * b.trait(1, 0.75, 1.3);
+  // Each kind's size range asked for (#sz=…): across the coat, a smooth field with a little grain
+  // picks where in the range each element falls, so neighbours stay close in size. No range, no
+  // draw: the seed builds what it always built.
+  const ranges = coats.map((c) => sizeRange(b.p.sizes?.[c]));
+  const sizeAt = (k: number, p: THREE.Vector3) => {
+    const [lo, hi] = ranges[k];
+    if (lo === 1 && hi === 1) return size;
+    const t = THREE.MathUtils.clamp(0.5 + 0.85 * b.fbm(p, 0.9, 41 + 5 * k) + 0.45 * (grain(p) - 0.5), 0, 1);
+    return size * THREE.MathUtils.lerp(lo, hi, t);
+  };
 
   // The zones: a field over the body, cut into one zone per coat; `inside` falls to 0 at a cut.
   const freq = rng.range(2.2, 3.6), cut = rng.range(-0.15, 0.25), cut2 = rng.range(-0.6, -0.35), endAt = rng.range(0.3, 0.55);
@@ -186,18 +196,21 @@ export function buildHybride(b: Builder) {
     const probe = form.probe(pt.p, pt.n);
     const z = zone(pt.p, pt.n, probe);
     const coat = COATS[coats[z.coat]];
-    if (frills && !frills.clear(pt.p, coat.height * u * size, coat.spacing * u, pt.n)) continue;
+    const sz = sizeAt(z.coat, pt.p);
+    if (frills && !frills.clear(pt.p, coat.height * u * sz, coat.spacing * u, pt.n)) continue;
     const site: Site = { ...pt, probe, inside: z.inside, open: (h) => form.open(pt.p, pt.n, h) };
     if (z.coat === scaleAt) {
       scaleSites.push(site);
       continue;
     }
-    coat.place(b, site, u, size, tones[z.coat]);
-    depth = Math.max(depth, coat.height * u * size * 0.6);
+    coat.place(b, site, u, sz, tones[z.coat]);
+    depth = Math.max(depth, coat.height * u * sz * 0.6);
   }
   let scales: ScaleCoat | null = null;
   if (scaleSites.length) {
-    scales = layScales(b, form, scaleSites, COATS.scales.spacing * u, size, tones[scaleAt]);
+    // (Laid as one tiling: the middle of their range.)
+    const [lo, hi] = ranges[scaleAt];
+    scales = layScales(b, form, scaleSites, COATS.scales.spacing * u, size * 0.5 * (lo + hi), tones[scaleAt]);
     depth = Math.max(depth, scales.depth);
     b.statics.push(...scales.statics);
   }
@@ -205,6 +218,19 @@ export function buildHybride(b: Builder) {
   (globalThis as unknown as { hybridInfo: object }).hybridInfo = { body, elements, form: formKind, layout, count: form.count, trunk, coats, u: +u.toFixed(4), roots: pts.length, frills: frills?.roots.length ?? 0, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
   // Understory: small grains of the body's colour between the roots of everything above.
   b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, where: frills ? (p) => frills.clear(p, u * 0.5, u * 0.5) : undefined, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
+}
+
+/** A size range as asked for, made safe: two factors in [0.3, 2], the lower first. */
+export function sizeRange(r: readonly number[] | null | undefined): [number, number] {
+  if (!r || r.length !== 2 || !r.every(Number.isFinite)) return [1, 1];
+  const [a, b] = r.map((x) => THREE.MathUtils.clamp(x, 0.3, 2));
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+/** A fixed pseudo-random number in [0, 1) for a point (the grain of the size field). */
+function grain(p: THREE.Vector3): number {
+  const x = Math.sin(p.x * 127.1 + p.y * 311.7 + p.z * 74.7) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 function surfaceArea(geo: THREE.BufferGeometry): number {

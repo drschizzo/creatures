@@ -32,6 +32,11 @@ export interface CreatureParams {
   /** How many of what the body counts (its buds, arms…; null or absent: drawn), and whether a trunk rises from it. */
   count?: number | null;
   trunk?: 'solid' | 'hollow' | null;
+  /**
+   * Per kind of element (mix/catalog.ts): the range of sizes its elements are drawn in, as
+   * factors on the creature's own size ([1, 1] or absent: as the seed builds it).
+   */
+  sizes?: Partial<Record<string, [number, number]>> | null;
   /** For the first crosses' links: the two archetypes crossed, body first (null or absent: drawn from the seed). */
   parents?: string[] | null;
 }

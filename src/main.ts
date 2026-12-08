@@ -16,11 +16,13 @@ import { createRng, randomSeed } from './rng';
 import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi, type Slot } from './ui';
-import { GENES, type Composition, type Parent } from './creature/archetypes/hybride';
+import { GENES, sizeRange, type Composition, type Parent } from './creature/archetypes/hybride';
 import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, isLayout, MAX_ELEMENTS, trunkFits, type BodyKind } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
 import type { Layout } from './creature/mix/catalog';
 import { waves } from './waves';
+
+type Sizes = Partial<Record<CoatKind, [number, number]>>;
 
 /**
  * Entry point: the current creature, the frame loop and the wiring between the parts
@@ -64,12 +66,32 @@ let paletteChosen = false;
   params.count = h.has('n') && Number.isFinite(Number(h.get('n'))) ? Number(h.get('n')) : null;
   const trunk = h.get('trunk');
   params.trunk = trunk === 'hollow' ? 'hollow' : trunk === '1' || trunk === 'solid' ? 'solid' : null;
+  // The size range of each kind of element (#sz=straws:0.6-1.4,fur:1-1.8).
+  params.sizes = parseSizes(h.get('sz'));
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
   // The parts kept (#lock=body,elements), on what the link names.
   const lock = (h.get('lock') ?? '').split(',');
   if (lock.includes('body') && isBody(body)) locks.body = body;
   if (lock.includes('elements') && els.length) locks.elements = els;
+}
+
+/** "straws:0.6-1.4,fur:1-1.8" → the ranges it names. */
+function parseSizes(text: string | null): Sizes | null {
+  const out: Sizes = {};
+  for (const part of (text ?? '').split(',')) {
+    const [k, range] = part.split(':');
+    const [lo, hi] = (range ?? '').split('-').map(Number);
+    if (isElement(k) && Number.isFinite(lo) && Number.isFinite(hi)) out[k] = sizeRange([lo, hi]);
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** The ranges that change something, for the link. */
+function formatSizes(sizes: Sizes | null | undefined): string {
+  return Object.entries(sizes ?? {})
+    .filter(([, r]) => r && (r[0] !== 1 || r[1] !== 1))
+    .map(([k, r]) => `${k}:${+r![0].toFixed(2)}-${+r![1].toFixed(2)}`)
+    .join(',');
 }
 
 if (shot) {
@@ -138,12 +160,33 @@ function current(): Composition {
   return { body: g.body, elements: [g.coat] };
 }
 
-/** The interface and the link, after a new creature or a lock. */
+/** The interface and the link, after a new creature, a lock or a change waiting to be applied. */
 function syncUi() {
   if (!creature) return;
   const specimen = creature.archetype === 'hybride' ? null : creature.archetype;
   const c = creature.composition as Composition | null;
-  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], count: c?.count ?? null, countAsked: params.count != null, trunk: c?.trunk ?? null, layout: (c?.layout as Layout | undefined) ?? null, askedLayout: isLayout(params.layout) ? params.layout : 'auto', locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
+  if (ui) {
+    // While changes wait to be applied, the dock shows them (the creature is still the old one).
+    const d = draft;
+    const same = !!c && !!d && d.body === c.body && d.elements.join() === c.elements.join() && d.trunk === (c.trunk ?? null);
+    ui.update({
+      seed: params.seed,
+      specimen: d?.touched.has('composition') ? null : specimen,
+      body: d ? d.body : (c?.body ?? null),
+      elements: d ? d.elements : (c?.elements ?? []),
+      count: d ? (d.count ?? (same ? (c?.count ?? null) : null)) : (c?.count ?? null),
+      countAsked: d ? d.count != null : params.count != null,
+      trunk: d ? d.trunk : (c?.trunk ?? null),
+      layout: d ? (d.layout ?? (same ? ((c?.layout as Layout | undefined) ?? null) : null)) : ((c?.layout as Layout | undefined) ?? null),
+      askedLayout: d ? (d.layout ?? 'auto') : isLayout(params.layout) ? params.layout : 'auto',
+      locked: d ? { body: !!d.locks.body, elements: !!d.locks.elements } : { body: !!locks.body, elements: !!locks.elements },
+      paletteName: d && d.palette !== 'auto' ? d.palette : creature.paletteName,
+      askedPalette: d ? d.palette : params.palette,
+      sizes: (d ? d.sizes : params.sizes) ?? {},
+      pending: !!d,
+      dark: creature.palette.dark,
+    });
+  }
   const hash = new URLSearchParams({ seed: String(params.seed) });
   // (A creature asked for by name is named in the link; 'auto' stays so, or its palette would
   // change on reload: the type is drawn before it.)
@@ -153,6 +196,8 @@ function syncUi() {
     if (params.layout) hash.set('layout', params.layout);
     if (params.count != null && c.count != null) hash.set('n', String(c.count));
     if (c.trunk) hash.set('trunk', c.trunk);
+    const sz = formatSizes(params.sizes);
+    if (sz) hash.set('sz', sz);
   } else if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
@@ -189,11 +234,79 @@ function compose(body: BodyKind, elements: CoatKind[]) {
   Object.assign(params, { archetype: 'hybride', body, elements: [...elements], parents: null });
 }
 
-/** Changes a part of the creature: the same seed rebuilt, in the same colours, so the change is what shows. */
-function edit(body: BodyKind, elements: CoatKind[]) {
-  if (!paletteChosen && creature) params.palette = creature.paletteName;
-  compose(body, elements);
-  void rebuild();
+/**
+ * Changes asked for in the dock and not yet applied: a creature takes a few seconds to build, so
+ * the changes are gathered here, shown in the dock, and built all at once (Apply, or Enter).
+ * `touched` says what was changed: the composition (body, elements, count, trunk, layout), the
+ * palette, the sizes.
+ */
+interface Draft {
+  body: BodyKind;
+  elements: CoatKind[];
+  count: number | null;
+  trunk: 'solid' | 'hollow' | null;
+  layout: Layout | null;
+  palette: string;
+  sizes: Sizes;
+  locks: { body: BodyKind | null; elements: CoatKind[] | null };
+  touched: Set<'composition' | 'palette' | 'sizes'>;
+}
+let draft: Draft | null = null;
+/** What the draft started from, to drop it when it comes back there. */
+let draftBase = '';
+
+const draftKey = (d: Draft) => JSON.stringify([d.body, d.elements, d.count, d.trunk, d.layout, d.palette, formatSizes(d.sizes), d.locks.body, d.locks.elements]);
+
+/** The draft, begun from what is built now if there is none. */
+function getDraft(): Draft {
+  if (draft) return draft;
+  const c = current();
+  draft = {
+    body: locks.body ?? c.body,
+    elements: [...(locks.elements ?? c.elements)],
+    count: params.count ?? null,
+    trunk: creature?.archetype === 'hybride' ? (c.trunk ?? null) : null,
+    layout: isLayout(params.layout) ? params.layout : null,
+    palette: params.palette,
+    sizes: { ...(params.sizes ?? {}) },
+    locks: { body: locks.body, elements: locks.elements && [...locks.elements] },
+    touched: new Set(),
+  };
+  draftBase = draftKey(draft);
+  return draft;
+}
+
+/** After a change to the draft: shown, or dropped if it is back to what is built. */
+function drafted() {
+  if (draft && draftKey(draft) === draftBase) draft = null;
+  syncUi();
+}
+
+/** Builds what the draft asks for (or only takes its locks and settings in, with `build` false). */
+function applyDraft(build = true) {
+  const d = draft;
+  if (!d) return;
+  draft = null;
+  locks.body = d.locks.body;
+  locks.elements = d.locks.elements;
+  params.sizes = Object.keys(d.sizes).length ? d.sizes : null;
+  if (d.touched.has('palette')) {
+    params.palette = d.palette;
+    paletteChosen = d.palette !== 'auto';
+  }
+  if (d.touched.has('composition') || creature?.archetype === 'hybride') {
+    // (The same seed rebuilt, in the same colours, so the change is what shows.)
+    if (!d.touched.has('palette') && !paletteChosen && creature) params.palette = creature.paletteName;
+    Object.assign(params, { count: d.count, trunk: d.trunk && trunkFits(d.body) ? d.trunk : null, layout: d.layout });
+    compose(d.body, d.elements);
+  }
+  if (build) void rebuild();
+}
+
+/** Drops the changes waiting to be applied. */
+function discardDraft() {
+  draft = null;
+  syncUi();
 }
 
 /** How often a composition drawn at random has one kind of element, two, three. */
@@ -204,6 +317,8 @@ const HOW_MANY = [0.15, 0.6, 0.25];
  * the locked parts kept, the others drawn (from the seed, so the link names the same creature).
  */
 function newCreature() {
+  // (What was asked for and not applied yet is kept: the new creature is drawn with it.)
+  applyDraft(false);
   params.seed = randomSeed();
   const r = createRng(params.seed ^ 0x2545f491);
   const body = locks.body ?? r.pick(BODY_KINDS);
@@ -353,51 +468,73 @@ const ui = shot
   ? null
   : buildUi({
       setBody(value) {
+        const d = getDraft();
         if (value === 'auto') {
-          locks.body = null;
+          d.locks.body = null;
           return newCreature();
         }
-        locks.body = value;
-        params.count = null;
-        if (!trunkFits(value)) params.trunk = null;
-        edit(value, locks.elements ?? current().elements);
+        d.locks.body = d.body = value;
+        d.count = null;
+        if (!trunkFits(value)) d.trunk = null;
+        d.touched.add('composition');
+        drafted();
       },
       setCount(value) {
-        params.count = value === 'auto' ? null : value;
-        const c = current();
-        edit(c.body, locks.elements ?? c.elements);
+        const d = getDraft();
+        d.count = value === 'auto' ? null : value;
+        d.touched.add('composition');
+        drafted();
       },
       setTrunk(kind) {
-        const c = current();
-        params.trunk = kind;
-        edit(c.body, locks.elements ?? c.elements);
+        const d = getDraft();
+        d.trunk = kind;
+        d.touched.add('composition');
+        drafted();
       },
       setLayout(value) {
-        params.layout = value === 'auto' ? null : value;
-        const c = current();
-        edit(locks.body ?? c.body, locks.elements ?? c.elements);
+        const d = getDraft();
+        d.layout = value === 'auto' ? null : value;
+        d.touched.add('composition');
+        drafted();
       },
       setElements(list) {
-        locks.elements = list;
-        edit(locks.body ?? current().body, list);
+        const d = getDraft();
+        d.locks.elements = [...list];
+        d.elements = [...list];
+        d.touched.add('composition');
+        drafted();
+      },
+      setSize(kind, range) {
+        const d = getDraft();
+        if (range[0] === 1 && range[1] === 1) delete d.sizes[kind];
+        else d.sizes[kind] = sizeRange(range);
+        d.touched.add('sizes');
+        drafted();
       },
       toggleLock(slot) {
-        const c = current();
-        if (slot === 'body') locks.body = locks.body ? null : c.body;
-        else locks.elements = locks.elements ? null : [...c.elements];
+        // (A lock rebuilds nothing: on the draft if there is one, else at once.)
+        const l = draft ? draft.locks : locks;
+        const body = draft ? draft.body : current().body;
+        const elements = draft ? draft.elements : current().elements;
+        if (slot === 'body') l.body = l.body ? null : body;
+        else l.elements = l.elements ? null : [...elements];
         syncUi();
       },
       setSpecimen(a) {
+        draft = null;
         if (!a) return newCreature();
         Object.assign(params, { archetype: a, body: null, elements: null, parents: null, count: null, trunk: null, seed: randomSeed(), variety: 1 });
         if (!paletteChosen) params.palette = 'auto';
         void rebuild();
       },
       setPalette(name) {
-        params.palette = name;
-        paletteChosen = name !== 'auto';
-        void rebuild();
+        const d = getDraft();
+        d.palette = name;
+        d.touched.add('palette');
+        drafted();
       },
+      apply: () => applyDraft(),
+      discard: discardDraft,
       newCreature,
       exportPNG: () => exportPNG(2),
       toggleSettings() {
@@ -425,6 +562,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     newCreature();
+  }
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && draft) {
+    e.preventDefault();
+    applyDraft();
   }
 });
 

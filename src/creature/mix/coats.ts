@@ -8,7 +8,7 @@ import type { Probe } from './forms';
  * way its archetype grows it but on any body. A coat places one element (or none) at a root of
  * the scatter; the scatter is sown at each coat's own spacing, in units of the hybrid's `u`.
  */
-export type CoatKind = 'fingers' | 'spines' | 'fur' | 'straws' | 'beads' | 'rods' | 'cups' | 'heap' | 'knobs' | 'drums' | 'scales';
+export type CoatKind = 'fingers' | 'spines' | 'fur' | 'straws' | 'beads' | 'rods' | 'cups' | 'heap' | 'knobs' | 'drums' | 'scales' | 'frills';
 
 /** A coat's colours: its main tone, a second one, a light accent, and the deep one of the roots. */
 export interface Tones {
@@ -47,6 +47,20 @@ export const COATS: Record<CoatKind, Coat> = {
     height: 0.8,
     flexible: false,
     place() {},
+  },
+  // The volants' coat: ruffled frills standing on the body (mix/frills.ts, laid apart), and
+  // between them a short fuzz of fine spines, pale at the tips.
+  frills: {
+    spacing: 0.8,
+    height: 1.6,
+    flexible: true,
+    place(b, site, u, size, t) {
+      const { rng } = b, { p, n, nearest } = site;
+      const s = 0.8 * u;
+      const tone = b.vary(lerpColor(t.second, t.deep, 0.02 + 0.2 * (0.5 + 0.5 * b.fbm(p, 0.45, 9))), 0.02);
+      const w = Math.min(s * 0.82, nearest * 0.9);
+      b.add('spine', p.clone().addScaledVector(n, -s * 0.15), jitterDir(n, 0.08, rng), anyPerpendicular(n, rng), w, s * 1.9 * rng.range(0.8, 1.1) * (0.55 + 0.45 * size) * edge(site), lerpColor(tone, t.deep, 0.12), lerpColor(tone, white, 0.6), 1, rng.range(-0.04, 0.04), undefined, lerpColor(t.deep, tone, 0.6));
+    },
   },
   // Fat milky fingers with round tips (anemone): one tone root to tip, the colour from within.
   fingers: {

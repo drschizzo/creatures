@@ -72,8 +72,36 @@ from the seed (`seed ^ 0x6a09e667`) or `mix=a,b`; auto picks a hybrid for 25 % o
 when variety > 0 (variety 0 and the shots are unchanged: they name their archetype).
 Measured on seeds 1–12: maxPenetration settled 0.0003–0.0018 (seed 11 peaks 0.0041 during the
 first second, then ≤ 0.0011); 4 000–26 000 instances; build 0.8–2.5 s, bake 0.16–0.5 s.
-Gaps: no parent picker
-in the UI (hash only); stars with cups/knobs are the slowest (2.3–2.5 s) and the busiest.
+Gaps: stars with cups/knobs are the slowest (2.3–2.5 s) and the busiest.
+
+**Hybrids checked cross by cross (2026-12-08; owner: "les mix sont parfois peu cohérents").**
+The UI now composes every creature as body × coat (locks, swap; `ui.ts`, `main.ts`).
+`tools/mixcheck.js` builds all 144 pairs on one seed (captures + penetration + layout) and
+`tools/mixsheet.py` lays them out (`captures/mix-sheet-before.png` / `-after.png`, seed 4242).
+What the check found, and the fixes:
+- Frills (volants) handed down the urchin's coat (`spines`): Frills × Urchin drew a random third
+  coat from neither parent, and 11 pairs of crosses were the same creature. `volants` now hands
+  down `frills` (`mix/frills.ts`): the wide pale ruffle and the narrow dark one of the volants,
+  along every tube of the body (winding round it) or as a collar under each bud's crown, in the
+  frills zone only, over a fuzz of short spines (`COATS.frills`). Part of the body mesh, not
+  simulated: every root of any coat within `0.32 × min(height, frill width) + 0.6 × spacing` of a
+  frill root is left empty, and the understory too. Frill crosses only use layouts that run along
+  the body (no `patches`, no `sides`: those cut the line into scraps or nothing).
+- Secondary coats (anemone's straws, pompom's straws, medusa's fingers and beads, chenille's
+  spines and cups, ecailles' beads, trompe's rods) were other archetypes' signatures: 11 crosses
+  collapsed into their mother (Anemone × Straws = fingers + straws = an anemone). Each archetype
+  now hands down its one signature coat, 12 distinct, and a cross is always mother's + father's.
+- Bodies were shared within families: anemone / pompom / urchin one `buds`, helix / volants /
+  arche a `coil` whose shape (conch, snake, arch) came from the seed, medusa / dendrite one
+  `star`, ecailles / trompe one `stalk`; changing the body between them changed nothing.
+  `buildForm` now takes the mother: buds with each archetype's own `growLobes` proportions,
+  conch / snake / arch per archetype, medusa's head with drooping arms vs dendrite's forked fan,
+  trompe's lying body whose neck rises into a bell (`trunk`).
+Measured (seed 4242, 144 pairs): before maxPenetration ≤ 0.014 (dendrite×chenille), after ≤ 0.0108 (dendrite×urchin, first second only; settles to 0.001–0.0034 over 400 frames). All 18 frill crosses lay frills; build ≤ 3.9 s (medusa bodies the slowest).
+Still open: frills against the swing of long neighbours (fur, fingers) is kept by the clearance
+band only, checked by eye, not measured; medusa crosses all read alike at sheet size (flat star,
+small coats); pompom crosses show its fur as a lone tuft when the fur zone is one small bud.
+Element density was checked and left: u ≈ 0.054–0.1 against 0.04–0.068 in the archetypes.
 
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old

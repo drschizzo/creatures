@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+import { buildFrill, frames } from '../../geometry';
+import { lerpColor, UP, type Builder } from '../builder';
+import type { Tones } from './coats';
+import type { Form } from './forms';
+
+/**
+ * The frills of the volants as a coat of the hybrids: ruffled sheets standing on the body, a wide
+ * pale one and a narrow dark one rooted side by side, in the zone of the frills coat only (the
+ * coat's own elements, a short fuzz of spines, fill the rest of that zone, mix/coats.ts). Along
+ * every tube of the body they wind slowly round it, as on the volants; on a budding body each
+ * bud wears one as a collar under its crown. They are part of the body mesh (not simulated):
+ * every root of any coat that would stand in their swing is left empty (`clear`).
+ */
+export interface Frills {
+  /** Root line of every frill, with how far it stands out there. */
+  roots: { p: THREE.Vector3; w: number }[];
+  /** False for a root of an element `h` tall that would stand in a frill's swing. */
+  clear(p: THREE.Vector3, h: number, spacing: number): boolean;
+}
+
+interface Path {
+  pts: THREE.Vector3[];
+  radii: number[];
+  /** Root direction at each point, as an angle in the path's frames. */
+  angle: number[];
+  /** Mean width of the wide frill. */
+  w: number;
+}
+
+const white = new THREE.Color(1, 1, 1), black = new THREE.Color(0, 0, 0);
+
+/** Radius of curvature of a path at i (large on a straight run). */
+function curl(pts: THREE.Vector3[], i: number) {
+  const a = pts[Math.max(0, i - 2)], b = pts[i], c = pts[Math.min(pts.length - 1, i + 2)];
+  const ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
+  const cross = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length();
+  return cross < 1e-9 ? 1e9 : (ab * bc * ca) / (2 * cross);
+}
+
+/** Frills on a form. `gate(root)`: 1 where a frill may stand (its coat's zone), 0 elsewhere. */
+export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, out: THREE.Vector3) => number, t: Tones): Frills {
+  const { rng } = b;
+  const paths: Path[] = [];
+  const out = new THREE.Vector3();
+
+  // Along the tubes: a line winding slowly round each, its middle on the upper side.
+  for (const A of form.axes ?? []) {
+    if (A.pts.length < 8) continue;
+    const { N, B } = frames(A.pts);
+    const mid = Math.round(A.pts.length / 2);
+    const twist = rng.range(1.2, 2.4) * (rng.chance(0.5) ? 1 : -1);
+    const facing = new THREE.Vector3(rng.range(-0.3, 0.3), 1, rng.range(-0.3, 0.3)).normalize();
+    const a0 = Math.atan2(facing.dot(B[mid]), facing.dot(N[mid])) - twist * 0.5;
+    const mean = A.r.reduce((s, r) => s + r, 0) / A.r.length;
+    paths.push({ pts: A.pts, radii: A.r, angle: A.pts.map((_, i) => a0 + (twist * i) / (A.pts.length - 1)), w: mean * rng.range(1.3, 1.6) });
+  }
+  // Round the buds: a collar under each crown, open on one side.
+  for (const L of form.lobes ?? []) {
+    if (L.r < 0.3) continue;
+    const h = L.r * rng.range(0.15, 0.35), rho = Math.sqrt(L.r * L.r - h * h), rc = 0.72 * rho;
+    const c = L.c.clone().addScaledVector(L.pole, h);
+    const u = new THREE.Vector3().crossVectors(L.pole, Math.abs(L.pole.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize();
+    const v = new THREE.Vector3().crossVectors(L.pole, u);
+    const M = 72, gapAt = rng() * 6.28, span = Math.PI * 2 * rng.range(0.75, 0.85);
+    const pts: THREE.Vector3[] = [], dirs: THREE.Vector3[] = [];
+    for (let i = 0; i <= M; i++) {
+      const a = gapAt + (span * i) / M;
+      const d = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
+      pts.push(c.clone().addScaledVector(d, rc));
+      dirs.push(d);
+    }
+    const { N, B } = frames(pts);
+    paths.push({ pts, radii: pts.map(() => rho - rc), angle: dirs.map((d, i) => Math.atan2(d.dot(B[i]), d.dot(N[i]))), w: L.r * rng.range(0.95, 1.15) });
+  }
+
+  const roots: Frills['roots'] = [];
+  for (const P of paths) {
+    const { N, B } = frames(P.pts);
+    const n = P.pts.length;
+    // Where along the path a frill may stand: the coat's zone, not buried in another part.
+    const raw = P.pts.map((p, i) => {
+      out.copy(N[i]).multiplyScalar(Math.cos(P.angle[i])).addScaledVector(B[i], Math.sin(P.angle[i]));
+      const root = p.clone().addScaledVector(out, P.radii[i]);
+      return form.buried(root) || form.skin(root.clone().addScaledVector(out, 0.04)) < 0 ? 0 : gate(root, out);
+    });
+    // (Smoothed, and only long enough runs: a scrap of frill reads as a fault.)
+    const k = 5;
+    const g = raw.map((_, i) => {
+      let s = 0, c = 0;
+      for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) (s += raw[j]), c++;
+      return THREE.MathUtils.smoothstep(s / c, 0.35, 0.8);
+    });
+    // (Its length along the roots, which on a collar is longer than its path inside the bud.)
+    const length = P.pts.reduce((s, p, i) => (i ? s + p.distanceTo(P.pts[i - 1]) * (1 + P.radii[i] / Math.max(1e-6, curl(P.pts, i))) : 0), 0);
+    const share = g.reduce((s, x) => s + x, 0) / n;
+    if (share * length < P.w * 1.4) continue;
+    const fade = (i: number) => g[i] * THREE.MathUtils.smoothstep(Math.min(i, n - 1 - i) / (n - 1), 0.0, 0.08);
+    const at = (t: number) => Math.round(t * (n - 1));
+    const rows = [
+      { da: 0, w: P.w, swing: 0.25, pleat: rng.range(0.4, 0.44), thick: 0.1, edge: lerpColor(t.main, white, 0.25), root: lerpColor(t.deep, t.second, 0.35), sheen: t.main },
+      { da: rng.range(0.44, 0.52), w: P.w * rng.range(0.45, 0.55), swing: 0.3, pleat: rng.range(0.48, 0.52), thick: 0.12, edge: lerpColor(t.accent, black, 0.72), root: lerpColor(lerpColor(t.accent, t.deep, 0.4), black, 0.86), sheen: lerpColor(t.accent, black, 0.45) },
+    ];
+    const ph = rng() * 6.28;
+    const girth = P.radii.reduce((s, r) => s + r, 0) / n;
+    for (const row of rows) {
+      const folds = Math.max(3, Math.round((length * 1.15) / (row.w * row.pleat)));
+      b.pushBody(
+        buildFrill({
+          points: P.pts,
+          radii: P.radii,
+          angle: (s) => P.angle[at(s)] + row.da,
+          width: (s) => row.w * fade(at(s)) + 1e-3,
+          folds,
+          swing: row.swing,
+          curl: 1.17,
+          phase: ph + row.da * 2,
+          thickness: girth * row.thick,
+          color: (s, v, c) => c.copy(row.root).lerp(row.edge, THREE.MathUtils.smoothstep(v, 0.1, 0.8)).lerp(row.sheen, 0.22 * v * (0.5 + 0.5 * Math.sin(s * folds * 2.1 + v * 3))),
+          thin: 0.9,
+        }),
+      );
+    }
+    for (let i = 0; i < n; i += 2) {
+      const w = P.w * fade(i);
+      if (w < P.w * 0.05) continue;
+      for (const row of rows) {
+        out.copy(N[i]).multiplyScalar(Math.cos(P.angle[i] + row.da)).addScaledVector(B[i], Math.sin(P.angle[i] + row.da));
+        roots.push({ p: P.pts[i].clone().addScaledVector(out, P.radii[i]), w: row.w * fade(i) });
+      }
+    }
+  }
+
+  return {
+    roots,
+    clear(p, h, spacing) {
+      for (const r of roots) {
+        // What a frill swings over at the height of the element, and the element's own girth.
+        const band = 0.32 * Math.min(h, r.w) + 0.6 * spacing;
+        if (p.distanceToSquared(r.p) < band * band) return false;
+      }
+      return true;
+    },
+  };
+}

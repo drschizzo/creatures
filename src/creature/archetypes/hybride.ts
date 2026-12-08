@@ -3,6 +3,7 @@ import { createRng } from '../../rng';
 import { lerpColor, type Builder } from '../builder';
 import { COATS, type CoatKind, type Site, type Tones } from '../mix/coats';
 import { buildForm, type FormKind, type Probe } from '../mix/forms';
+import { layFrills, type Frills } from '../mix/frills';
 import { layScales, type ScaleCoat } from '../mix/scales';
 import type { Archetype } from '../types';
 
@@ -14,20 +15,26 @@ import type { Archetype } from '../types';
  */
 export type Parent = Exclude<Archetype, 'hybride'>;
 
-/** What each archetype hands down: the body it grows, and its coats, the one it is known by first. */
-export const GENES: Record<Parent, { form: FormKind; coats: CoatKind[] }> = {
-  anemone: { form: 'buds', coats: ['fingers', 'straws'] },
-  straws: { form: 'blob', coats: ['straws'] },
-  helix: { form: 'coil', coats: ['beads'] },
-  pompom: { form: 'buds', coats: ['fur', 'straws'] },
-  dendrite: { form: 'star', coats: ['knobs'] },
-  medusa: { form: 'star', coats: ['cups', 'fingers', 'beads'] },
-  urchin: { form: 'buds', coats: ['spines'] },
-  chenille: { form: 'string', coats: ['rods', 'spines', 'cups'] },
-  arche: { form: 'coil', coats: ['drums'] },
-  volants: { form: 'coil', coats: ['spines'] },
-  ecailles: { form: 'stalk', coats: ['scales', 'beads'] },
-  trompe: { form: 'stalk', coats: ['heap', 'rods'] },
+/**
+ * What each archetype hands down: its body (mix/forms.ts builds each one's own; `form` is the
+ * family, for the layouts) and the coat it is known by, its own: no two archetypes share one, so
+ * a cross always shows both parents and never what a third would give. (Secondary coats, like the
+ * anemone's straws or the medusa's fingers, were shared with the archetypes they come from: a
+ * cross with those collapsed into its mother, or two crosses into one.)
+ */
+export const GENES: Record<Parent, { form: FormKind; coat: CoatKind }> = {
+  anemone: { form: 'buds', coat: 'fingers' },
+  straws: { form: 'blob', coat: 'straws' },
+  helix: { form: 'coil', coat: 'beads' },
+  pompom: { form: 'buds', coat: 'fur' },
+  dendrite: { form: 'star', coat: 'knobs' },
+  medusa: { form: 'star', coat: 'cups' },
+  urchin: { form: 'buds', coat: 'spines' },
+  chenille: { form: 'string', coat: 'rods' },
+  arche: { form: 'coil', coat: 'drums' },
+  volants: { form: 'coil', coat: 'frills' },
+  ecailles: { form: 'stalk', coat: 'scales' },
+  trompe: { form: 'stalk', coat: 'heap' },
 };
 export const PARENTS = Object.keys(GENES) as Parent[];
 
@@ -56,13 +63,12 @@ export function buildHybride(b: Builder) {
   const [mother, father] = hybridParents(b.p.seed, b.p.parents);
   b.parents = [mother, father];
   const formKind = GENES[mother].form;
-  const layout = rng.pick(LAYOUTS[formKind]);
-  // The coats: each parent's first, then their others, two or three different ones in all.
-  const pool = [GENES[mother].coats[0], GENES[father].coats[0], ...GENES[father].coats.slice(1), ...GENES[mother].coats.slice(1)];
-  const coats: CoatKind[] = [...new Set(pool)];
-  if (coats.length < 2) coats.push(rng.pick((Object.keys(COATS) as CoatKind[]).filter((c) => c !== coats[0])));
-  const three = coats.length > 2 && (layout === 'sides' || layout === 'parts' || layout === 'bands') && rng.chance(0.6);
-  coats.length = three ? 3 : 2;
+  // The coats: the mother's and the father's, in zones.
+  const coats: CoatKind[] = [GENES[mother].coat, GENES[father].coat];
+  // (Frills are ribbons: they need zones that run along the body or take whole parts; cut into
+  // patches or halves they were scraps, or nothing.)
+  const ribbons = LAYOUTS[formKind].filter((l) => l !== 'patches' && l !== 'sides');
+  const layout = rng.pick(coats.includes('frills') && ribbons.length ? ribbons : LAYOUTS[formKind]);
   // Tall coats where the eye goes (crowns, tops, the far ends), paving coats elsewhere.
   if (layout === 'crowns' || layout === 'sides' || layout === 'ends') coats.sort((x, y) => COATS[y].height - COATS[x].height);
 
@@ -70,7 +76,7 @@ export function buildHybride(b: Builder) {
   const roles = [pal.p1, pal.p2, pal.p3];
   const tones: Tones[] = coats.map((_, k) => ({ main: roles[k % 3], second: roles[(k + 1) % 3], accent: roles[(k + 2) % 3], deep: pal.p4 }));
   const flesh = lerpColor(pal.p4, pal.p2, 0.3).multiplyScalar(0.55);
-  const form = buildForm(b, formKind, flesh);
+  const form = buildForm(b, mother, flesh);
 
   // The unit spacing: about 3 800 elements whatever the size of the body.
   const area = surfaceArea(form.geo);
@@ -119,6 +125,16 @@ export function buildHybride(b: Builder) {
     return COATS[coats[z.coat]].spacing * u;
   }, u * Math.min(...coats.map((c) => COATS[c].spacing)));
   let depth = 0;
+  // The frills, standing on the body in their coat's zone: nothing else grows in their swing.
+  const frillAt = coats.indexOf('frills');
+  let frills: Frills | null = null;
+  if (frillAt >= 0) {
+    frills = layFrills(b, form, (p, n) => {
+      const z = zone(p, n, form.probe(p, n));
+      return z.coat === frillAt ? z.inside : 0;
+    }, tones[frillAt]);
+    depth = Math.max(depth, Math.max(0, ...frills.roots.map((r) => r.w)) * 0.5);
+  }
   // (The scales' sites are kept for last: they are laid clear of everything else.)
   const scaleSites: Site[] = [];
   const scaleAt = coats.indexOf('scales');
@@ -127,6 +143,7 @@ export function buildHybride(b: Builder) {
     const probe = form.probe(pt.p, pt.n);
     const z = zone(pt.p, pt.n, probe);
     const coat = COATS[coats[z.coat]];
+    if (frills && !frills.clear(pt.p, coat.height * u * size, coat.spacing * u)) continue;
     const site: Site = { ...pt, probe, inside: z.inside, open: (h) => form.open(pt.p, pt.n, h) };
     if (z.coat === scaleAt) {
       scaleSites.push(site);
@@ -142,9 +159,9 @@ export function buildHybride(b: Builder) {
     b.statics.push(...scales.statics);
   }
   b.coatDepth = depth;
-  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { mother, father, form: formKind, layout, coats, u: +u.toFixed(4), roots: pts.length, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
+  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { mother, father, form: formKind, layout, coats, u: +u.toFixed(4), roots: pts.length, frills: frills?.roots.length ?? 0, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
   // Understory: small grains of the body's colour between the roots of everything above.
-  b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
+  b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, where: frills ? (p) => frills.clear(p, u * 0.5, u * 0.5) : undefined, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
 }
 
 function surfaceArea(geo: THREE.BufferGeometry): number {

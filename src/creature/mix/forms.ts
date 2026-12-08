@@ -37,6 +37,10 @@ export interface Form {
    * ball's crown), not yet flattened onto the skin; `rank` grows that way (the order to lay them in).
    */
   flow(p: THREE.Vector3, n: THREE.Vector3): { dir: THREE.Vector3; rank: number };
+  /** Its tubes, centre lines and radii (for the frills, mix/frills.ts). */
+  axes?: { pts: THREE.Vector3[]; r: number[] }[];
+  /** Its balls and the way each one's crown faces (the same). */
+  lobes?: { c: THREE.Vector3; r: number; pole: THREE.Vector3 }[];
 }
 
 /** A tube part: its centre line and radii, for the probes (union of balls along it). */
@@ -78,6 +82,7 @@ function tubeForm(b: Builder, axes: Axis[], girth: number): Form {
   return {
     geo,
     girth,
+    axes: axes.filter((a) => a.pts.length > 1),
     probe(p, n) {
       const { ax, at } = near(p);
       const A = axes[ax];
@@ -150,12 +155,21 @@ function nearAxis(A: Axis, p: THREE.Vector3) {
   return best;
 }
 
-/** Budding balls (anemone, urchin, pompom): a core with chains of shrinking buds. */
-function buds(b: Builder, few: boolean): Form {
+/**
+ * Budding balls, as each archetype buds (the proportions of its own builder): the anemone's
+ * cluster of many small buds, the pompom's core with short arms, the urchin's few big balls, the
+ * straws' blob.
+ */
+function buds(b: Builder, kind: 'anemone' | 'pompom' | 'urchin' | 'blob'): Form {
   const { rng } = b;
-  const lobes: Lobe[] = few
-    ? growLobes(b, rng.range(1.15, 1.35), rng.int(2, 3), { size: [0.45, 0.65], chain: [1, 2], reach: 1 })
-    : growLobes(b, rng.range(0.72, 0.88), rng.int(3, 6), { size: [0.55, 0.85], chain: [1, 3], reach: 1.5 });
+  const lobes: Lobe[] =
+    kind === 'anemone'
+      ? growLobes(b, rng.range(0.6, 0.68), rng.int(6, 8) + b.traitInt(0, -3, 2), { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 })
+      : kind === 'pompom'
+        ? growLobes(b, rng.range(0.85, 1.05), rng.int(3, 5) + b.traitInt(0, -2, 2), { size: [0.5, 0.8], chain: [1, 3], reach: 1.2 })
+        : kind === 'urchin'
+          ? growLobes(b, rng.range(0.8, 0.95), rng.int(2, 4) + b.traitInt(0, -1, 2), { size: [0.74, 1.0], chain: [1, 2], reach: 2.1 })
+          : growLobes(b, rng.range(1.15, 1.35), rng.int(2, 3), { size: [0.45, 0.65], chain: [1, 2], reach: 1 });
   b.pushBody(buildLobes(lobes, b.lumps(1.2, 0.05), (_p, out) => out.copy(flesh)));
   const geo = mergeGeometries(b.body);
   const poles = lobes.map((l, i) => (i === 0 ? jitterDir(UP, 0.5, rng) : jitterDir(l.c.clone().normalize(), 0.35, rng)));
@@ -163,6 +177,7 @@ function buds(b: Builder, few: boolean): Form {
   return {
     geo,
     girth: lobes[0].r,
+    lobes: lobes.map((l, i) => ({ c: l.c, r: l.r, pole: poles[i] })),
     probe(p) {
       let best = 0, w = 0;
       for (let i = 0; i < lobes.length; i++) {
@@ -204,10 +219,9 @@ function string(b: Builder): Form {
   return { ...form, probe: (p, n) => ({ ...form.probe(p, n), part: Math.min(balls - 1, Math.floor(form.probe(p, n).along * balls)) }) };
 }
 
-/** A tube coiled like a conch, snaking, or bent into an arch (helix, volants, arche). */
-function coil(b: Builder): Form {
+/** A tube coiled like a conch (helix), snaking (volants) or bent into an arch (arche). */
+function coil(b: Builder, shape: 'conch' | 'snake' | 'arch'): Form {
   const { rng } = b;
-  const shape = rng.pick(['conch', 'snake', 'arch'] as const);
   const N = 220, R = rng.range(0.42, 0.55), ph = rng() * 6.28, turns = rng.range(1.2, 1.5);
   const pts: THREE.Vector3[] = [], r: number[] = [];
   for (let i = 0; i <= N; i++) {
@@ -229,32 +243,52 @@ function coil(b: Builder): Form {
   return tubeForm(b, [{ pts, r, part: 0, crown: shape === 'conch' ? 'out' : 'up' }], R);
 }
 
-/** A core with arms curling away from it (medusa, dendrite). */
-function star(b: Builder): Form {
+/**
+ * A core with arms: the medusa's round head with arms curling down and away from it, or the
+ * dendrite's small knot with arms fanning out and forking, a twig at each fork.
+ */
+function star(b: Builder, branching: boolean): Form {
   const { rng } = b;
-  const core = rng.range(0.7, 0.9), count = rng.int(4, 7);
-  const droop = rng.range(-0.5, 0.35), curl = rng.range(0.4, 1.3) * (rng.chance(0.5) ? 1 : -1), reach = rng.range(2, 2.8);
+  const core = branching ? rng.range(0.55, 0.7) : rng.range(0.85, 1), count = branching ? rng.int(3, 5) : rng.int(5, 8);
+  const droop = branching ? rng.range(-0.15, 0.2) : rng.range(-0.75, -0.35), curl = (branching ? rng.range(0.1, 0.5) : rng.range(0.6, 1.3)) * (rng.chance(0.5) ? 1 : -1), reach = branching ? rng.range(1.7, 2.2) : rng.range(2, 2.8);
   const N = 40;
   const axes: Axis[] = [{ pts: [new THREE.Vector3()], r: [core], part: 0, crown: 'up' }];
   b.spineSource = new THREE.Vector3();
   b.addSpine([new THREE.Vector3()]);
-  for (let k = 0; k < count; k++) {
-    const a0 = ((k + rng.range(-0.2, 0.2)) / count) * Math.PI * 2;
-    const d = new THREE.Vector3(Math.cos(a0), rng.range(-0.15, 0.15), Math.sin(a0)).normalize();
-    const p = d.clone().multiplyScalar(core * 0.55);
-    const L = reach * rng.range(0.75, 1.1), r0 = core * rng.range(0.34, 0.42);
+  const arm = (p: THREE.Vector3, d: THREE.Vector3, L: number, r0: number, taper: number, steps: number) => {
     const pts: THREE.Vector3[] = [], r: number[] = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
       pts.push(p.clone());
-      r.push(r0 * (1 - 0.68 * t));
+      r.push(r0 * (1 - taper * t));
       d.applyAxisAngle(UP, (curl * (0.5 + t)) / N);
       d.y += ((droop * 1.6) / N) * (0.3 + t);
       d.normalize();
       p.addScaledVector(d, L / N);
     }
     b.addSpine(pts);
-    axes.push({ pts, r, part: k + 1, crown: 'up' });
+    axes.push({ pts, r, part: axes.length, crown: 'up' });
+    return { pts, r, d };
+  };
+  for (let k = 0; k < count; k++) {
+    const a0 = ((k + rng.range(-0.2, 0.2)) / count) * Math.PI * 2;
+    // (The dendrite fans out upwards, the medusa's arms leave the head level and droop.)
+    const d = new THREE.Vector3(Math.cos(a0), branching ? rng.range(0.2, 0.6) : rng.range(-0.15, 0.15), Math.sin(a0)).normalize();
+    const p = d.clone().multiplyScalar(core * 0.55);
+    const L = reach * rng.range(0.75, 1.1), r0 = core * (branching ? rng.range(0.45, 0.55) : rng.range(0.34, 0.42));
+    if (!branching) {
+      arm(p, d, L, r0, 0.68, N);
+      continue;
+    }
+    // Forks: the arm runs half its length, then splits in two thinner ones.
+    const fork = Math.round(N * rng.range(0.4, 0.55));
+    const stem = arm(p, d, L, r0, 0.3, fork);
+    const at = stem.pts[stem.pts.length - 1], rAt = stem.r[stem.r.length - 1];
+    const side = new THREE.Vector3().crossVectors(stem.d, UP).normalize();
+    for (const sgn of [1, -1]) {
+      const d2 = stem.d.clone().addScaledVector(side, sgn * rng.range(0.45, 0.75)).normalize();
+      arm(at.clone(), d2, L * rng.range(0.6, 0.8), rAt * 0.85, 0.6, N - fork);
+    }
   }
   b.pushBody(buildLobes([{ c: new THREE.Vector3(), r: core }], b.lumps(1.2, 0.04), (_p, out) => out.copy(flesh)));
   const form = tubeForm(b, axes, core * 0.4);
@@ -262,7 +296,30 @@ function star(b: Builder): Form {
   return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, along: q.part === 0 ? 0 : q.along }; } };
 }
 
-/** An egg on a stalk (ecailles' club, trompe's trunk turned upright). */
+/** A lumpy body lying down, its neck rising from one end and flaring into a bell (trompe). */
+function trunk(b: Builder): Form {
+  const { rng } = b;
+  const R = rng.range(0.9, 1.1), rs = R * rng.range(0.32, 0.4), bell = R * rng.range(0.7, 0.85), t1 = rng.range(0.4, 0.48);
+  const rise = rng.range(1.6, 2.3), lean = rng.range(-0.4, 0.4), ph = rng() * 6.28;
+  const N = 220;
+  const pts: THREE.Vector3[] = [], r: number[] = [];
+  const smax = (a: number, c: number, k: number) => 0.5 * (a + c + Math.sqrt((a - c) ** 2 + k * k));
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    // Along the ground under the body, then up in a curve over to the bell.
+    const up = THREE.MathUtils.smoothstep(t, t1 * 0.8, 1);
+    pts.push(new THREE.Vector3((t - 0.45) * 4.2 * (1 - 0.35 * up), rise * up * up - 0.8, lean * up + 0.2 * Math.sin(t * 4 + ph)));
+    const body = t < t1 ? R * Math.pow(Math.sin(Math.PI * Math.min(1, (t / t1) * 0.9 + 0.05)), 0.6) : 0;
+    const neck = rs * (1 - 0.2 * t);
+    const flare = bell * Math.pow(THREE.MathUtils.smoothstep(t, 0.8, 1), 1.6);
+    r.push(smax(smax(body, neck, R * 0.14), flare, R * 0.1) * Math.min(1, Math.sqrt(Math.min(t, 1 - t) / 0.02)));
+  }
+  b.addSpine(pts);
+  const form = tubeForm(b, [{ pts, r, part: 0, crown: 'up' }], R * 0.6);
+  return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, part: q.along < t1 ? 0 : q.along > 0.8 ? 2 : 1 }; } };
+}
+
+/** An egg on a stalk (ecailles' club). */
 function stalk(b: Builder): Form {
   const { rng } = b;
   const H = rng.range(4.4, 5.2), R = rng.range(0.85, 1.05), t1 = rng.range(0.38, 0.5), rs = R * rng.range(0.3, 0.38);
@@ -282,21 +339,35 @@ function stalk(b: Builder): Form {
   return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, part: q.along > t1 ? 1 : 0 }; } };
 }
 
-export function buildForm(b: Builder, kind: FormKind, color: THREE.Color): Form {
+/** The body of an archetype, for a hybrid it is the mother of. */
+export function buildForm(b: Builder, mother: BodyOf, color: THREE.Color): Form {
   flesh = color;
-  switch (kind) {
-    case 'buds':
-      return buds(b, false);
-    case 'blob':
-      return buds(b, true);
-    case 'string':
+  switch (mother) {
+    case 'anemone':
+    case 'pompom':
+    case 'urchin':
+      return buds(b, mother);
+    case 'straws':
+      return buds(b, 'blob');
+    case 'chenille':
       return string(b);
-    case 'coil':
-      return coil(b);
-    case 'star':
-      return star(b);
-    case 'stalk':
+    case 'helix':
+      return coil(b, 'conch');
+    case 'volants':
+      return coil(b, 'snake');
+    case 'arche':
+      return coil(b, 'arch');
+    case 'medusa':
+      return star(b, false);
+    case 'dendrite':
+      return star(b, true);
+    case 'ecailles':
       return stalk(b);
+    case 'trompe':
+      return trunk(b);
   }
 }
+
+/** The archetypes that hand down a body (all but the hybrid). */
+export type BodyOf = 'anemone' | 'straws' | 'helix' | 'pompom' | 'dendrite' | 'medusa' | 'urchin' | 'chenille' | 'arche' | 'volants' | 'ecailles' | 'trompe';
 

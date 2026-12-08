@@ -8,7 +8,7 @@ import { PALETTE_NAMES } from './palettes';
 import { physicsSettings } from './physics';
 import { dof, finish, gi, scenePass, smaa, subsurface } from './pipeline';
 import { render } from './settings';
-import { keys } from './stage';
+import { backShadow, keyShadow } from './shadows';
 import { waves } from './waves';
 
 export interface GuiHooks {
@@ -70,6 +70,7 @@ export function buildGui(h: GuiHooks): GUI {
   const fR = gui.addFolder('Lighting');
   fR.add(render, 'exposure', 0.3, 2, 0.01).name('exposure');
   fR.add(render, 'keyLight', 0, 12, 0.01).name('key light');
+  fR.add(render, 'studioYaw', -Math.PI, Math.PI, 0.01).name('studio rotation');
   fR.add(render, 'keyX', -8, 8, 0.1).name('key: left ◀▶ right');
   fR.add(render, 'keyY', 0, 10, 0.1).name('key: height');
   fR.add(render, 'keyZ', -8, 8, 0.1).name('key: behind ◀▶ front');
@@ -132,7 +133,7 @@ export function buildGui(h: GuiHooks): GUI {
   fD.add(dof, 'enabled').name('depth of field');
   fD.add(smaa, 'enabled').name('anti-aliasing (SMAA)');
   fD.add(finish, 'enabled').name('grain, vignette, grade');
-  fD.add({ shadows: true }, 'shadows').name('cast shadows').onChange((on: boolean) => keys.forEach((l) => (l.castShadow = on)));
+  fD.add({ shadows: true }, 'shadows').name('cast shadows').onChange((on: boolean) => (keyShadow.enabled = backShadow.enabled = on));
   fD.close();
   fW.close();
   fM.close();

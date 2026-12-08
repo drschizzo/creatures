@@ -58,6 +58,50 @@ const BUILDERS: Record<Archetype, (b: Builder) => void> = {
   trompe: buildTrompe,
 };
 
+/**
+ * Radius of curvature of the body at each vertex (the geometry's own units): the flesh shader
+ * reads the body, locally, as a sphere that round (flesh.ts, ssSetup). Mean over the edges at
+ * the vertex of how fast the normal turns, then smoothed twice over the neighbours. (It was
+ * taken from screen-space derivatives of the normal, which are constant over a triangle: the
+ * light scattered inside the body, and the place its shadow was read at, changed from one
+ * triangle to the next, in dark and light facets along every rib of the trunk's neck.)
+ */
+function curvatureRadius(geo: THREE.BufferGeometry): Float32Array {
+  const pos = geo.getAttribute('position').array, nor = geo.getAttribute('normal').array;
+  const n = geo.getAttribute('position').count, index = geo.index?.array;
+  const tris = index ? index.length / 3 : n / 3;
+  const at = (t: number, k: number) => (index ? index[t * 3 + k] : t * 3 + k);
+  let k = new Float32Array(n), sum = new Float32Array(n);
+  const count = new Float32Array(n);
+  for (let t = 0; t < tris; t++) {
+    for (let e = 0; e < 3; e++) {
+      const a = at(t, e) * 3, b = at(t, (e + 1) % 3) * 3;
+      const dp = Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2]);
+      if (dp < 1e-7) continue;
+      const c = Math.hypot(nor[a] - nor[b], nor[a + 1] - nor[b + 1], nor[a + 2] - nor[b + 2]) / dp;
+      k[a / 3] += c;
+      k[b / 3] += c;
+      count[a / 3]++;
+      count[b / 3]++;
+    }
+  }
+  for (let i = 0; i < n; i++) k[i] /= Math.max(1, count[i]);
+  for (let pass = 0; pass < 2; pass++) {
+    sum.set(k);
+    for (let t = 0; t < tris; t++) {
+      for (let e = 0; e < 3; e++) {
+        const a = at(t, e), b = at(t, (e + 1) % 3);
+        sum[a] += k[b];
+        sum[b] += k[a];
+      }
+    }
+    for (let i = 0; i < n; i++) sum[i] /= 1 + count[i];
+    [k, sum] = [sum, k];
+  }
+  for (let i = 0; i < n; i++) k[i] = 1 / Math.max(k[i], 1e-3);
+  return k;
+}
+
 export function resolveArchetype(p: CreatureParams): { archetype: Archetype; paletteName: string } {
   const rng = createRng(p.seed ^ 0x5bd1e995);
   const archetype = p.archetype === 'auto' ? rng.pick(ARCHETYPES) : p.archetype;
@@ -106,7 +150,7 @@ export function generateCreature(params: CreatureParams): Creature {
   const group = new THREE.Group();
   const disposables: THREE.BufferGeometry[] = [];
   const addMesh = (mesh: THREE.Mesh, set: FleshSet) => {
-    mesh.customDepthMaterial = set.depth;
+    mesh.userData.shadowMaterials = set.shadow;
     mesh.userData.normalMaterial = set.normal;
     mesh.userData.prepassMaterial = set.prepass;
     mesh.castShadow = true;
@@ -126,6 +170,7 @@ export function generateCreature(params: CreatureParams): Creature {
     pulseField(spine.branches, spine.source, pos.array, pos.count, pulse);
     bodyGeo.setAttribute('aPulse', new THREE.BufferAttribute(pulse, 4));
   }
+  bodyGeo.setAttribute('aRad', new THREE.BufferAttribute(curvatureRadius(bodyGeo), 1));
   lap('pulse');
   const bodyMesh = new THREE.Mesh(bodyGeo, MATERIALS.body.color);
   addMesh(bodyMesh, MATERIALS.body);
@@ -265,10 +310,10 @@ export function generateCreature(params: CreatureParams): Creature {
     mesh.frustumCulled = false;
     addMesh(mesh, set);
     if (UNDERSTORY.includes(kind)) underMeshes.push({ kind, mesh, batch });
-    // Glass beads let the light through: four hard little shadows per bead (one per key sample)
+    // Glass beads let the light through: hard little shadows under each bead
     // only dappled the stems below. Their mutual occlusion is closed-form in the shader (heap).
     if (kind === 'pearl') mesh.castShadow = false;
-    // (Grains are small and many, and sit in the coat's shade: their own shadows are not worth four more passes.)
+    // (Grains are small and many, and sit in the coat's shade: their own shadows are not worth drawing.)
     if (UNDERSTORY.includes(kind)) mesh.castShadow = false;
     const lightPrim = PRIMS_LIGHT[kind];
     if (lightPrim) {

@@ -44,6 +44,114 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
+**Shadows rebuilt (2026-12-08, evening; owner: "manque de résolution dans les ombres", "comme si
+la lumière passait à travers les feuilles").** three's shadow maps are off; `src/shadows.ts`
+draws and reads the two lamps' shadows. What was wrong, from close stills of the trunk
+(`tools/shadowshots.js`, seed 838877425):
+- **Resolution.** Four 1024² maps for the key (6 mm a texel on the creature, 3 to 4 pixels in a
+  close view) and one 512² for the back light (13 mm), read at single texels for the lit pole and
+  the light crossed, the grain then hidden by the subsurface blur: smeared, stair-stepped shadows.
+- **Light through the sheets.** three draws the *back* faces into its maps, and the "light
+  crossed" took the gap of air behind the first back face for a thickness of flesh: a frill 5 cm
+  behind another received about a third of the key through it, whatever the first one's thickness.
+- **Facets on the body** (ribs of the neck, throat): its local radius came from screen-space
+  derivatives of the normal, constant over a triangle, so the scattering and the place its shadow
+  was read at jumped from one triangle to the next. Not a shadow-map fault, but it read as one.
+- **Back light**: its 0.2 margin let everything but the body through — no shadow between elements.
+
+What stands now:
+- One camera per lamp, fitted to the creature: key 4096² (1.4 mm a texel), back light 2048²
+  (3.3 mm). Three depth layers each: nearest faces turned to the lamp, nearest turned away (half
+  size), and a **mid layer** the comparisons are made against — the front depth pushed back by
+  half the thickness of what is there, five texels at most (dual depth layers). No bias to tune:
+  a lit face is in front of it, the far side of the same sheet behind it.
+- The soft box's shadow is worked out **once per fragment for the whole box** (PCSS) and shared
+  by the four spot lights that still sample it for the shading: blockers looked for inside the
+  cone from the fragment to the lamp's rim, comparisons against the fragment's **tangent plane**
+  (a wide penumbra on a slope no longer shades itself), 10 to 28 hardware comparisons according
+  to the penumbra's width. Same for the lit pole of each element, and for the back light.
+- **Light crossed** (body): exp(−σ_eff · thickness) with the thickness measured front layer to
+  back layer, so a wall lets through what its real thickness allows; what is behind it across
+  air gets 0.22 of that (`SHADOW.across`). The back light's glow at a lit pole ignores occluders
+  nearer than 0.2 (`SHADOW.backReach`: a bead on the bell glows with the bell).
+- Body: radius of curvature baked per vertex (`aRad`, creature/index.ts) in place of the derivatives.
+- Diagnostic: `creatureDebug.sss.uDebug.value = 1…5` draws one term alone (key, key at the pole,
+  back, back at the pole, light crossed); `shadowShots.terms()` saves the five.
+- **Later the same evening, owner: "c'est un peu mieux mais lorsque je déplace la lumière
+  (Shift + souris) j'ai des ombres très disgracieuses".** Three causes, all found with the key
+  swung to six directions round the trunk's bell (`captures/kf.png` before, `captures/kj.png`
+  after): (1) the maps covered a sphere of fixed radius 2.9 round the origin, cut to the key's
+  cone (0.75 rad), but the trunk is 5 × 3.6 × 4.6 and travels: its bell stuck out, read as fully
+  lit, and the map's edge drew a straight shadow across the throat that swept as the lamp moved.
+  Each lamp's frustum is now fitted every frame to the creature's own bounding box (built once
+  per creature in its group's frame, `setShadowSubject` in stage.ts, + `SHADOW.margin` 0.3 for
+  the waves and the sway; `ShadowRig.aim` takes the eight corners). The key's map is wider for
+  it (fov 58° → 78° on the opening view, still ≈ 2 mm a texel). (2) The light crossed term was
+  four taps over 2 cm on a back layer at half size: blotches and a checkerboard on the ribbed
+  throat under a side light. Now 12 taps over 8 cm (light that crossed a wall has spread over
+  about its thickness) and the back layer at full size. (3) The lit pole's shadow picked out
+  every rib and bead (dirt, waffle pattern): its least blur 0.03 → 0.06, poleSearch 6 → 8,
+  poleTaps 12 → 20. Debug terms before / after: `captures/kg.png`, `captures/ki.png`. Frame: 25.8
+  → 29.6 ms with the bell filling the frame. Ref tones unchanged (anemone 73 / 137 / 171 / 185 /
+  205 / 214, straws 27 / 80 / 146 / 170 / 199 / 218); lightGrip's nearest key distance 2 → 3.
+
+Measurements (in-app browser, 1823 × 1025, trunk opening view): frame 26.0 → 27.8 ms, of which
+the six depth passes and two merges ≈ 1.8 ms and the lookups ≈ 10 ms (`SHADOW` taps: 28.5 ms with
+14 / 12–36 / 8 / 14 / 6, 24.9 ms with 10 / 10–24 / 6 / 10 / 4). Max penetration: trunk 0.0005
+(snap), volants 0.0001, medusa 0.0007. Shots, tones 10 / 30 / 50 / 70 / 90 / 98: anemone 75 / 139
+/ 170 / 184 / 202 / 213 → 69 / 139 / 169 / 184 / 203 / 213 (film 72 / 135 / 167 / 186 / 195 / 215),
+straws 25 / 79 / 147 / 169 / 196 / 218 → 20 / 79 / 152 / 170 / 198 / 215 (film 11 / 52 / 133 / 184
+/ 202 / 214); no setting of the shots was changed. Sheet: `captures/shadows-before-after.png`.
+Open: the unblurred picture still has the dither grain of 10–28 taps in wide penumbrae (a coarser
+depth level for penumbrae wider than ~10 cm would remove it); penumbrae are capped at 0.3 world
+units half-width and blockers searched within 0.22; one map at the box's centre cannot see what
+only the box's edges see (umbrae a little too wide under small occluders); instanced elements
+get no light through a body sheet from the key; ~250 MB of depth textures (drop `SHADOW.keySize`
+to 3072 on a small GPU); the owner has not judged it yet.
+
+
+**Lighting pass (2026-12-08, sixteenth session, DP / art-director brief: balanced, SSS shown,
+cinematic, close to the film).** Findings and changes:
+- **The free view's studio was back to front.** Everything in it (key, back light, env soft box,
+  rim strips) is laid out for a camera on +Z, as in the shots; the free camera is on −Z, so the
+  "back" light (2.5, 3, −6) and the rim strips shone from the front. Now `render.studioYaw`
+  (−2.76 by default, facing the opening view; 0 in the shots) turns the whole studio once
+  (stage.ts `rig`, `scene.environmentRotation`); the lights then stay fixed in the world as the
+  camera orbits. Key X / Y / Z are in the studio's frame; lightGrip converts. (A first version
+  turned the studio with the camera every frame: every view lit from the front, flat, and the
+  shadows slid over a still creature — rejected by the owner, see below.)
+- **The back light had no shadow** and went through the whole creature: on the anemone's free
+  view it lit the centre more than the key (88 vs 69 of 255) and greyed every colour. It now casts
+  one (orthographic, 512², radius 6, `BACK_SHADOW` in flesh.ts) and its single scattering reads the
+  lit pole's visibility in that map (`sssDirPoleVis`, 6 hardware comparisons over 4 texels). The
+  depth bias is `BACK_SHADOW.margin` = 0.2 world units: only the body shadows, not single tubes or
+  cups — with 0.06 the trunk's cups threw shadows on the body that flickered as they swayed (a
+  512² map over 6.8 units is 1.3 cm a texel, a cup's width). Cost on the trunk: 24.1 → 26.0 ms.
+- **Owner's verdict on the first version (trunk): "zones complètement cramées (volants)", "ombres
+  pas réalistes / cohérentes", "ombres qui scintillent".** Measured on six trunk views (front,
+  3/4, below, side, back, top): with key 8 frontal + back 5 the frills' median was 179 (p90 225),
+  the back light acting as a second front light from the views facing it; the side key (−6, 6,
+  1.5) cut a hard dark wedge across the bell throat. Final light-studio defaults: key (−4.5, 6.2,
+  3.2) at 6, level 5.5, size 2.31, back 2.5, environment 0.4, gi 0.25. Frills p10 / 50 / 90 now
+  133 / 170 / 208 on the front view (bk 122 / 164 / 195, below 30 / 125 / 182), throat shading
+  soft, no flicker on a four-frame burst of the heap (`captures/kon.png`). Dark studio: key gain
+  1.4, side 0.8, front 1, back 0.5 (rims against the black).
+- **Shots** (`captures/lighting-pass-shots.png`): anemone key 2.4 → 4, environment 0.3 → 0.45:
+  tones 73 / 136 / 170 / 184 / 201 / 213 vs film 72 / 135 / 167 / 186 / 195 / 215 (was 107 / 151
+  / 172 / …); mean |diff| 39 → 43, worse: with the framing off, a flatter picture scores better —
+  the tone curve is the measure trusted here. Straws: key nearer (3.2), aimed higher (target y 1),
+  cone 0.55, level 21: tones 25 / 79 / 147 / 169 / 196 / 218 vs film 11 / 52 / 133 / 184 / 202 /
+  214; mean |diff| ≈ 66 (framing-dominated). Max penetration: straws 0.001, trunk 0.0005.
+Open: the shade side of white elements is a muddy grey-olive where the film's is pale lavender /
+green (scatter colour, material side); straws' green bands too bright in shade, its blacks not
+deep enough (p10 25 vs 11); the owner has not judged the corrected trunk yet.
+
+**Key light in hand (2026-12-08).** `src/lightGrip.ts`: Shift + drag swings the key soft box
+round the creature, Shift + wheel sets its distance, a faint frame shows where it stands. It only
+writes `render.keyX/Y/Z` and `keyDistance` (undoing the dark studio's scaling) and is off in the
+`#ref=` shots, so the comparisons are untouched. Baked bounce, studio PMREM and backdrop do not
+follow the light.
+
 **Subsurface scattering upgrade, after the SIGGRAPH 2025 hybrid SSS talk.** Plan, design and
 status are in `docs/SSS-PLAN.md` (read it to continue). Phase 1 prototype: analytic single
 scattering on the anemone's fingers (`single` option, `sss.uSs`, on by default at 1). Not yet

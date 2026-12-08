@@ -5,6 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { sss } from './flesh';
 import { GBufferPass } from './post/gbuffer';
+import { ShadowPass } from './shadows';
 import { ScenePass } from './post/scene';
 import { BitmaskGIPass } from './post/gi';
 import { SubsurfacePass } from './post/subsurface';
@@ -16,12 +17,14 @@ import type { RenderSettings } from './settings';
 import { camera, keyCentre, renderer, scene } from './stage';
 
 /**
- * The frame, pass by pass: G-buffer (normals, depth, element ids; this is also where the shadow
- * maps are drawn) → scene colour → screen-space GI → subsurface blur → depth of field → motes →
+ * The frame, pass by pass: the lamps' shadow layers (shadows.ts) → G-buffer (normals, depth,
+ * element ids) → scene colour → screen-space GI → subsurface blur → depth of field → motes →
  * tone mapping → SMAA → grade and grain.
  */
 const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 export const composer = new EffectComposer(renderer, composerTarget);
+export const shadowPass = new ShadowPass(scene);
+composer.addPass(shadowPass);
 export const gbuffer = new GBufferPass(scene, camera);
 composer.addPass(gbuffer);
 export const scenePass = new ScenePass(scene, camera);

@@ -74,7 +74,7 @@ async function time(frames = 40) {
 
 /** What the frame costs, and how much less without each part (ms). */
 async function breakdown() {
-  const c = d(), r = c.composer.renderer, o = {};
+  const c = d(), o = {};
   o.all = await time();
   const less = async () => +(o.all - (await time())).toFixed(2);
   for (const k of ['gi', 'subsurface', 'dof', 'smaa']) {
@@ -82,12 +82,10 @@ async function breakdown() {
     o[k] = await less();
     c[k].enabled = true;
   }
-  r.shadowMap.autoUpdate = false;
+  // (The lamps' depth layers left as they are: what drawing them costs.)
+  c.keyShadow.enabled = c.backShadow.enabled = false;
   o.shadowMaps = await less();
-  r.shadowMap.autoUpdate = true;
-  c.keys.forEach((l) => (l.castShadow = false));
-  o.shadowsAndLightThrough = await less();
-  c.keys.forEach((l) => (l.castShadow = true));
+  c.keyShadow.enabled = c.backShadow.enabled = true;
   o.again = await time();
   return o;
 }

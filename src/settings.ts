@@ -25,28 +25,42 @@ export const render = {
   // (2026-12-07, physical subsurface model, the hand-made terms gone: the studio has to light the
   // flesh itself. At 0.008 the trunk's heap of tubes, lit before by the flesh's own "ambient
   // glow", came out a dull grey; 0.4 with AO 0.7 brings it back to a pale cream.)
+  // (2026-12-08: 0.5 and key 8 for a few hours, with a frontal key: the trunk's frills came out
+  // washed out, median 179 where 143 before (owner: "zones complètement cramées"). Back to 0.4,
+  // key 5.5 from higher and more in front, so the frills are lit across rather than through.)
   environment: 0.4,
-  keyLight: 6,
+  keyLight: 5.5,
   // Key soft box: direction from the subject and distance (closer = stronger top-to-bottom falloff).
   // (Was (-4.5, 6.2, 3.2) at 8, then (-3.5, 6.5, 2.5): from the side now, at the owner's request,
   // so that forms turn from a lit flank to a dark one.)
   // (2026-12-07: above and a little behind the subject, (-6, 4, 2.5) before. From the side and
   // in front the key shone straight down the trunk's throat; from above and behind it lights the
   // crowns and the throat glows by the light crossing its walls, as in the film.)
-  keyX: -1,
-  keyY: 7,
-  keyZ: -2,
-  keyDistance: 4.5,
+  // (2026-12-08: in the studio's frame now (studioYaw), the camera on +Z: high and on the left
+  // side of the subject, a little in front, so that forms turn from a lit flank to a dark one.
+  // (-2.5, 7, 3.5), three-quarter front, lit everything facing the lens flat. (-1, 7, -2) at 4.5
+  // before, in the world frame, where the opening view's camera is on −Z: in front.)
+  // (-6, 6, 1.5) for an hour: from the side, the trunk's bell throat fell into a hard dark wedge.
+  keyX: -4.5,
+  keyY: 6.2,
+  keyZ: 3.2,
+  keyDistance: 6,
   // Cone half-angle and aim height: a narrow cone aimed high lets the lower parts fall into shadow.
   keyAngle: 0.75,
   keyTargetY: 0,
+  // Turn of the whole studio about the subject, radians (stage.ts, rig): it faces the opening view,
+  // whose camera is on −Z (atan2(−4.23, −10.6)); 0 in the comparison shots. The key's X / Y / Z are
+  // in the studio's frame, the camera on +Z.
+  studioYaw: -2.76,
   // Half-size of the soft box, in world units: larger = softer, wider penumbrae.
   keySize: 2.31,
   shadow: 1,
-  // Width of the penumbrae against the soft box's own (1 = physical, flesh.ts SOFT_SHADOW).
+  // Width of the penumbrae against the soft box's own (1 = physical, shadows.ts).
   shadowSoftness: 1,
-  // (A rim from behind, casting no shadow.)
-  backLight: 0.77,
+  // Rim from behind and above right (stage.ts), with its own shadow: it outlines the silhouettes
+  // and glows through thin parts. (0.77 while it had no shadow and lit the front as a fill; 5 for
+  // an hour, 2026-12-08: from views facing it, it became a second, flat front light.)
+  backLight: 2.5,
   ao: 0.7,
   // Screen-space indirect light: strength, reach (world units), assumed thickness of surfaces.
   gi: 0.25,

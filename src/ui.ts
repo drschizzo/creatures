@@ -152,6 +152,7 @@ export function buildUi(h: UiHooks) {
        <dt>Hover</dt><dd>stroke the coat</dd>
        <dt>Click</dt><dd>focus and ripple</dd>
        <dt>Drag · wheel</dt><dd>orbit · zoom</dd>
+       <dt>Shift + drag · wheel</dt><dd>move the light · its distance</dd>
        <dt>Space</dt><dd>new creature</dd>
        <dt>← →</dt><dd>type</dd>
        <dt>↑ ↓</dt><dd>palette</dd>

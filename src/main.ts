@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { compare, cycleCompare, layoutCompare, shot } from './compare';
 import { ARCHETYPES, DEFAULT_PARAMS, detailMode, pruneDebug, understorySettings, generateCreature, updateDetail, type Creature, type CreatureParams } from './creature';
-import { shadowQuality, sss } from './flesh';
+import { sss } from './flesh';
+import { backShadow, keyShadow, SHADOW } from './shadows';
 import { autoFocus, focusPoint, rackFocus, resetFocus, surfaceAt } from './focus';
 import { buildGui } from './gui';
 import { Locomotion, motion } from './motion';
@@ -10,9 +11,10 @@ import { PALETTE_NAMES } from './palettes';
 import { physicsSettings, touch } from './physics';
 import { applyPost, composer, dof, finish, gi, motes, resizePipeline, scenePass, smaa, subsurface } from './pipeline';
 import { installPointer, updateTouch } from './pointer';
+import { installLightGrip } from './lightGrip';
 import { randomSeed } from './rng';
 import { render } from './settings';
-import { applyLighting, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
+import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi } from './ui';
 import { waves } from './waves';
 
@@ -87,6 +89,7 @@ function regenerate() {
   const t0 = performance.now();
   creature = generateCreature(params);
   locomotion.setCreature(creature, previous);
+  setShadowSubject(creature.group);
   previous?.dispose();
   waves.uAnchor.value.copy(creature.anchor);
   waves.uReach.value = creature.reach;
@@ -311,6 +314,10 @@ window.addEventListener('keydown', (e) => {
 });
 
 installPointer(() => creature, !shot);
+// Shift + drag / Shift + wheel: the key light in hand, to play with the subsurface scattering.
+const updateLightGrip = shot
+  ? () => {}
+  : installLightGrip(render, () => !!creature?.palette.dark, () => gui.controllersRecursive().forEach((c) => c.updateDisplay()));
 
 // ----- loop ------------------------------------------------------------------------------
 
@@ -365,6 +372,7 @@ function frame(now: number) {
   controls.update(dt);
   dof.uniforms.uFocus.value = rackFocus(dt);
   applySettings();
+  updateLightGrip();
   composer.render(dt);
   // Read the depth of the frame just drawn (the G-buffer is complete at this point).
   if (frames++ % 12 === 0 && creature) autoFocus();
@@ -390,7 +398,7 @@ requestAnimationFrame(() =>
 // Handy from the devtools console.
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
-    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, shadowQuality, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
-    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, creature: () => creature, focusPoint, surfaceAt, camera, capture, film, coverage, understory: understorySettings, pruneDebug,
+    params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, shadows: SHADOW, keyShadow, backShadow, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
+    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, pacer, creature: () => creature, focusPoint, surfaceAt, camera, controls, capture, film, coverage, understory: understorySettings, pruneDebug,
   },
 });

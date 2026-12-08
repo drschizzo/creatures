@@ -147,9 +147,14 @@ export const COATS: Record<CoatKind, Coat> = {
       const s = u;
       const z = THREE.MathUtils.clamp(0.5 + 0.6 * b.fbm(p, 0.7, 4), 0, 1);
       const zc = lerpColor(t.main, t.second, THREE.MathUtils.smoothstep(z, 0.45, 0.6));
-      if (site.probe.crown > 0.55 && site.inside > 0.7 && rng.chance(0.3)) {
+      // Ball-tipped tentacles all over the coat, thickest on the crowns, as the helix has them
+      // along its edge (about one point in five): they are what tells the coat among taller ones,
+      // whose zone the paving alone hides under their lean. (Only on the crowns, well inside the
+      // zone, they were a few dozen, and none in a zone the crowns missed.)
+      const rise = (0.1 + 0.25 * THREE.MathUtils.smoothstep(site.probe.crown, -0.2, 0.7)) * THREE.MathUtils.smoothstep(site.inside, 0.15, 0.5);
+      if (rng.chance(rise)) {
         const dir = jitterDir(n.clone().addScaledVector(UP, rng.range(-0.3, 0.3)).normalize(), 0.15, rng);
-        b.addUniform(rng.chance(0.3) ? 'clubShort' : 'clubLong', p, dir, UP, s * rng.range(0.8, 1.2) * size * site.open(s * 6), b.vary(lerpColor(t.deep, t.main, 0.5), 0.03), b.vary(t.accent, 0.03), 1, rng.range(-0.25, 0.25));
+        b.addUniform(rng.chance(0.3) ? 'clubShort' : 'clubLong', p, dir, UP, s * rng.range(0.8, 1.2) * size * edge(site) * site.open(s * 6), b.vary(lerpColor(t.deep, t.main, 0.5), 0.03), b.vary(t.accent, 0.03), 1, rng.range(-0.25, 0.25));
         return;
       }
       const base = b.vary(zc, 0.035);

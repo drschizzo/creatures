@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { waves, ribbonAt } from './waves';
+import { waves, ribbonAt, WHIP_RANGE } from './waves';
 
 /**
  * Physical motion of the coat, in two levels.
@@ -117,6 +117,13 @@ export const physicsSettings = {
   flow: new THREE.Vector3(),
   /** How much the elements lean with that flow, in element lengths at cruising speed. */
   drag: 0.53,
+  /**
+   * Suppleness: an element bent by the water does not turn as one rod. The bend starts at the
+   * root and runs out to the tip, so while the lean changes the middle goes ahead of the tip and
+   * the element arcs. `whipLag` is how long the bend takes to run its length (seconds); the
+   * shader's uWhip how much of it is drawn.
+   */
+  whipLag: 0.22,
   /** Fore-aft rocking of the elements as the gait wave passes under them, in element lengths. */
   gaitCoat: 0.12,
   /**
@@ -364,6 +371,15 @@ export class CoatPhysics {
   /** How far each tip is from its (tilted) rest position: by the field alone, and contacts included. */
   private readonly lean: Float32Array;
   private readonly disp: Float32Array;
+  /**
+   * The guides' deflection as it was about `whipLag` ago (a low-pass of gNow), and what each
+   * element takes of the difference: the bend running along it. From the guides' field alone
+   * (not the elements' own eddies or contacts), so that neighbours arc alike and stay clear.
+   */
+  private readonly gLag: Float32Array;
+  private readonly whip: Float32Array;
+  /** Seconds of the last step (for the low-pass). */
+  private lastDt = 0;
   /** Lean each element saturates towards, and its own response to the field. */
   private readonly lim: Float32Array;
   private readonly gain: Float32Array;
@@ -437,6 +453,7 @@ export class CoatPhysics {
     this.corr = new Float32Array(n * 3);
     this.floor = new Float32Array(n * 3);
     this.disp = new Float32Array(n);
+    this.whip = new Float32Array(n * 3);
     this.lean = new Float32Array(n);
     this.lim = new Float32Array(n);
     this.gain = new Float32Array(n);
@@ -576,6 +593,7 @@ export class CoatPhysics {
     this.gEPrev = new Float32Array(G * 3);
     this.gV = new Float32Array(G * 3);
     this.gNow = new Float32Array(G * 3);
+    this.gLag = new Float32Array(G * 3);
     this.gPrev = new Float32Array(G * 3);
     this.gVel = new Float32Array(G * 3);
     this.carried = new WaveTable(this.root, n);
@@ -725,12 +743,16 @@ export class CoatPhysics {
       this.compose(1, 1);
       if (this.contacts(false) < 5e-4 && s >= 2) break;
     }
+    this.gLag.set(this.gNow);
+    this.whip.fill(0);
+    this.lastDt = 0;
     this.writeOffsets();
   }
 
   step(dt: number) {
     if (this.count === 0) return;
     this.age += dt;
+    this.lastDt = Math.min(dt, 0.1);
     this.fields(dt);
     // The guides advance by whole steps of fixed length; the frame shows the state in between.
     this.owed += Math.min(dt, 0.1);
@@ -832,6 +854,15 @@ export class CoatPhysics {
   private cnx = 0;
   private cny = 0;
   private cnz = 0;
+  /**
+   * How far the bend running along element i (whip, drawn by the shader: uWhip in waves.ts) moves
+   * the point at fraction g of its length off the straight axis, per unit of whip.
+   */
+  private bow(i: number, g: number): number {
+    return 4 * g * (1 - g) * this.len[i] * this.whipK;
+  }
+  /** uWhip, read once per frame (compose). */
+  private whipK = 0;
   private closest(oi: number, oj: number, ki: number, kj: number, bias: number): number {
     const { tip, anchorNow } = this;
     const li = 1 - ki, lj = 1 - kj;
@@ -854,8 +885,13 @@ export class CoatPhysics {
       u = 1;
       s = Math.min(1, Math.max(0, (B - C) / A));
     }
-    const nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
+    let nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
     this.cs = ki + li * s; this.cu = kj + lj * u;
+    // (The elements are drawn arcing: see bow.)
+    const bi = this.bow(oi / 3, this.cs), bj = this.bow(oj / 3, this.cu), { whip } = this;
+    nx += whip[oj] * bj - whip[oi] * bi;
+    ny += whip[oj + 1] * bj - whip[oi + 1] * bi;
+    nz += whip[oj + 2] * bj - whip[oi + 2] * bi;
     this.cnx = nx; this.cny = ny; this.cnz = nz;
     return nx * nx + ny * ny + nz * nz;
   }
@@ -1072,6 +1108,12 @@ export class CoatPhysics {
     const { rest, normal, len, tip, anchorNow, base, corr, floor, lean: leant, lim, gain, follow, followW, gE, gEPrev, gNow, tilt: tilts, gTouch } = this;
     const give = touch.give;
     for (let p = 0; p < this.guides * 3; p++) gNow[p] = gEPrev[p] + (gE[p] - gEPrev[p]) * alpha;
+    // (The bend running along the elements: how far the guides have moved on from their lagged copy.)
+    const dt = this.lastDt, gLag = this.gLag, whip = this.whip;
+    this.whipK = waves.uWhip.value;
+    const lagBlend = dt > 0 ? 1 - Math.exp(-dt / physicsSettings.whipLag) : 0;
+    if (lagBlend > 0) for (let p = 0; p < this.guides * 3; p++) gLag[p] += (gNow[p] - gLag[p]) * lagBlend;
+    this.lastDt = 0;
     const S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value, W = waves.uGaitWave.value;
     const gaitOn = waves.uGaitAmp.value.lengthSq() > 0;
     const bendK = waves.uGaitBend.value.x * waves.uGaitBend.value.y;
@@ -1090,6 +1132,9 @@ export class CoatPhysics {
       let ex = w0 * gNow[a0] + w1 * gNow[a1] + w2 * gNow[a2];
       let ey = w0 * gNow[a0 + 1] + w1 * gNow[a1 + 1] + w2 * gNow[a2 + 1];
       let ez = w0 * gNow[a0 + 2] + w1 * gNow[a1 + 2] + w2 * gNow[a2 + 2];
+      const hx = ex - (w0 * gLag[a0] + w1 * gLag[a1] + w2 * gLag[a2]);
+      const hy = ey - (w0 * gLag[a0 + 1] + w1 * gLag[a1 + 1] + w2 * gLag[a2 + 1]);
+      const hz = ez - (w0 * gLag[a0 + 2] + w1 * gLag[a1 + 2] + w2 * gLag[a2 + 2]);
       if (eddy > 0) {
         const w = i * 6, a = eddy * own[w + 5], t1 = t * own[w + 3], t2 = t * own[w + 4];
         ex += a * (Math.sin(own[w] + t1) + 0.5 * Math.sin(own[w + 2] * 1.7 - t2));
@@ -1125,6 +1170,12 @@ export class CoatPhysics {
       const room = 1 + give * (w0 * gTouch[g0] + w1 * gTouch[g1] + w2 * gTouch[g2]);
       const sat = gain[i] / (1 + m / (lim[i] * lean * room + 1e-6));
       ex *= sat; ey *= sat; ez *= sat;
+      {
+        // (As far as the shader can be told: packWhip.)
+        const m = Math.max(Math.abs(hx), Math.abs(hy), Math.abs(hz)) * sat;
+        const k = m > WHIP_RANGE ? (sat * WHIP_RANGE) / m : sat;
+        whip[o] = hx * k; whip[o + 1] = hy * k; whip[o + 2] = hz * k;
+      }
       let ux = rest[o], uy = rest[o + 1], uz = rest[o + 2];
       let nx = normal[o], ny = normal[o + 1], nz = normal[o + 2];
       if (gaitOn) {
@@ -1159,7 +1210,7 @@ export class CoatPhysics {
       // (From the rest pose itself: neighbours that stand at different angles on a body the gait
       // bends are not tilted alike.)
       const kx = dx - rest[o], ky = dy - rest[o + 1], kz = dz - rest[o + 2];
-      leant[i] = Math.sqrt(kx * kx + ky * ky + kz * kz) * 1.1 + 1e-4;
+      leant[i] = Math.sqrt(kx * kx + ky * ky + kz * kz) * 1.1 + 1e-4 + Math.hypot(whip[o], whip[o + 1], whip[o + 2]) * this.bow(i, 0.5);
       tip[o] = anchorNow[o] + dx + corr[o] * keep;
       tip[o + 1] = anchorNow[o + 1] + dy + corr[o + 1] * keep;
       tip[o + 2] = anchorNow[o + 2] + dz + corr[o + 2] * keep;
@@ -1212,7 +1263,7 @@ export class CoatPhysics {
    */
   private contacts(gentle: boolean): number {
     const n = this.count;
-    const { root, tip, anchorNow, disp, nbGap, sNow, sRad, hit, len, headAt } = this;
+    const { root, tip, anchorNow, disp, nbGap, sNow, sRad, hit, len, headAt, whip } = this;
     const parallel = physicsSettings.parallel;
     const rootFade = physicsSettings.rootFade;
     const skin = physicsSettings.skin, soft = physicsSettings.soft;
@@ -1255,6 +1306,12 @@ export class CoatPhysics {
           s = Math.min(1, Math.max(0, (B - C) / A));
         }
         let nx = d2x * u - rx - d1x * s, ny = d2y * u - ry - d1y * s, nz = d2z * u - rz - d1z * s;
+        {
+          const bi = this.bow(i, s), bj = this.bow(j, u);
+          nx += whip[oj] * bj - whip[oi] * bi;
+          ny += whip[oj + 1] * bj - whip[oi + 1] * bi;
+          nz += whip[oj + 2] * bj - whip[oi + 2] * bi;
+        }
         let minD = this.radiusAt(i, s) + this.radiusAt(j, u);
         let dd = nx * nx + ny * ny + nz * nz;
         if (headAt[i] > 0 || headAt[j] > 0) {
@@ -1309,7 +1366,8 @@ export class CoatPhysics {
         const cx = sNow[r] - ax, cy = sNow[r + 1] - ay, cz = sNow[r + 2] - az;
         const s = Math.min(1, Math.max(0, (cx * d1x + cy * d1y + cz * d1z) / A));
         if (s < 0.2) continue;
-        const dx = d1x * s - cx, dy = d1y * s - cy, dz = d1z * s - cz;
+        const b = this.bow(i, s);
+        const dx = d1x * s + whip[oi] * b - cx, dy = d1y * s + whip[oi + 1] * b - cy, dz = d1z * s + whip[oi + 2] * b - cz;
         const minD = this.radiusAt(i, s) + sRad[r / 3];
         const dd = dx * dx + dy * dy + dz * dz;
         if (dd >= minD * minD || dd < 1e-14) continue;
@@ -1394,19 +1452,31 @@ export class CoatPhysics {
     return worst;
   }
 
-  /** Offset of each tip from its carried rest position, read by the vertex shader. */
+  /**
+   * Offset of each tip from its carried rest position (xyz), read by the vertex shader, and the
+   * bend running along the element (w, packed: see packWhip), in element lengths.
+   */
   private writeOffsets() {
-    const { rest, tip, anchorNow } = this;
+    const { rest, tip, anchorNow, whip } = this;
     const touched = new Set<THREE.InstancedBufferAttribute>();
     for (let i = 0; i < this.count; i++) {
       const o = i * 3;
       const { attr, index } = this.targets[i];
       const arr = attr.array as Float32Array;
-      arr[index * 3] = tip[o] - anchorNow[o] - rest[o];
-      arr[index * 3 + 1] = tip[o + 1] - anchorNow[o + 1] - rest[o + 1];
-      arr[index * 3 + 2] = tip[o + 2] - anchorNow[o + 2] - rest[o + 2];
+      arr[index * 4] = tip[o] - anchorNow[o] - rest[o];
+      arr[index * 4 + 1] = tip[o + 1] - anchorNow[o + 1] - rest[o + 1];
+      arr[index * 4 + 2] = tip[o + 2] - anchorNow[o + 2] - rest[o + 2];
+      arr[index * 4 + 3] = packWhip(whip[o], whip[o + 1], whip[o + 2]);
       touched.add(attr);
     }
     touched.forEach((a) => (a.needsUpdate = true));
   }
+}
+
+/** Three signed values in one float, 8 bits each (exact in a float's mantissa; unpacked in waves.ts). */
+function packWhip(x: number, y: number, z: number): number {
+  const m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  const k = m > WHIP_RANGE ? WHIP_RANGE / m : 1;
+  const q = (v: number) => Math.round((v * k / WHIP_RANGE) * 127.5 + 127.5);
+  return q(x) + q(y) * 256 + q(z) * 65536;
 }

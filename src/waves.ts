@@ -22,6 +22,12 @@ export const waves = {
   uOrganic: { value: 1 },
   /** How much a leaning element bends instead of turning stiffly about its root (0 rigid, 1 a clamped rod). */
   uSoft: { value: 0.6 },
+  /**
+   * How much of the bend running along an element is drawn (physics.ts, whipLag): while its lean
+   * changes, its middle goes ahead of its tip, so it arcs through the water instead of turning
+   * as one rod. Nil at the root and at the tip, which stays where the physics put it.
+   */
+  uWhip: { value: 1.1 },
   uWaveSpeed: { value: 1.28 },
   uSway: { value: 1 },
   uSize: { value: 6 },
@@ -161,10 +167,13 @@ export function ribbonAt(s: number, o: number, out: { x: number; z: number; turn
 }
 
 
+/** Largest bend running along an element that is packed (element lengths; physics.ts, packWhip). */
+export const WHIP_RANGE = 0.4;
+
 const WAVE_PARS = /* glsl */ `
 // (The colour pass is drawn after a depth-only go of the same geometry: see ScenePass.)
 invariant gl_Position;
-uniform float uOrganic, uSoft, uTime, uWaveAmp, uWaveCalm, uWaveSpeed, uSize, uReach, uGaitPhase;
+uniform float uOrganic, uSoft, uWhip, uTime, uWaveAmp, uWaveCalm, uWaveSpeed, uSize, uReach, uGaitPhase;
 uniform vec3 uAnchor;
 uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave, uGaitCentre;
 uniform vec2 uGaitBend;
@@ -180,7 +189,8 @@ uniform vec3 uRibbonZ, uRibbonL, uRibbonO;
 attribute float aGrad;
 // rgb: colour at the root; w: static curl (attributes are scarce: WebGL allows 16).
 attribute vec4 iBase;
-attribute vec3 iOffset;
+// xyz: where the physics put the tip; w: the bend running along the element (packed, physics.ts).
+attribute vec4 iOffset;
 attribute vec4 iPulse;
 #define iBend iBase.w
 #else
@@ -405,6 +415,7 @@ float organicSwell( vec3 root, float g, out float slope ) {
 // for the colour, the normal and the position alike: the instance's frame, its rest axis (coatA)
 // and its axis now (coatB) in creature space, the rotation from one to the other (axis coatK,
 // angle coatAngle), the ribbon's fold at its root, and its organic meander and swell at this height.
+vec3 coatLean( vec3 v, float part );
 mat3 coatM;
 vec3 coatRoot, coatScale2, coatA, coatB, coatK, coatBellK;
 float coatLen, coatAngle, coatTurn, coatCurve, coatFlap, coatBellAngle, coatBellShrink;
@@ -419,7 +430,7 @@ void coatSetup( float height, float organic ) {
   coatLen = sqrt( coatScale2.y ) * height;
   vec3 rest = normalize( coatM[ 1 ] ) * coatLen + normalize( coatM[ 0 ] ) * iBend * coatLen;
   coatA = normalize( rest );
-  coatB = normalize( rest + iOffset );
+  coatB = normalize( rest + iOffset.xyz );
   coatK = cross( coatA, coatB );
   float s = length( coatK );
   coatAngle = s < 1e-6 ? 0.0 : atan( s, dot( coatA, coatB ) );
@@ -458,6 +469,17 @@ void coatSetup( float height, float organic ) {
     coatSwell = organicSwell( coatRoot, aGrad, coatSwellSlope );
     coatBow = organicBow( coatRoot, coatM, aGrad, coatBowSlope ) * ( 0.5 * organic );
     coatBowSlope *= 0.5 * organic;
+  }
+  // The bend running along the element (uWhip): the lean the root has reached and the tip not yet,
+  // drawn as a bow 4g(1 - g) in the direction the lean is heading; taken back to the rest frame
+  // (before the lean) and into the instance's x / z.
+  if ( uWhip > 0.0 && iOffset.w > 0.0 ) {
+    vec3 q = mod( floor( iOffset.w / vec3( 1.0, 256.0, 65536.0 ) ), 256.0 );
+    vec3 d = ( q - 127.5 ) / 127.5 * ( ${WHIP_RANGE.toFixed(3)} * uWhip * coatLen );
+    d = coatLean( d, -1.0 );
+    vec2 w = vec2( dot( d, coatM[ 0 ] ) / coatScale2.x, dot( d, coatM[ 2 ] ) / coatScale2.z );
+    coatBow += w * ( 4.0 * aGrad * ( 1.0 - aGrad ) );
+    coatBowSlope += w * ( 4.0 - 8.0 * aGrad );
   }
 }
 // Turns v about coatK by "part" of the lean (Rodrigues).
@@ -597,7 +619,7 @@ function normalDeform(opts: WaveOptions): string {
 #ifdef USE_INSTANCING
   {
     ${
-      opts.organic > 0
+      opts.organic > 0 || opts.sway > 0
         ? `// The meander and the swellings tilt the surface: a wall that moves sideways by o(y) or
     // widens by s(y) has its normal lowered by the slope.
     objectNormal.y -= ( dot( objectNormal.xz, coatBowSlope ) + dot( objectNormal.xz, position.xz ) * coatSwellSlope / coatSwell ) / ${opts.height.toFixed(3)};

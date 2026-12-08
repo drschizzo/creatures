@@ -64,6 +64,7 @@ export function buildGui(h: GuiHooks): GUI {
   fM.add(physicsSettings, 'lean', 0.3, 2.5, 0.01).name('coat suppleness');
   fM.add(physicsSettings, 'trail', 0, 8, 0.05).name('trail (stalk inertia)');
   fM.add(waves.uSoft, 'value', 0, 1, 0.01).name('stalk bend');
+  fM.add(waves.uWhip, 'value', 0, 2.5, 0.01).name('suppleness');
   fM.add(physicsSettings, 'individuality', 0, 2, 0.01).name('stalk independence');
   fM.add(physicsSettings, 'skin', 0, 1, 0.01).name('contact cushion');
 

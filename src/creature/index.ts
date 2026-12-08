@@ -291,7 +291,7 @@ export function generateCreature(params: CreatureParams): Creature {
   const offsetAttrs: THREE.InstancedBufferAttribute[] = [];
   for (const [kind, batch] of b.batches) {
     const geo = PRIMS[kind]().geometry;
-    const offsets = new THREE.InstancedBufferAttribute(new Float32Array(batch.matrices.length * 3), 3);
+    const offsets = new THREE.InstancedBufferAttribute(new Float32Array(batch.matrices.length * 4), 4);
     offsets.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iOffset', offsets);
     const batchIndex = offsetAttrs.length;

@@ -44,6 +44,18 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
+**Supple elements (2026-12-08; owner: the elements move too stiffly, they should bend with the
+water's drag and their inertia).** Each element used to turn as one rod towards where the physics
+put its tip. Now the bend runs along it: `physics.ts` keeps a lagged copy of the guides'
+deflection (`whipLag` 0.22 s) and hands each element the difference (field only, so neighbours
+arc alike), packed in `iOffset.w`; the shader (`waves.ts`, `uWhip` 1.1, GUI "suppleness") draws
+it as a bow 4g(1−g) that way, nil at the root and the tip, normals tilted with it. The contacts
+and `maxPenetration` see the bow (`bow()` in `closest` and the sphere test). Measured:
+maxPenetration unchanged (spiral seed 972549910: p50 0.0016 / max 0.018 with, 0.0017 / 0.031
+without; anemone: p50 0.0032 / max 0.011 with, 0.0038 / 0.012 without); step cost unchanged
+(~3.2 ms, 1 169 elements). Bend sizes: median 0.08, p90 0.13 element lengths.
+Not judged by the owner yet; the anemone and straws shots were not recompared.
+
 **Scales as a hybrid coat (2026-12-08; owner: "ajoute les écailles comme revêtement des hybrides").**
 Ecailles now hands down `scales` (and beads). The clearance machinery of `ecailles.ts` moved to
 `creature/shingles.ts` (samples, poses, `clash`, `ShingleField`); Écailles builds bit-identical

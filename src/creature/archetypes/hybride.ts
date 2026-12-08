@@ -3,6 +3,7 @@ import { createRng } from '../../rng';
 import { lerpColor, type Builder } from '../builder';
 import { COATS, type CoatKind, type Site, type Tones } from '../mix/coats';
 import { buildForm, type FormKind, type Probe } from '../mix/forms';
+import { layScales, type ScaleCoat } from '../mix/scales';
 import type { Archetype } from '../types';
 
 /**
@@ -25,7 +26,7 @@ export const GENES: Record<Parent, { form: FormKind; coats: CoatKind[] }> = {
   chenille: { form: 'string', coats: ['rods', 'spines', 'cups'] },
   arche: { form: 'coil', coats: ['drums'] },
   volants: { form: 'coil', coats: ['spines'] },
-  ecailles: { form: 'stalk', coats: ['beads'] },
+  ecailles: { form: 'stalk', coats: ['scales', 'beads'] },
   trompe: { form: 'stalk', coats: ['heap', 'rods'] },
 };
 export const PARENTS = Object.keys(GENES) as Parent[];
@@ -118,19 +119,32 @@ export function buildHybride(b: Builder) {
     return COATS[coats[z.coat]].spacing * u;
   }, u * Math.min(...coats.map((c) => COATS[c].spacing)));
   let depth = 0;
+  // (The scales' sites are kept for last: they are laid clear of everything else.)
+  const scaleSites: Site[] = [];
+  const scaleAt = coats.indexOf('scales');
   for (const pt of pts) {
     if (form.buried(pt.p)) continue;
     const probe = form.probe(pt.p, pt.n);
     const z = zone(pt.p, pt.n, probe);
     const coat = COATS[coats[z.coat]];
     const site: Site = { ...pt, probe, inside: z.inside, open: (h) => form.open(pt.p, pt.n, h) };
+    if (z.coat === scaleAt) {
+      scaleSites.push(site);
+      continue;
+    }
     coat.place(b, site, u, size, tones[z.coat]);
-    depth = Math.max(depth, coat.height * u * size);
+    depth = Math.max(depth, coat.height * u * size * 0.6);
   }
-  b.coatDepth = depth * 0.6;
-  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { mother, father, form: formKind, layout, coats, u: +u.toFixed(4), roots: pts.length };
+  let scales: ScaleCoat | null = null;
+  if (scaleSites.length) {
+    scales = layScales(b, form, scaleSites, COATS.scales.spacing * u, size, tones[scaleAt]);
+    depth = Math.max(depth, scales.depth);
+    b.statics.push(...scales.statics);
+  }
+  b.coatDepth = depth;
+  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { mother, father, form: formKind, layout, coats, u: +u.toFixed(4), roots: pts.length, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
   // Understory: small grains of the body's colour between the roots of everything above.
-  b.understory(form.geo, u * 0.55, { color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
+  b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
 }
 
 function surfaceArea(geo: THREE.BufferGeometry): number {

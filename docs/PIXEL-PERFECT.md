@@ -44,6 +44,22 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
+**Scales as a hybrid coat (2026-12-08; owner: "ajoute les écailles comme revêtement des hybrides").**
+Ecailles now hands down `scales` (and beads). The clearance machinery of `ecailles.ts` moved to
+`creature/shingles.ts` (samples, poses, `clash`, `ShingleField`); Écailles builds bit-identical
+instances (matrix hashes of seeds 3, 5, 6 equal before/after). `mix/scales.ts` lays the coat
+after all others: each scale points along `Form.flow` (towards a tube's far end, down from a
+ball's crown), laid upstream first, kept only where it clears the skin (`Form.skin`, ring-plane
+height over tubes — a union of balls bulged at the closing tips and left them bare), every scale
+laid, and every other element (capsules at rest + 0.15 of their length to lean, rigid balls).
+Each scale is covered by 5 balls (posed half lifted) handed to the physics as statics
+(`Builder.statics`) and to the understory as `avoid`: before that, swinging fingers crossed
+scale edges by up to 4 cm. Measured: 0 scale crossings (`scaleCheck`, 5 bodies × 5 instants);
+`scaleContact` (new, tools/scalecheck.js) 0 finger–scale contacts on ecailles×anemone (was
+12–21); drops 5–25 %; maxPenetration 0.0003–0.0015.
+Not yet measured with the covers (the tab went to the background): `scaleContact` on
+anemone×ecailles, chenille×ecailles, helix×ecailles; physics cost of the extra statics.
+
 **Hybrids (2026-12-08; owner: "prépare les mix entre créatures").** New archetype `hybride`
 (`archetypes/hybride.ts`) on two new libraries: `mix/forms.ts` rebuilds each archetype's body
 apart (buds, blob, string, coil, star, stalk; each with `probe` → part/along/crown, `open(h)` for
@@ -56,7 +72,7 @@ from the seed (`seed ^ 0x6a09e667`) or `mix=a,b`; auto picks a hybrid for 25 % o
 when variety > 0 (variety 0 and the shots are unchanged: they name their archetype).
 Measured on seeds 1–12: maxPenetration settled 0.0003–0.0018 (seed 11 peaks 0.0041 during the
 first second, then ≤ 0.0011); 4 000–26 000 instances; build 0.8–2.5 s, bake 0.16–0.5 s.
-Gaps: scales cannot be a coat yet (ecailles gives only its stalk and beads); no parent picker
+Gaps: no parent picker
 in the UI (hash only); stars with cups/knobs are the slowest (2.3–2.5 s) and the busiest.
 
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**

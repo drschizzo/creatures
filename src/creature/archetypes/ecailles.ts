@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { buildTube, frames } from '../../geometry';
-import { SHINGLES, shingleBottom, shingleHalf, shingleTop, type ShingleShape } from '../../primitives';
+import { SHINGLES } from '../../primitives';
 import { UP, type Builder } from '../builder';
-import { SHINGLE_FLAP } from '../kinds';
+import { clash, eachPosedSample, ShingleField, SHINGLE_SAMPLES, type Laid } from '../shingles';
 
 /**
  * Scaled creatures: one or more shoots (tubes of varying girth round a curved axis) clad in
@@ -23,11 +23,6 @@ type ScaleKind = 'scale' | 'scaleP' | 'scaleK';
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 /** Scale length over the lattice's spacing (the square root of the share of area of a scale). */
 const OVERLAP = 1.85;
-/** Largest lift of a scale about its root (flap, waves.ts: amplitude × (1 + 0.75 + 0.25)). */
-const LIFT_MAX = 2 * SHINGLE_FLAP;
-/** How fast the lift changes from one place to the next (per world unit, its steepest). */
-const LIFT_GRADIENT = 2.5 * SHINGLE_FLAP;
-
 interface Shoot {
   pts: THREE.Vector3[];
   r: number[];
@@ -47,15 +42,6 @@ interface Shoot {
   /** Bounding sphere (for the skin test of other shoots). */
   centre: THREE.Vector3;
   reach: number;
-}
-
-interface Laid {
-  root: THREE.Vector3;
-  x: THREE.Vector3;
-  y: THREE.Vector3;
-  z: THREE.Vector3;
-  len: number;
-  sh: ShingleShape;
 }
 
 /**
@@ -257,80 +243,9 @@ export function buildEcailles(b: Builder) {
     return h;
   };
 
-  // ----- the clearance test between scales -----
-  // Points over each shape's two faces and its rim, in its own frame (unit length).
-  const samples = new Map<ShingleShape, { all: THREE.Vector3[]; under: THREE.Vector3[] }>();
-  for (const sh of Object.values(SHINGLES)) {
-    const all: THREE.Vector3[] = [], under: THREE.Vector3[] = [];
-    for (const x of [0.1, 0.24, 0.38, 0.52, 0.66, 0.8, 0.92]) {
-      const hw = shingleHalf(sh, x);
-      for (const s of [-0.92, -0.5, 0, 0.5, 0.92]) {
-        all.push(new THREE.Vector3(x, shingleTop(sh, x, s), s * hw));
-        const v = new THREE.Vector3(x, shingleBottom(sh, x, s), s * hw);
-        all.push(v);
-        if (x > 0.2) under.push(v);
-      }
-      for (const s of [-1, 1]) all.push(new THREE.Vector3(x, shingleBottom(sh, x, s), s * hw));
-    }
-    all.push(new THREE.Vector3(0.985, shingleTop(sh, 0.985, 0), 0));
-    samples.set(sh, { all, under });
-  }
-  const cs = [0, 0], sn = [0, 0];
-  const px = [new THREE.Vector3(), new THREE.Vector3()], py = [new THREE.Vector3(), new THREE.Vector3()];
-  const w = new THREE.Vector3();
-  /** Sets the posed axes of scale k (slot i) lifted by angle a. */
-  const pose = (k: Laid, a: number, i: number) => {
-    cs[i] = Math.cos(a);
-    sn[i] = Math.sin(a);
-    px[i].copy(k.x).multiplyScalar(cs[i]).addScaledVector(k.y, sn[i]);
-    py[i].copy(k.y).multiplyScalar(cs[i]).addScaledVector(k.x, -sn[i]);
-  };
-  /** Does any sample of B (slot 1) enter A's (slot 0) slab, or lie on both sides of it within its outline? */
-  const enters = (A: Laid, B: Laid, ia: number, ib: number) => {
-    const m = 0.012, room = 0.003 / A.len;
-    let side = 0;
-    for (const v of samples.get(B.sh)!.all) {
-      w.copy(B.root).addScaledVector(px[ib], v.x * B.len).addScaledVector(py[ib], v.y * B.len).addScaledVector(B.z, v.z * B.len).sub(A.root);
-      const lx = w.dot(px[ia]) / A.len;
-      if (lx <= 0.02 || lx >= 1.01) continue;
-      const lz = w.dot(A.z) / A.len, hw = shingleHalf(A.sh, Math.min(lx, 0.999));
-      if (Math.abs(lz) > hw + m) continue;
-      const ly = w.dot(py[ia]) / A.len, s = THREE.MathUtils.clamp(lz / Math.max(hw, 1e-4), -1, 1);
-      const top = shingleTop(A.sh, Math.min(lx, 0.999), s) + m + room, bot = shingleBottom(A.sh, Math.min(lx, 0.999), s) - m - room;
-      const here = ly > top ? 1 : ly < bot ? -1 : 0;
-      if (here === 0 || (side && here !== side)) return true;
-      side = here;
-    }
-    return false;
-  };
-  const clash = (A: Laid, B: Laid) => {
-    const gap = A.root.distanceTo(B.root);
-    // (Each scale lies within 0.52 of its length of its middle at rest, which the lift moves by
-    // at most half a length times LIFT_MAX.)
-    if (gap > A.len + B.len + 0.05 || w.copy(A.root).addScaledVector(A.x, 0.5 * A.len).sub(B.root).addScaledVector(B.x, -0.5 * B.len).length() > (0.52 + 0.5 * LIFT_MAX + 0.02) * (A.len + B.len) + 0.01) return false;
-    // Neighbours lift a little out of step (the lift is a slow wave): the poses at both ends
-    // of its range, in step and out of step by what the distance between their roots allows.
-    const d = Math.min(LIFT_MAX, LIFT_GRADIENT * gap);
-    for (const [a1, a2] of [[0, 0], [0, d], [d, 0], [LIFT_MAX, LIFT_MAX], [LIFT_MAX - d, LIFT_MAX], [LIFT_MAX, LIFT_MAX - d], [0.5 * LIFT_MAX, 0.5 * LIFT_MAX]]) {
-      pose(A, a1, 0);
-      pose(B, a2, 1);
-      if (enters(A, B, 0, 1) || enters(B, A, 1, 0)) return true;
-    }
-    return false;
-  };
-
   // ----- the lattice, and the scales laid on it -----
-  const laid: Laid[] = [];
-  const cell = L0 * 1.2;
-  const grid = new Map<string, number[]>();
-  const keyOf = (v: THREE.Vector3) => `${Math.floor(v.x / cell)},${Math.floor(v.y / cell)},${Math.floor(v.z / cell)}`;
-  const near = (v: THREE.Vector3, reach: number) => {
-    const out: Laid[] = [];
-    const r = Math.ceil(reach / cell);
-    const cx = Math.floor(v.x / cell), cy = Math.floor(v.y / cell), cz = Math.floor(v.z / cell);
-    for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (let z = cz - r; z <= cz + r; z++) grid.get(`${x},${y},${z}`)?.forEach((i) => out.push(laid[i]));
-    return out;
-  };
+  const field = new ShingleField(L0 * 1.2);
+  const w = new THREE.Vector3();
   // A pattern over the scales: along the spirals of the lattice, dipped (dark below a ragged
   // line), in rings, in patches, or dark scales with bright edges. Its colour is whichever of the
   // palette's stands out most from the main tone (or the next one).
@@ -412,7 +327,7 @@ export function buildEcailles(b: Builder) {
       const kind = sh.kind(t), shape = SHINGLES[kind];
       const full = L0 * sh.size(t);
       const root = p.clone().addScaledVector(nrm, -0.04 * full);
-      const around = near(root, 2.2 * full + 0.1);
+      const around = field.near(root, 2.2 * full + 0.1);
       const balls = pearls.filter((q) => q.c.distanceTo(root) < q.r + 1.2 * full);
       let made: Laid | null = null;
       for (const k of [1, 0.88, 0.76, 0.64, 0.52]) {
@@ -420,22 +335,16 @@ export function buildEcailles(b: Builder) {
         const cand: Laid = { root, x, y, z, len: full * k, sh: shape };
         // Clear of the skin at rest (the lift only raises it), of the pearls, then of every neighbour.
         let ok = true;
-        for (const v of samples.get(shape)!.under) {
+        for (const v of SHINGLE_SAMPLES.get(shape)!.under) {
           w.copy(root).addScaledVector(x, v.x * cand.len).addScaledVector(y, v.y * cand.len).addScaledVector(z, v.z * cand.len);
           if (overSkin(w, sh, j) < 0.002 + 0.012 * cand.len) {
             ok = false;
             break;
           }
         }
-        if (ok && balls.length) {
-          for (const lift2 of [0, LIFT_MAX]) {
-            pose(cand, lift2, 0);
-            for (const v of samples.get(shape)!.all) {
-              w.copy(root).addScaledVector(px[0], v.x * cand.len).addScaledVector(py[0], v.y * cand.len).addScaledVector(z, v.z * cand.len);
-              if (balls.some((q) => w.distanceTo(q.c) < q.r + 0.008)) ok = false;
-            }
-          }
-        }
+        if (ok && balls.length) eachPosedSample(cand, (q) => {
+          if (balls.some((ball) => q.distanceTo(ball.c) < ball.r + 0.008)) return (ok = false);
+        });
         if (!ok) stats.skin++;
         else if (around.some((o) => clash(cand, o))) stats.clash++;
         else {
@@ -448,11 +357,7 @@ export function buildEcailles(b: Builder) {
         dropped++;
         continue;
       }
-      const key = keyOf(root);
-      const list = grid.get(key);
-      if (list) list.push(laid.length);
-      else grid.set(key, [laid.length]);
-      laid.push(made);
+      field.add(made);
       coat = Math.max(coat, made.len * (Math.sin(lift) + 0.15));
 
       // Colour: the tone along the shoot, the pattern, then per scale a darker root and a pale edge.
@@ -482,7 +387,7 @@ export function buildEcailles(b: Builder) {
   }
   b.coatDepth = Math.max(coat, L0 * 0.2);
   stats.tried = tried;
-  stats.laid = laid.length;
+  stats.laid = field.laid.length;
   stats.shrunk = shrunk;
   stats.dropped = dropped;
   stats.form = form;

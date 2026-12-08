@@ -190,7 +190,7 @@ export function generateCreature(params: CreatureParams): Creature {
   // (Elements added after an understory are not pruned again: none is, the understory comes last.)
   if (!b.pruned) pruneFlexible(b.batches);
   lap('prune');
-  const statics = fitRigid(b.batches);
+  const statics = [...fitRigid(b.batches), ...b.statics];
   lap('fit');
   for (const [kind, batch] of b.batches) counts[kind].kept = batch.matrices.length;
   // Precomputed lighting: sky visibility and one bounce of colour for every element (bake.ts).

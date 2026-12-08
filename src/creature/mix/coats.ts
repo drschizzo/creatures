@@ -8,7 +8,7 @@ import type { Probe } from './forms';
  * way its archetype grows it but on any body. A coat places one element (or none) at a root of
  * the scatter; the scatter is sown at each coat's own spacing, in units of the hybrid's `u`.
  */
-export type CoatKind = 'fingers' | 'spines' | 'fur' | 'straws' | 'beads' | 'rods' | 'cups' | 'heap' | 'knobs' | 'drums';
+export type CoatKind = 'fingers' | 'spines' | 'fur' | 'straws' | 'beads' | 'rods' | 'cups' | 'heap' | 'knobs' | 'drums' | 'scales';
 
 /** A coat's colours: its main tone, a second one, a light accent, and the deep one of the roots. */
 export interface Tones {
@@ -41,6 +41,13 @@ const white = new THREE.Color(1, 1, 1);
 const edge = (site: Site) => 0.55 + 0.45 * site.inside;
 
 export const COATS: Record<CoatKind, Coat> = {
+  // Overlapping scales (ecailles): laid apart, after the other coats (mix/scales.ts).
+  scales: {
+    spacing: 2.3,
+    height: 0.8,
+    flexible: false,
+    place() {},
+  },
   // Fat milky fingers with round tips (anemone): one tone root to tip, the colour from within.
   fingers: {
     spacing: 1.75,

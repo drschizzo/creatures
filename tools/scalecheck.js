@@ -92,3 +92,88 @@ window.scaleCheck = (times = [0, 0.8, 1.6, 2.4, 3.2], tolerance = 0) => {
   }
   return out;
 };
+
+// Scales against the simulated elements of the other coats (the hybrids' scale coat,
+// mix/scales.ts): every few frames, each live capsule (root to its current tip, the shaft's
+// radius, the head's from h0 on) against the points of every scale at rest and fully lifted
+// (the lift only raises a scale, so those bound its sweep), and the rigid balls likewise
+// (but for the balls covering the scales themselves, mix/scales.ts: those within a scale's length of its root).
+// In the page: await import('/tools/scalecheck.js'); await scaleContact(10, 300)
+window.scaleContact = async (frames = 10, every = 300, detail = false) => {
+  const d = window.creatureDebug;
+  const ph = d.creature().physics;
+  const lift = (2 * SHINGLE_FLAP * d.waves.uWaveAmp.value) / 0.37;
+  const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
+  const pts = [], roots = [];
+  d.creature().group.traverse((o) => {
+    if (!o.isInstancedMesh || !SHINGLES[o.userData.kind]) return;
+    const sh = SHINGLES[o.userData.kind];
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      m.extractBasis(X, Y, Z);
+      P.setFromMatrixPosition(m);
+      const len = X.length(), x0 = X.clone().normalize(), y0 = Y.clone().normalize(), z = Z.clone().normalize();
+      roots.push({ p: P.clone(), len });
+      for (const a of [0, lift]) {
+        const x = x0.clone().multiplyScalar(Math.cos(a)).addScaledVector(y0, Math.sin(a));
+        const y = y0.clone().multiplyScalar(Math.cos(a)).addScaledVector(x0, -Math.sin(a));
+        for (let u = 0.08; u < 1; u += 0.12)
+          for (const s of [-0.8, 0, 0.8]) {
+            const hw = shingleHalf(sh, u) * s;
+            pts.push(P.clone().addScaledVector(x, u * len).addScaledVector(y, shingleTop(sh, u, s) * len).addScaledVector(z, hw * len));
+            pts.push(P.clone().addScaledVector(x, u * len).addScaledVector(y, shingleBottom(sh, u, s) * len).addScaledVector(z, hw * len));
+          }
+      }
+    }
+  });
+  if (!pts.length) return 'no scales';
+  const cell = 0.15, grid = new Map();
+  const key = (x, y, z) => `${x},${y},${z}`;
+  pts.forEach((q, i) => {
+    const k = key(Math.floor(q.x / cell), Math.floor(q.y / cell), Math.floor(q.z / cell));
+    grid.has(k) ? grid.get(k).push(i) : grid.set(k, [i]);
+  });
+  const near = (lo, hi, f) => {
+    for (let x = Math.floor(lo.x / cell); x <= Math.floor(hi.x / cell); x++)
+      for (let y = Math.floor(lo.y / cell); y <= Math.floor(hi.y / cell); y++)
+        for (let z = Math.floor(lo.z / cell); z <= Math.floor(hi.z / cell); z++) for (const i of grid.get(key(x, y, z)) ?? []) f(pts[i]);
+  };
+  const out = [], hitList = [];
+  const R = new THREE.Vector3(), T = new THREE.Vector3(), D = new THREE.Vector3(), lo = new THREE.Vector3(), hi = new THREE.Vector3(), S = new THREE.Vector3();
+  for (let f = 0; f < frames; f++) {
+    await new Promise((r) => setTimeout(r, every));
+    let hits = 0, worst = 0;
+    for (let i = 0; i < ph.count; i++) {
+      R.fromArray(ph.root, i * 3);
+      T.fromArray(ph.tip, i * 3);
+      D.subVectors(T, R);
+      const L2 = Math.max(D.lengthSq(), 1e-12), pad = Math.max(ph.shaft[i], ph.head[i]);
+      lo.copy(R).min(T).subScalar(pad);
+      hi.copy(R).max(T).addScalar(pad);
+      let deep = 0, at = 0;
+      near(lo, hi, (q) => {
+        const t = THREE.MathUtils.clamp(S.subVectors(q, R).dot(D) / L2, 0, 1);
+        const r = t < ph.h0[i] ? ph.shaft[i] : ph.head[i];
+        const e = r - q.distanceTo(S.copy(R).addScaledVector(D, t));
+        if (e > deep) (deep = e), (at = t);
+      });
+      if (deep > 0) {
+        hits++, (worst = Math.max(worst, deep));
+        if (detail && f === frames - 1) {
+          const rest = new THREE.Vector3().fromArray(ph.rest, i * 3);
+          hitList.push({ i, deep: +deep.toFixed(3), t: +at.toFixed(2), len: +Math.sqrt(L2).toFixed(2), lean: +D.angleTo(rest).toFixed(2), statics: ph.snStart[i + 1] - ph.snStart[i] });
+        }
+      }
+    }
+    let ballHits = 0;
+    for (let i = 0; i < ph.sCount; i++) {
+      const c = new THREE.Vector3().fromArray(ph.sNow ?? ph.sRoot, i * 3), r = ph.sRad[i];
+      if (roots.some((q) => q.p.distanceTo(c) < 0.9 * q.len)) continue;
+      let deep = 0;
+      near(c.clone().subScalar(r), c.clone().addScalar(r), (q) => (deep = Math.max(deep, r - q.distanceTo(c))));
+      if (deep > 0) ballHits++, (worst = Math.max(worst, deep));
+    }
+    out.push(`${hits}+${ballHits}/${worst.toFixed(4)}`);
+  }
+  return { elements: ph.count, balls: ph.sCount, scalePoints: pts.length, hitsWorst: out, ...(detail ? { hits: hitList } : {}) };
+};

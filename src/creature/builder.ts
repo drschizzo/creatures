@@ -5,7 +5,7 @@ import { createRng, type Rng } from '../rng';
 import type { Palette } from '../palettes';
 import { buildTube } from '../geometry';
 import type { Ribbon } from '../waves';
-import type { PhysicsElement } from '../physics';
+import type { PhysicsElement, StaticSphere } from '../physics';
 import type { SpineBranch } from './spine';
 import { DYNAMIC, RIGID, type Kind } from './kinds';
 import { capsuleRadius, pruneFlexible } from './fit';
@@ -77,6 +77,8 @@ export class Builder {
   spineSource: THREE.Vector3 | null = null;
   /** For a hybrid: the archetypes it crosses (archetypes/hybride.ts). */
   parents: [Archetype, Archetype] | null = null;
+  /** More balls for the physics to keep the flexible elements off (what is neither flexible nor rigid: the hybrids' scales). */
+  statics: StaticSphere[] = [];
   /** Set once the flexible elements have been pruned (the understory does it before sowing). */
   pruned = false;
 
@@ -292,10 +294,11 @@ export class Builder {
    * every element's capsule at rest (with the room it sways in) and of every rigid sphere, and at
    * most 0.6 of that sphere's size, so fitRigid never shrinks a main bead for it.
    * `spacing`: between grains; `color(p, n)` their colour; `where` limits them to part of the body;
-   * `fine: false` skips the second pass of half-size grains (they shimmer where they are sub-pixel).
+   * `fine: false` skips the second pass of half-size grains (they shimmer where they are sub-pixel);
+   * `avoid`: more spheres to keep clear of.
    * Returns how many were added.
    */
-  understory(geo: THREE.BufferGeometry, spacing: number, opts: { color: (p: THREE.Vector3, n: THREE.Vector3) => THREE.Color; tip?: (base: THREE.Color) => THREE.Color; where?: (p: THREE.Vector3, n: THREE.Vector3) => boolean; size?: number; maxCount?: number; fine?: boolean }): number {
+  understory(geo: THREE.BufferGeometry, spacing: number, opts: { color: (p: THREE.Vector3, n: THREE.Vector3) => THREE.Color; tip?: (base: THREE.Color) => THREE.Color; where?: (p: THREE.Vector3, n: THREE.Vector3) => boolean; size?: number; maxCount?: number; fine?: boolean; avoid?: { c: THREE.Vector3; r: number }[] }): number {
     if (!understorySettings.on) return 0;
     spacing *= understorySettings.scale;
     pruneFlexible(this.batches);
@@ -332,6 +335,8 @@ export class Builder {
       const def = RIGID[kind];
       if (def) for (const r of batch.rigid) put({ cap: false, c: r.root.clone().addScaledVector(r.axis, def.centre * r.height), r: def.radius * r.width, grain: false });
     }
+    // (Spheres standing for what is neither simulated nor rigid: the scales of the hybrids.)
+    for (const a of opts.avoid ?? []) put({ cap: false, c: a.c, r: a.r, grain: true });
     const size = opts.size ?? 1;
     const centre = new THREE.Vector3(), seg = new THREE.Vector3(), rel = new THREE.Vector3();
     let added = 0, r = 0;

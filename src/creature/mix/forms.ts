@@ -30,6 +30,13 @@ export interface Form {
   open(p: THREE.Vector3, n: THREE.Vector3, h: number): number;
   /** True for a point of one part's surface buried in another part (the arms start inside the core). */
   buried(p: THREE.Vector3): boolean;
+  /** Signed height of a point over the body, roughly (balls and tubes, without the lumps: compare heights near one place). */
+  skin(p: THREE.Vector3): number;
+  /**
+   * The way things lying on the skin point at p (scales: towards a tube's far end, down from a
+   * ball's crown), not yet flattened onto the skin; `rank` grows that way (the order to lay them in).
+   */
+  flow(p: THREE.Vector3, n: THREE.Vector3): { dir: THREE.Vector3; rank: number };
 }
 
 /** A tube part: its centre line and radii, for the probes (union of balls along it). */
@@ -41,7 +48,12 @@ interface Axis {
   crown: 'up' | 'out' | 'tip';
 }
 
-const _q = new THREE.Vector3(), _d = new THREE.Vector3();
+const _q = new THREE.Vector3(), _d = new THREE.Vector3(), _t = new THREE.Vector3();
+/** Down from a pole over a ball: away from it, and outwards round it right at the pole. */
+const fromPole = (n: THREE.Vector3, pole: THREE.Vector3) => {
+  const c = n.dot(pole);
+  return { dir: pole.clone().multiplyScalar(-1).addScaledVector(n, 1.5).addScaledVector(pole, -1.5 * c), rank: -c };
+};
 /** The body's colour, what shows between the elements (set by buildForm). */
 let flesh = new THREE.Color();
 
@@ -84,7 +96,52 @@ function tubeForm(b: Builder, axes: Axis[], girth: number): Form {
       const own = near(p).ax;
       return axes.some((A, k) => k !== own && nearAxis(A, p) < -0.02 * girth);
     },
+    skin(p) {
+      const { d } = near(p);
+      let best = Infinity;
+      // (The tubes near enough to be the nearest; balls as they are.)
+      for (const A of axes) {
+        if (A.pts.length < 2) best = Math.min(best, p.distanceTo(A.pts[0]) - A.r[0]);
+        else if (nearAxis(A, p) < d + girth) best = Math.min(best, overTube(A, p));
+      }
+      return best;
+    },
+    flow(p, n) {
+      const { ax, at } = near(p);
+      const A = axes[ax];
+      // (A ball part: down from its top, laid before the tubes.)
+      if (A.pts.length < 2) {
+        const f = fromPole(n, UP);
+        return { dir: f.dir, rank: f.rank - 2 };
+      }
+      const last = A.pts.length - 1;
+      return { dir: new THREE.Vector3().subVectors(A.pts[Math.min(last, at + 1)], A.pts[Math.max(0, at - 1)]), rank: at / last };
+    },
   };
+}
+
+/**
+ * Height over a tube: in the plane of the ring through the point, its distance from the ring,
+ * slope corrected (a union of balls bulges out where the girth changes fast).
+ */
+function overTube(A: Axis, p: THREE.Vector3) {
+  let best = Infinity, prev = 0;
+  const last = A.pts.length - 1;
+  for (let j = 0; j <= last; j++) {
+    const t = _t.subVectors(A.pts[Math.min(last, j + 1)], A.pts[Math.max(0, j - 1)]).normalize();
+    const next = _q.subVectors(p, A.pts[j]).dot(t);
+    if (j > 0 && prev >= 0 && next < 0) {
+      const w = prev / (prev - next);
+      const c = _d.copy(A.pts[j - 1]).lerp(A.pts[j], w);
+      const r = A.r[j - 1] + (A.r[j] - A.r[j - 1]) * w;
+      const dr = (A.r[j] - A.r[j - 1]) / Math.max(A.pts[j].distanceTo(A.pts[j - 1]), 1e-6);
+      const h = (p.distanceTo(c) - r) / Math.sqrt(1 + dr * dr);
+      if (Math.abs(h) < Math.abs(best)) best = h;
+    }
+    prev = next;
+  }
+  // Beyond the ends: from the end points.
+  return Math.min(best, p.distanceTo(A.pts[0]) - A.r[0], p.distanceTo(A.pts[last]) - A.r[last]);
 }
 
 function nearAxis(A: Axis, p: THREE.Vector3) {
@@ -116,6 +173,16 @@ function buds(b: Builder, few: boolean): Form {
     },
     open: (p, n, h) => openness(lobes, p, n, h),
     buried: () => false,
+    skin: (p) => Math.min(...lobes.map((l) => p.distanceTo(l.c) - l.r)),
+    flow(p, n) {
+      let best = 0, w = 0;
+      for (let i = 0; i < lobes.length; i++) {
+        const q = (lobes[i].r * lobes[i].r) / (_q.subVectors(p, lobes[i].c).lengthSq() + 1e-9);
+        if (q > w) (w = q), (best = i);
+      }
+      // (The lobe's own normal, not the skin's: where lobes blend the skin's turns between them.)
+      return fromPole(_d.subVectors(p, lobes[best].c).normalize(), poles[best]);
+    },
   };
 }
 

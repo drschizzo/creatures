@@ -409,6 +409,7 @@ export function generateCreature(params: CreatureParams): Creature {
     body: bodyMesh,
     coatDepth: b.coatDepth * s,
     anchor: b.anchor.clone(),
+    bell: b.bell,
     skeleton: { source: spine.source.clone(), branches: spine.branches.map((br) => br.points.map((q) => q.clone())) },
     reach: reach * 0.8,
     size: maxDim,

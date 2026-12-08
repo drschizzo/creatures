@@ -25,12 +25,22 @@ import type { BodyKind } from './creature/mix/catalog';
  *  - **rings** (balls in a row): the contraction runs from the head down the chain, ball after
  *    ball, each one driving water back as it draws in. Salp chains, peristalsis.
  *
+ *
+ * In open water, the bodies built to stand on a foot let go of it:
+ *  - **tadpole** (a head on a stalk): head first, the stalk its tail, undulating.
+ *  - **flex** (a column on a foot; offered in the panel, no body calls for it yet): foot first,
+ *    the whole column bending from side to side, the crown trailing and sweeping. Swimming sea
+ *    anemones (Stomphia).
+ *  - **clap** (a tube bent over): its legs close together and part, driving water out between
+ *    them; it goes top first. Scallops, swimming sea cucumbers.
+ *  - a coral's branches row as a medusa's arms do (jet), core first. Feather stars.
+ *
  * On top of its body's gait, what a composed creature carries may help (`assist`): a furred or
  * rod-covered coat beats like cilia, a hollow trunk's bell jets with each contraction. And a
  * jet with arms rows with them, each arm sweeping back from its root to its tip as it draws in.
  */
-export type GaitKind = 'auto' | 'jet' | 'screw' | 'cilia' | 'fin' | 'rings';
-export const GAIT_KINDS: GaitKind[] = ['auto', 'jet', 'screw', 'cilia', 'fin', 'rings'];
+export type GaitKind = 'auto' | 'jet' | 'screw' | 'cilia' | 'fin' | 'rings' | 'tadpole' | 'flex' | 'clap';
+export const GAIT_KINDS: GaitKind[] = ['auto', 'jet', 'screw', 'cilia', 'fin', 'rings', 'tadpole', 'flex', 'clap'];
 
 /** Elements that beat like cilia when they cover a body (mix/catalog.ts). */
 const HAIRS = ['fur', 'rods', 'fingers'];
@@ -61,13 +71,15 @@ export interface GaitPlan {
   fin: THREE.Vector3 | null;
   /** Rowing arms: how far their tips are swept back on each stroke, as a share of their reach (0 = none). */
   flap: number;
+  /** For a clap: the arch's top, the way down its legs and how far down they reach. */
+  clap: { origin: THREE.Vector3; axis: THREE.Vector3; length: number } | null;
   /** Help from what it carries: thrust of a hollow trunk's jet added (share of a jet's), and of a beating coat. */
   assist: { jet: number; beat: number };
 }
 
 const AUTO: GaitPlan = {
   kind: 'auto', heading: null, elevation: null, speed: 0.8, tau: 1.8, pulse: 1, pulseRate: 1, spin: 0, beat: null,
-  pulseLag: 0.6, fin: null, flap: 0, assist: { jet: 0, beat: 0 },
+  pulseLag: 0.6, fin: null, flap: 0, clap: null, assist: { jet: 0, beat: 0 },
 };
 /** A fresh plan from the defaults (its assist is its own). */
 const base = (o: Partial<GaitPlan>): GaitPlan => ({ ...AUTO, assist: { jet: 0, beat: 0 }, ...o });
@@ -81,9 +93,14 @@ export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 
   else if (!ribbon) {
     if (body === 'star' || body === 'trunk') kind = 'jet';
     else if (body === 'spiral') kind = 'screw';
-    else if (body === 'lobed' || body === 'globes' || body === 'pebble') kind = 'cilia';
+    // (A cluster floats round its middle, its fingers all about it: they row it.)
+    else if (body === 'cluster' || body === 'lobed' || body === 'globes' || body === 'pebble') kind = 'cilia';
     else if (body === 'sheet') kind = 'fin';
     else if (body === 'chain') kind = 'rings';
+    else if (body === 'club') kind = 'tadpole';
+    else if (body === 'coral') kind = 'jet';
+    // (An arch with a trunk's bell on it keeps to undulating: one bell to a creature.)
+    else if (body === 'arch' && !creature.bell) kind = 'clap';
   }
   const plan = planFor(kind, creature, body);
   // What it carries helps (only on a composed creature: the film's specimens keep their own gait).
@@ -124,7 +141,9 @@ function planFor(kind: GaitKind, creature: Creature, body: BodyKind | undefined)
     for (const b of sk.branches) if (b.length > 1) { ends.add(b[b.length - 1]); n++; }
     const heading = n ? sk.source.clone().sub(ends.divideScalar(n)) : new THREE.Vector3(0, 1, 0);
     if (heading.lengthSq() < 1e-6) heading.set(0, 1, 0);
-    // A head with arms rows with them as it draws in (medusa); a bell only jets.
+    // A head with arms rows with them as it draws in (medusa); a bell only jets. A coral rows with
+    // its branches, core first and nearly level, its branches trailing.
+    if (body === 'coral') return base({ kind, heading: heading.normalize(), elevation: 0.15, speed: 0.55, tau: 1.8, pulse: 1.2, pulseRate: 1.4, flap: 0.25 });
     return base({ kind, heading: heading.normalize(), elevation: 0.85, speed: 0.7, tau: 1.6, pulse: 1.5, pulseRate: 1.7, flap: body === 'star' ? 0.22 : 0 });
   }
   if (kind === 'cilia') {
@@ -146,6 +165,30 @@ function planFor(kind: GaitKind, creature: Creature, body: BodyKind | undefined)
     const heading = sk.source.clone().sub(far);
     if (heading.lengthSq() < 1e-6) heading.set(1, 0, 0);
     return base({ kind, heading: heading.normalize(), elevation: 0.1, speed: 0.5, tau: 1.6, pulse: 1.4, pulseRate: 1.5, pulseLag: 1.0 });
+  }
+  if (kind === 'tadpole' || kind === 'flex') {
+    // From its foot to the middle of the body: a tadpole goes head first, a flexing column foot first.
+    const geo = creature.body.geometry;
+    geo.computeBoundingBox();
+    const centre = geo.boundingBox!.getCenter(new THREE.Vector3());
+    const up = centre.sub(creature.anchor);
+    if (up.lengthSq() < 1e-6) up.set(0, 1, 0);
+    up.normalize();
+    if (kind === 'tadpole') return base({ kind, heading: up, elevation: 0.2, speed: 0.65, tau: 1.8, pulse: 0.6 });
+    return base({ kind, heading: up.negate(), elevation: 0.35, speed: 0.45, tau: 2.0, pulse: 0.6 });
+  }
+  if (kind === 'clap') {
+    // Top first: from between its feet up to the top of the arch.
+    let pts: THREE.Vector3[] = [];
+    for (const b of creature.skeleton.branches) if (b.length > pts.length) pts = b;
+    if (pts.length < 3) return base({});
+    const feet = pts[0].clone().add(pts[pts.length - 1]).multiplyScalar(0.5);
+    let top = pts[0], most = 0;
+    for (const q of pts) if (q.distanceTo(feet) > most) { most = q.distanceTo(feet); top = q; }
+    const heading = top.clone().sub(feet);
+    if (heading.lengthSq() < 1e-6) return base({});
+    heading.normalize();
+    return base({ kind, heading, elevation: 0.6, speed: 0.5, tau: 1.8, pulse: 0.4, pulseRate: 1.4, clap: { origin: top.clone(), axis: heading.clone().negate(), length: most } });
   }
   return base({});
 }

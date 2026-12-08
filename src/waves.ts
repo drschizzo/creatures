@@ -68,6 +68,18 @@ export const waves = {
    * (pulseAt), so each arm strokes from its root out to its tip.
    */
   uFlap: { value: new THREE.Vector4() },
+  /**
+   * Bell (a trunk's bell, an arch's legs: motion.ts): with each stroke the part beyond `from` along
+   * the axis closes towards the axis, more the farther out along it, and what grows on it turns
+   * with its wall (the trunk's fringe of rods sweeps in and out). O = origin xyz, w = how far it
+   * closes at the far end (share of the distance to the axis); A = axis xyz, w = how far the
+   * elements turn there (radians); X = from, to (along the axis), radius it reaches to, and the
+   * stroke now (0..1; negative: −amount, each point following the contraction where it stands).
+   * Off while to <= from.
+   */
+  uBellO: { value: new THREE.Vector4() },
+  uBellA: { value: new THREE.Vector4() },
+  uBellX: { value: new THREE.Vector4() },
   /** Phase of the stride, radians; advanced by motion.ts at its own cadence (not the ambient waves'). */
   uGaitPhase: { value: 0 },
   // Ribbon (a sheet built flat along x and rolled into meanders by the shader, see setRibbon):
@@ -160,6 +172,7 @@ uniform vec4 uPulse;
 uniform vec4 uGaitEnv;
 uniform vec4 uGaitFin;
 uniform vec4 uFlap;
+uniform vec4 uBellO, uBellA, uBellX;
 uniform vec4 uRibbon;
 uniform vec2 uRibbonX;
 uniform vec3 uRibbonZ, uRibbonL, uRibbonO;
@@ -312,6 +325,23 @@ vec3 flapDisp( vec3 p, float w ) {
   return -uFlap.xyz * ( min( rho2, 1.5 ) * pulseAt( w ) );
 }
 
+// Bell (uBell*): how much of the stroke reaches p (0 short of the bell), and the vector from the
+// axis out to p.
+float bellWeight( vec3 p, out vec3 radial ) {
+  vec3 q = p - uBellO.xyz;
+  float x = dot( q, uBellA.xyz );
+  radial = q - uBellA.xyz * x;
+  return smoothstep( uBellX.x, uBellX.y, x ) * ( 1.0 - smoothstep( uBellX.z * 1.3, uBellX.z * 1.8, length( radial ) ) );
+}
+float bellStroke( float w ) {
+  return uBellX.w >= 0.0 ? uBellX.w : -uBellX.w * pulseAt( w );
+}
+vec3 bellDisp( vec3 p, float w ) {
+  vec3 r;
+  float k = bellWeight( p, r );
+  return -r * ( uBellO.w * k * bellStroke( w ) );
+}
+
 vec3 waveDisp( vec3 p ) {
   float flex = waveFlex( p );
   return waveField( p ) * flex + gaitField( p, flex );
@@ -374,8 +404,8 @@ float organicSwell( vec3 root, float g, out float slope ) {
 // and its axis now (coatB) in creature space, the rotation from one to the other (axis coatK,
 // angle coatAngle), the ribbon's fold at its root, and its organic meander and swell at this height.
 mat3 coatM;
-vec3 coatRoot, coatScale2, coatA, coatB, coatK;
-float coatLen, coatAngle, coatTurn, coatCurve, coatFlap;
+vec3 coatRoot, coatScale2, coatA, coatB, coatK, coatBellK;
+float coatLen, coatAngle, coatTurn, coatCurve, coatFlap, coatBellAngle, coatBellShrink;
 vec2 coatFold;
 vec2 coatBow, coatBowSlope;
 float coatSwell, coatSwellSlope;
@@ -393,6 +423,27 @@ void coatSetup( float height, float organic ) {
   coatAngle = s < 1e-6 ? 0.0 : atan( s, dot( coatA, coatB ) );
   coatK = s < 1e-6 ? vec3( 0.0, 1.0, 0.0 ) : coatK / s;
   coatFlap = 0.0;
+  // The bell's wall turns as it closes, and what grows on it with it: about radial × axis, which
+  // brings the outward direction round towards the axis (its far edge in towards the middle).
+  coatBellAngle = 0.0;
+  coatBellShrink = 1.0;
+  coatBellK = vec3( 0.0, 1.0, 0.0 );
+  if ( uBellX.y > uBellX.x ) {
+    vec3 r;
+    float k = bellWeight( coatRoot, r );
+    float l = length( r );
+    if ( k > 0.0 && l > 1e-5 ) {
+      vec3 axis = cross( r / l, uBellA.xyz );
+      float s = length( axis );
+      float stroke = k * bellStroke( iPulse.w + 0.04 );
+      if ( s > 1e-4 ) {
+        coatBellK = axis / s;
+        coatBellAngle = uBellA.w * stroke;
+      }
+      // (Rooted closer together, they shrink as much: neighbours stay clear.)
+      coatBellShrink = 1.0 - uBellO.w * stroke;
+    }
+  }
   coatTurn = 0.0;
   coatCurve = 0.0;
   coatFold = vec2( 0.0 );
@@ -412,6 +463,11 @@ vec3 coatLean( vec3 v, float part ) {
   float angle = coatAngle * part;
   float c = cos( angle );
   return v * c + cross( coatK, v ) * sin( angle ) + coatK * dot( coatK, v ) * ( 1.0 - c );
+}
+// Turns v with the bell's wall (coatBellK, coatBellAngle).
+vec3 coatBellTurn( vec3 v ) {
+  float c = cos( coatBellAngle );
+  return v * c + cross( coatBellK, v ) * sin( coatBellAngle ) + coatBellK * dot( coatBellK, v ) * ( 1.0 - c );
 }
 // Flat things held by one edge (scales) lift and settle about that edge: a turn about the
 // instance's Z axis, which raises its +X side towards its +Y.
@@ -499,6 +555,7 @@ const POSITION_DEFORM = /* glsl */ `
     // (iOffset, see physics.ts), bending on the way (coatChord).
     local = coatLean( local, coatChord( aGrad ) );
     if ( coatFlap != 0.0 ) local = coatFlapTurn( local );
+    if ( coatBellAngle != 0.0 ) local = coatBellTurn( local ) * coatBellShrink;
     vec3 carried = waveDisp( coatRoot );
     // The contraction: the root draws in with the body under it, and the element shrinks about
     // its root a moment later (by at least as much: neighbours that draw together keep clear).
@@ -508,6 +565,7 @@ const POSITION_DEFORM = /* glsl */ `
       if ( uFlap.w > 0.0 ) carried += flapDisp( coatRoot, iPulse.w );
       local *= 1.0 - max( drawn, uPulse.w * pulseAt( iPulse.w + 0.06 ) );
     }
+    if ( uBellX.y > uBellX.x ) carried += bellDisp( coatRoot, iPulse.w );
     if ( uRibbon.z > 0.5 ) {
       carried += vec3( coatFold.x - sin( coatTurn ) * coatRoot.z, coatRoot.y, coatFold.y + cos( coatTurn ) * coatRoot.z ) - coatRoot;
       local = ribbonTurn( local, coatTurn ) * ribbonScale( coatRoot.z, coatCurve );
@@ -521,6 +579,7 @@ const POSITION_DEFORM = /* glsl */ `
     vec3 delta = waveDisp( transformed );
     if ( uPulse.z > 0.0 ) delta += aPulse.xyz * ( uPulse.z * pulseAt( aPulse.w ) );
     if ( uFlap.w > 0.0 ) delta += flapDisp( transformed, aPulse.w );
+    if ( uBellX.y > uBellX.x ) delta += bellDisp( transformed, aPulse.w );
     if ( uRibbon.z > 0.5 ) {
       float turn, curve;
       delta += ribbonPoint( transformed, turn, curve ) - transformed;
@@ -545,6 +604,7 @@ function normalDeform(opts: WaveOptions): string {
     }
     vec3 w = coatLean( coatM * ( objectNormal / coatScale2 ), coatSlope( aGrad ) );
     if ( coatFlap != 0.0 ) w = coatFlapTurn( w );
+    if ( coatBellAngle != 0.0 ) w = coatBellTurn( w );
     if ( uRibbon.z > 0.5 ) w = ribbonTurn( w, coatTurn );
     objectNormal = w * coatM;
   }

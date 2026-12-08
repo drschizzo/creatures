@@ -50,6 +50,7 @@ export function buildTrompe(b: Builder) {
   const x0 = R * 0.45, xNeck = x0 + R * 0.75 * tNeck, xRim = xNeck + R * rng.range(0.8, 1.0) * tBell;
   const rNeck = R * rng.range(0.56, 0.64) * tThroat, rRim = R * rng.range(1.25, 1.42) * tRim, wall = R * 0.07;
   const xFloor = xNeck - (xNeck - x0) * 0.3, depth = R * 0.4;
+  b.bell = { origin: new THREE.Vector3(), axis: A.clone(), from: xNeck, to: xRim, radius: rRim, own: true };
   // The contraction starts at the mouth: the bell closes a little, then the neck and the body
   // draw in, and last the tail (and what grows there).
   {

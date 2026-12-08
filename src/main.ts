@@ -80,6 +80,8 @@ if (shot) {
   // (At the amplitude the cameras of the shots were fitted with.)
   motion.gait = 0.67;
   motion.travel = 0;
+  // (And the gait it was fitted with: on its foot, not swimming.)
+  motion.gaitKind = 'auto';
   motion.wander = 0;
   motion.motes = 0;
   camera.fov = shot.camera.fov;

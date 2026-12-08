@@ -75,6 +75,12 @@ export class Builder {
   /** The skeleton the contraction wave runs along (spine.ts), and where it starts (the first point given, unless set). */
   spine: SpineBranch[] = [];
   spineSource: THREE.Vector3 | null = null;
+  /**
+   * A trunk's bell, for its stroke (motion.ts, the uBell uniforms in waves.ts): origin and axis of
+   * the trunk, where the flare starts and where its rim is along it, and the rim's radius; `own`
+   * when the contraction wave already closes it (the trompe's).
+   */
+  bell: { origin: THREE.Vector3; axis: THREE.Vector3; from: number; to: number; radius: number; own: boolean } | null = null;
   /** For a hybrid: the archetypes it crosses (archetypes/hybride.ts). */
   /** For a composed creature: its body and elements (archetypes/hybride.ts). */
   composition: { body: string; elements: string[]; layout?: string; count?: number; trunk?: 'solid' | 'hollow' } | null = null;

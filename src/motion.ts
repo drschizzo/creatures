@@ -107,6 +107,8 @@ export class Locomotion {
   private omega = 0;
   /** Reach of rowing arms from the axis (creature units; 0 = it does not row). */
   private flapReach = 0;
+  /** The bell is closed by the creature's own contraction (each point when the wave reaches it). */
+  private bellOwn = false;
   private beatClock = 0;
   /** Thrust as the body delivers it, smoothed. */
   private fSmooth = 1;
@@ -206,6 +208,25 @@ export class Locomotion {
     waves.uGaitFin.value.set(0, 0, 0, 0);
     waves.uFlap.value.set(0, 0, 0, 0);
     this.flapReach = 0;
+    // The bell its stroke closes: an arch's legs, or a trunk's bell (with its fringe).
+    const bell = waves.uBellX.value;
+    waves.uBellO.value.set(0, 0, 0, 0);
+    waves.uBellA.value.set(0, 1, 0, 0);
+    bell.set(0, 0, 0, 0);
+    this.bellOwn = false;
+    if (plan.clap) {
+      const c = plan.clap;
+      waves.uBellO.value.set(c.origin.x, c.origin.y, c.origin.z, 0.14);
+      waves.uBellA.value.set(c.axis.x, c.axis.y, c.axis.z, 0.3);
+      bell.set(0.15 * c.length, c.length, c.length * 4, 0);
+    } else if (creature.bell) {
+      const c = creature.bell;
+      // (The trompe's contraction already closes its bell: only its fringe needs turning.)
+      this.bellOwn = c.own;
+      waves.uBellO.value.set(c.origin.x, c.origin.y, c.origin.z, c.own ? 0 : 0.12);
+      waves.uBellA.value.set(c.axis.x, c.axis.y, c.axis.z, 0.5);
+      bell.set(c.from, c.to, c.radius, 0);
+    }
     if (plan.heading) {
       this.upright = false;
       this.heading.copy(plan.heading);
@@ -231,10 +252,16 @@ export class Locomotion {
       if (plan.kind === 'jet') this.amp.set(0.45, 0.45, 0.9);
       else if (plan.kind === 'fin') this.amp.set(0, 6, 0);
       else if (plan.kind === 'rings') this.amp.set(0.9, 0.4, 0.3);
+      // A tadpole's stalk is its tail; a flexing column bends from its foot as one, the crown
+      // sweeping widest (pinned at the foot: the envelope of what stands on one); an arch's legs
+      // clap (the bell below), its body hardly waves.
+      else if (plan.kind === 'tadpole') this.amp.set(2.6, 1.0, 0.5);
+      else if (plan.kind === 'flex') this.amp.set(2.2, 0.8, 0.3);
+      else if (plan.kind === 'clap') this.amp.set(0.3, 0.3, 0.3);
       else this.amp.set(-Math.sign(plan.spin || 1) * 1.6, 1.6, 0.15);
-      const lengths = plan.kind === 'screw' ? 1.1 : plan.kind === 'fin' ? 1.3 : 0.8;
+      const lengths = plan.kind === 'screw' ? 1.1 : plan.kind === 'fin' ? 1.3 : plan.kind === 'tadpole' ? 1.15 : plan.kind === 'flex' ? 0.5 : 0.8;
       wave.copy(this.heading).multiplyScalar((Math.PI * lengths) / half);
-      env.set(this.heading.x / half, this.heading.y / half, this.heading.z / half, 0);
+      env.set(this.heading.x / half, this.heading.y / half, this.heading.z / half, plan.kind === 'flex' ? 1 : 0);
       if (plan.fin) {
         const across = extentAlong(pos, centre, this.side).half || 1;
         waves.uGaitFin.value.set(this.side.x / across, this.side.y / across, this.side.z / across, 1);
@@ -291,6 +318,15 @@ export class Locomotion {
       const rise = (pulseAt(this.pulseClock - sigma * lag) - pulseAt(before - sigma * lag)) / dc;
       return rise > 0 ? 1.8 * rise : 0.25 * rise;
     };
+    // The bell's stroke: an arch's legs clap on the contraction clock whatever the contraction's
+    // amount; a trunk's bell closes with the contraction (at its own place in the wave, if the
+    // wave runs through it).
+    const B = waves.uBellX.value;
+    if (B.y > B.x) {
+      const on = Math.min(1, this.life / 2.5);
+      if (kind === 'clap') B.w = on * pulseAt(this.pulseClock);
+      else B.w = this.bellOwn ? -Math.min(1, pulseOn) : Math.min(1, pulseOn) * pulseAt(this.pulseClock - 0.1);
+    }
     // Each contraction pushes the creature on, as a jet would (squeezed most near the source).
     const squeeze = pulseOn * (pulseAt(this.pulseClock - 0.1) - 0.3);
     // Effort: a few strong strokes, then it coasts (burst and coast, like most small swimmers).
@@ -327,6 +363,9 @@ export class Locomotion {
       // The bell drives water out as it closes (the contraction rising at its source) and draws
       // a little back in as it opens. Per cycle the closing adds up to 1: the mean thrust is 1.
       f = Math.min(6, jetAt(0)) * bornS * Math.min(1, pulseOn);
+    } else if (kind === 'clap') {
+      // Its legs drive water out from between them as they close; it coasts as they part.
+      f = Math.min(6, jetAt(0)) * bornS;
     } else if (kind === 'rings') {
       // Each ring drives water back as it draws in, one after the other down the chain: the
       // pushes overlap into a pulsing, steadier thrust.

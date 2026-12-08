@@ -581,6 +581,7 @@ function withHollowTrunk(b: Builder, base: Form): Form {
   const x0 = -Math.max(rNeck * 0.3, deep * 0.75), xNeck = L * 0.45, xRim = L;
   const xFloor = Math.max(rNeck * 0.6, xNeck * 0.4), depth = Math.min(rNeck * 0.6, xFloor * 0.8);
   const flare = (x: number) => rNeck + (rRim - rNeck) * Math.pow(THREE.MathUtils.clamp((x - xNeck) / (xRim - xNeck), 0, 1), 2.1);
+  b.bell = { origin: at.clone(), axis: A.clone(), from: xNeck, to: xRim, radius: rRim, own: false };
   // (Its foot flares into the body, as the trompe's grows out of its heap: a plain cylinder met
   // the skin at a sharp edge.)
   const outer = (x: number) => (flare(x) + rNeck * 0.9 * Math.pow(1 - THREE.MathUtils.smoothstep(x, x0 * 0.3, xNeck * 0.75), 2)) * Math.sqrt(THREE.MathUtils.smoothstep(x, x0, x0 * 0.4));

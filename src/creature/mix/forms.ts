@@ -629,10 +629,31 @@ function withHollowTrunk(b: Builder, base: Form): Form {
     return { x, r: Math.max(0, r - rNeck * 0.08 * (ridge - 0.5) * Math.min(1, r / (rNeck * 0.4))), thin: 0.95, occ: h / Math.sqrt(h * h + 4) };
   };
   b.pushBody(buildRevolve({ rows: nOut + nLip + nIn + nFloor, radial: 200, origin: at, axis: A, vertex: profile }));
-  // The contraction runs up it from the body to the mouth.
-  b.addSpine(Array.from({ length: 30 }, (_, i) => at.clone().addScaledVector(A, (xRim * i) / 29)), 0.7);
-  // The flexible elements are held off it.
-  for (let x = Math.max(0, x0 * 0.5); x < xRim * 0.9; x += outer(x) * 0.5) b.statics.push({ root: at.clone().addScaledVector(A, x), offset: new THREE.Vector3(), radius: outer(x) * 0.92 });
+  // (No contraction of its own: the body's waves carry it. A branch of the wave up it shook the
+  // body's long elements into one another while it settled.)
+  // The fringe, as the trompe's: rods all round the rim in two staggered rows, following the
+  // flare outwards.
+  {
+    const size = 0.55 + 0.45 * b.p.elementSize;
+    const U = new THREE.Vector3().crossVectors(A, Math.abs(A.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize(), V = new THREE.Vector3().crossVectors(A, U);
+    const slope = ((rRim - rNeck) * 2.1) / (xRim - xNeck);
+    const violet = rng.pick([pal.p3, pal.p3, pal.p4, pal.p2]);
+    // (Thick for the neck: at the trompe's scale they came out as hairs on a slimmer one.)
+    const rodW = (rNeck * 0.15) / Math.sqrt(b.p.density);
+    const count = Math.floor((2 * Math.PI * rRim) / (rodW * 1.08));
+    const rows = rng.int(1, 2);
+    for (let row = 0; row < rows; row++)
+      for (let k = 0; k < count; k++) {
+        const a = ((k + (row % 2) * 0.5) / count) * Math.PI * 2;
+        const rad = U.clone().multiplyScalar(Math.cos(a)).addScaledVector(V, Math.sin(a));
+        const root = at.clone().addScaledVector(A, xRim - wall * (0.2 + row * 0.9)).addScaledVector(rad, rRim - wall * 0.15 - (row * wall * 0.9) / slope);
+        const dir = rad.clone().multiplyScalar(slope).add(A).normalize().lerp(rad, 0.25 + 0.2 * row).normalize();
+        const tone = b.vary(violet, 0.03);
+        b.add('rod', root, jitterDir(dir, 0.05, rng), A, rodW, rNeck * rng.range(0.75, 1.0) * (1 - 0.25 * Math.min(row, 1.6)) * size, lerpColor(tone, pal.p4, 0.15).multiplyScalar(0.7), lerpColor(tone, new THREE.Color(1, 1, 1), 0.35), 1, rng.range(-0.03, 0.03));
+      }
+  }
+  // The flexible elements are held off it (short of the mouth, clear of the fringe).
+  for (let x = Math.max(0, x0 * 0.5); x < xRim * 0.8; x += outer(x) * 0.5) b.statics.push({ root: at.clone().addScaledVector(A, x), offset: new THREE.Vector3(), radius: outer(x) * 0.92 });
   /** Height over the trunk's outer wall (its mouth taken as closed). */
   const _p = new THREE.Vector3();
   const over = (p: THREE.Vector3) => {

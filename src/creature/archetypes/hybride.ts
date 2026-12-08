@@ -176,6 +176,7 @@ export function buildHybride(b: Builder) {
       return z.coat === frillAt ? z.inside : 0;
     }, tones[frillAt]);
     depth = Math.max(depth, Math.max(0, ...frills.roots.map((r) => r.w)) * 0.5);
+    b.statics.push(...frills.statics);
   }
   // (The scales' sites are kept for last: they are laid clear of everything else.)
   const scaleSites: Site[] = [];
@@ -185,7 +186,7 @@ export function buildHybride(b: Builder) {
     const probe = form.probe(pt.p, pt.n);
     const z = zone(pt.p, pt.n, probe);
     const coat = COATS[coats[z.coat]];
-    if (frills && !frills.clear(pt.p, coat.height * u * size, coat.spacing * u)) continue;
+    if (frills && !frills.clear(pt.p, coat.height * u * size, coat.spacing * u, pt.n)) continue;
     const site: Site = { ...pt, probe, inside: z.inside, open: (h) => form.open(pt.p, pt.n, h) };
     if (z.coat === scaleAt) {
       scaleSites.push(site);

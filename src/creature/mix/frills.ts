@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildFrill, frames } from '../../geometry';
 import { lerpColor, UP, type Builder } from '../builder';
 import type { Tones } from './coats';
+import type { StaticSphere } from '../../physics';
 import type { Form } from './forms';
 
 /**
@@ -13,10 +14,18 @@ import type { Form } from './forms';
  * every root of any coat that would stand in their swing is left empty (`clear`).
  */
 export interface Frills {
-  /** Root line of every frill, with how far it stands out there. */
-  roots: { p: THREE.Vector3; w: number }[];
-  /** False for a root of an element `h` tall that would stand in a frill's swing. */
-  clear(p: THREE.Vector3, h: number, spacing: number): boolean;
+  /** Root line of every frill, the way it stands out there and how far. */
+  roots: { p: THREE.Vector3; n: THREE.Vector3; w: number }[];
+  /**
+   * False for an element rooted at p, `h` long along n, that would stand in what a frill swings
+   * through (or, without n, a point near one's root).
+   */
+  clear(p: THREE.Vector3, h: number, spacing: number, n?: THREE.Vector3): boolean;
+  /**
+   * Balls filling what the frills swing through, for the physics: they are body, not simulated,
+   * and long elements next to them leaned into their folds as they moved.
+   */
+  statics: StaticSphere[];
 }
 
 interface Path {
@@ -197,19 +206,56 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
       if (w < P.w * 0.05) continue;
       for (const row of rows) {
         out.copy(N[i]).multiplyScalar(Math.cos(P.angle[i] + row.da)).addScaledVector(B[i], Math.sin(P.angle[i] + row.da));
-        roots.push({ p: P.pts[i].clone().addScaledVector(out, P.radii[i]), w: row.w * fade(i) });
+        roots.push({ p: P.pts[i].clone().addScaledVector(out, P.radii[i]), n: out.clone(), w: row.w * fade(i) });
       }
     }
   }
 
+  // (What a frill swings through, out from its root: its folds swing the edge a third to a half
+  // of its width aside, much less near the root.)
+  const reach = (v: number) => 0.08 + 0.42 * Math.pow(v, 1.5);
+  const statics: StaticSphere[] = [];
+  roots.forEach((r, i) => {
+    if (i % 4 > 1 || r.w < 0.05) return;
+    for (const v of [0.25, 0.55, 0.85]) statics.push({ root: r.p.clone(), offset: r.n.clone().multiplyScalar(r.w * v), radius: r.w * reach(v) });
+  });
+  // The same volume, finer, for laying the coat: an element whose shaft would pass through it is
+  // not grown. (Testing its root's distance from the frill's root line only, the elements of a
+  // bud under its collar stood up into the frill, which stands out over them.)
+  const swept: { c: THREE.Vector3; r: number }[] = [];
+  for (const r of roots) if (r.w > 0.02) for (const v of [0.1, 0.3, 0.5, 0.7, 0.9]) swept.push({ c: r.p.clone().addScaledVector(r.n, r.w * v), r: r.w * reach(v) });
+  // (Bucketed in a grid, for the thousands of roots and grains asking.)
+  const cell = Math.max(0.05, ...swept.map((x) => x.r)) * 2;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  swept.forEach((x, i) => {
+    const k = key(Math.floor(x.c.x / cell), Math.floor(x.c.y / cell), Math.floor(x.c.z / cell));
+    (grid.get(k) ?? grid.set(k, []).get(k)!).push(i);
+  });
+  const q = new THREE.Vector3();
   return {
     roots,
-    clear(p, h, spacing) {
+    statics,
+    clear(p, h, spacing, n) {
+      const L = n ? h * 1.15 : 0, m = 0.35 * spacing;
       for (const r of roots) {
-        // What a frill swings over at the height of the element, and the element's own girth.
-        const band = 0.32 * Math.min(h, r.w) + 0.6 * spacing;
+        // Next to a frill's root line, the room its root needs.
+        const band = 0.3 * Math.min(h, r.w) + 0.6 * spacing;
         if (p.distanceToSquared(r.p) < band * band) return false;
       }
+      if (!swept.length) return true;
+      const tip = n ? p.clone().addScaledVector(n, L) : p;
+      const lo = new THREE.Vector3().copy(p).min(tip).subScalar(cell / 2 + m), hi = new THREE.Vector3().copy(p).max(tip).addScalar(cell / 2 + m);
+      for (let x = Math.floor(lo.x / cell); x <= Math.floor(hi.x / cell); x++)
+        for (let y = Math.floor(lo.y / cell); y <= Math.floor(hi.y / cell); y++)
+          for (let z = Math.floor(lo.z / cell); z <= Math.floor(hi.z / cell); z++)
+            for (const i of grid.get(key(x, y, z)) ?? []) {
+              const S = swept[i];
+              q.subVectors(S.c, p);
+              const t = n ? THREE.MathUtils.clamp(q.dot(n), 0, L) : 0;
+              if (n) q.addScaledVector(n, -t);
+              if (q.lengthSq() < (S.r + m) ** 2) return false;
+            }
       return true;
     },
   };

@@ -172,6 +172,23 @@ Measured: trunks 22 builds and every composition 74 builds: no error, every elem
 (but the two now refused), maxPenetration ≤ 0.0046 (coral, hollow trunk, while settling).
 Open gap: the hollow trunk's foot still shows a soft swelling where it meets the coat.
 
+Owner, 2026-12-08: a fringe of rods on the hollow trunk's rim; frills often run through long tubes.
+- Fringe: the trompe's, one or two staggered rows of rods round the rim following the flare,
+  sized from the neck (rods 0.15 of its radius thick, 0.75–1 long; at the trompe's scale they were
+  hairs on a slimmer neck).
+- Frills against the coat: a root was kept if it stood far enough from a frill's root line, but a
+  collar stands out over the bud below it and the elements there grew up through it. `clear` now
+  tests each element's shaft (root to 1.15 × its height along its normal) against the volume the
+  frill swings through (balls along each root's outward line, radius w · (0.08 + 0.42 v^1.5) at
+  v = 0.1 … 0.9 of its width, in a grid), and the physics gets a coarser set of the same balls
+  (`Frills.statics`), so long elements are held off the folds as they move. That measure found
+  0.05–0.17 on every bud body with frills before (unseen by maxPenetration, which did not know
+  the frills).
+- The hollow trunk has no wave branch of its own any more: it shook long elements of the body
+  into each other while settling (0.009–0.028 on the spiral); the body's waves carry it.
+Measured: 22 trunk builds and 74 compositions: no error, every element present, maxPenetration
+≤ 0.0033, now including the frills' balls.
+
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
 `scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a

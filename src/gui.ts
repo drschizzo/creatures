@@ -2,7 +2,7 @@ import GUI from 'lil-gui';
 import { compare } from './compare';
 import { ARCHETYPES, type CreatureParams } from './creature';
 import { sss } from './flesh';
-import { motion } from './motion';
+import { gaitHooks, motion } from './motion';
 import type { FramePacer } from './pacing';
 import { PALETTE_NAMES } from './palettes';
 import { physicsSettings } from './physics';
@@ -50,6 +50,8 @@ export function buildGui(h: GuiHooks): GUI {
   fW.add(physicsSettings, 'damping', 0.8, 0.995, 0.001).name('damping');
 
   const fM = gui.addFolder('Motion');
+  // (Its body's gait, or another one forced on it to compare: gaits.ts.)
+  fM.add(motion, 'gaitKind', { "its body's": 'body', 'from its shape': 'auto', jet: 'jet', screw: 'screw', cilia: 'cilia' }).name('gait').onChange(() => gaitHooks.replan());
   fM.add(motion, 'pulse', 0, 2.5, 0.01).name('contraction (mouth → tips)');
   fM.add(motion, 'pulseRate', 0, 1, 0.01).name('contraction rate (/s)');
   fM.add(motion, 'gait', 0, 2.5, 0.01).name('gait (undulation)');

@@ -119,6 +119,19 @@ export const physicsSettings = {
   drag: 0.53,
   /** Fore-aft rocking of the elements as the gait wave passes under them, in element lengths. */
   gaitCoat: 0.12,
+  /**
+   * Spin of a creature that screws itself through the water (set by the locomotion): the water
+   * sweeps round it, against the turn. xyz = axis (creature space, through uGaitCentre), w = rate
+   * in units of the flow above per unit of distance from the axis.
+   */
+  spin: new THREE.Vector4(),
+  /**
+   * Ciliary beat (set by the locomotion): the coat rows the creature along, every element sweeping
+   * back fast (power stroke) and coming forward slowly, low over the skin (recovery), in
+   * metachronal waves that run forwards over the body. x = clock (radians), y = wave number along
+   * the heading (uGaitAxis, radians per unit), z = sweep in element lengths (0 = off).
+   */
+  beat: new THREE.Vector4(),
 };
 
 /**
@@ -948,6 +961,7 @@ export class CoatPhysics {
     const flow = physicsSettings.flow, drag = physicsSettings.drag * onset;
     const fx = flow.x * drag, fy = flow.y * drag, fz = flow.z * drag;
     const gAxis = waves.uGaitAxis.value;
+    const spin = physicsSettings.spin, swirl = -spin.w * drag, C = waves.uGaitCentre.value;
     const rock = physicsSettings.gaitCoat * Math.min(1, waves.uGaitAmp.value.length()) * onset;
     const trail = (-physicsSettings.trail * onset) / waves.uSize.value;
     // The visitor's hand (see `touch`).
@@ -1022,6 +1036,13 @@ export class CoatPhysics {
       // …plus the water streaming over a creature that travels, the fore-aft rocking as the gait
       // wave passes under the element, and the drag of the root's own motion through the water.
       const r = rock * tilt[gElem[g] * 4 + 3];
+      if (swirl !== 0) {
+        // (The water a spinning body turns through: −ω × (root − axis), the axis through the centre.)
+        const qx = root[o] - C.x, qy = root[o + 1] - C.y, qz = root[o + 2] - C.z;
+        tx += swirl * (spin.y * qz - spin.z * qy);
+        ty += swirl * (spin.z * qx - spin.x * qz);
+        tz += swirl * (spin.x * qy - spin.y * qx);
+      }
       const Fx = c * cx + fx + r * gAxis.x + trail * gVel[p] + tx;
       const Fy = c * cy + fy + r * gAxis.y + trail * gVel[p + 1] + ty;
       const Fz = c * cz + fz + r * gAxis.z + trail * gVel[p + 2] + tz;
@@ -1056,6 +1077,8 @@ export class CoatPhysics {
     const t = waves.uTime.value * waves.uWaveSpeed.value;
     const ease = Math.min(1, this.age / 2.5);
     const eddy = physicsSettings.individuality * physicsSettings.current * waves.uSway.value * ease * ease * (3 - 2 * ease);
+    const beat = physicsSettings.beat, beatAmp = beat.z * ease * ease * (3 - 2 * ease), C = waves.uGaitCentre.value;
+    const { root } = this;
     for (let i = 0; i < n; i++) {
       const o = i * 3, f = i * FOLLOW;
       const g0 = follow[f], g1 = follow[f + 1], g2 = follow[f + 2];
@@ -1069,6 +1092,29 @@ export class CoatPhysics {
         ex += a * (Math.sin(own[w] + t1) + 0.5 * Math.sin(own[w + 2] * 1.7 - t2));
         ey += a * 0.4 * Math.sin(own[w + 1] + t2);
         ez += a * (Math.cos(own[w + 2] + t1 * 0.87) + 0.5 * Math.sin(own[w] * 1.6 - t2 * 1.13));
+      }
+      if (beatAmp > 0) {
+        // Ciliary beat: the element sweeps along the skin, backwards (against the heading), by
+        // how much the skin faces sideways to the heading (nothing at the poles, where the
+        // elements stand along it). The phase falls behind towards the tail: the waves run forwards.
+        const nx = normal[o], ny = normal[o + 1], nz = normal[o + 2];
+        const na = nx * A.x + ny * A.y + nz * A.z;
+        const bx = nx * na - A.x, by = ny * na - A.y, bz = nz * na - A.z;
+        const ph = beat.x - beat.y * ((root[o] - C.x) * A.x + (root[o + 1] - C.y) * A.y + (root[o + 2] - C.z) * A.z);
+        const u = ph / (Math.PI * 2) - Math.floor(ph / (Math.PI * 2));
+        let sweep: number, low = 0;
+        if (u < 0.3) {
+          const v = u / 0.3;
+          sweep = -1 + 2 * v * v * (3 - 2 * v);
+        } else {
+          const v = (u - 0.3) / 0.7;
+          sweep = 1 - 2 * v * v * (3 - 2 * v);
+          low = Math.sin(Math.PI * v);
+        }
+        const a = beatAmp * sweep, l = -0.35 * beatAmp * low;
+        ex += bx * a + nx * l;
+        ey += by * a + ny * l;
+        ez += bz * a + nz * l;
       }
       // Soft saturation: the lean tends to what the pack leaves room for and never beyond.
       const m = Math.sqrt(ex * ex + ey * ey + ez * ez) * gain[i];

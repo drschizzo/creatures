@@ -27,12 +27,14 @@ Types (the film's specimens): `anemone`, `straws`, `helix`, `pompom`, `dendrite`
 
 One wave field moves the body and the roots of the elements, computed identically in the shader and on the CPU. One element in eight is a simulated guide (a damped spring pushed by the current); the others follow the guides around them and add a small sway of their own. Elements are then kept apart as capsules, and the shader bends each one from its root to where the physics put its tip.
 
+Each body has its own way of getting about (`src/gaits.ts`): a bell or a head with drooping arms swims by **jet** (the contraction is its stroke: a kick, then it coasts), a coiled tube **screws** itself along by turning about its axis, buds, balls and smooth masses are **rowed by their coat** (every element beats, fast back and slowly forwards, in waves running over the body), and the others keep the gait read from their shape (undulating, squeezing, or leaning on a foot). The travel is integrated from that thrust against the water's drag, so the speed always follows what the body does. The advanced panel's Motion › gait forces one to compare.
+
 | File | Role |
 | --- | --- |
 | `src/creature/` | The creature types (`archetypes/`, one file each), the scatter of elements (`builder.ts`, `fit.ts`), element kinds and materials (`kinds.ts`) |
 | `src/primitives.ts`, `src/geometry.ts` | Element shapes (lathes) and bodies (tubes, blended balls, sheets) |
 | `src/physics.ts` | Coat dynamics: guides, followers, contacts |
-| `src/motion.ts`, `src/waves.ts` | Gait, travel; the wave and the lean of the coat (uniforms and vertex shader) |
+| `src/gaits.ts`, `src/motion.ts`, `src/waves.ts` | Each body's gait (jet, screw, ciliary beat…), travel by thrust and drag; the wave and the lean of the coat (uniforms and vertex shader) |
 | `src/flesh.ts` | Material: subsurface scattering, light through the flesh, irregularity of the skin |
 | `src/bake.ts` | Per-element baked sky visibility and colour bounce |
 | `src/post/` | One pass per file: G-buffer, scene, screen-space GI, subsurface blur, depth of field, suspended particles, grain and grade |

@@ -65,6 +65,8 @@ export interface Creature {
   /** Typical coat thickness in world units, to put the focus on the visible surface. */
   coatDepth: number;
   anchor: THREE.Vector3;
+  /** The skeleton the contraction wave runs along (spine.ts) and its source, in creature space (motion.ts reads its gait from it). */
+  skeleton: { source: THREE.Vector3; branches: THREE.Vector3[][] };
   reach: number;
   size: number;
   /** Milliseconds spent in each stage of the generation (profiling). */

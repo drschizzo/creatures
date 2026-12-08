@@ -56,12 +56,12 @@ export const MAX_ELEMENTS = 3;
 /** How the elements share the body: each kind its zone. */
 export type Layout = 'crowns' | 'patches' | 'bands' | 'sides' | 'ends' | 'parts';
 export const LAYOUTS: Record<Layout, { label: string; hint: string }> = {
-  crowns: { label: 'Crowns', hint: 'the tallest on top of each part' },
+  crowns: { label: 'Crowns', hint: 'the tallest on the top of each ball, the back of each turn' },
   patches: { label: 'Patches', hint: 'in spots' },
   bands: { label: 'Bands', hint: 'in rings along the body' },
-  sides: { label: 'Sides', hint: 'back and belly' },
-  ends: { label: 'Ends', hint: 'from one end to the other' },
-  parts: { label: 'Parts', hint: 'each part its own' },
+  sides: { label: 'Sides', hint: 'one on top, one underneath' },
+  ends: { label: 'Ends', hint: 'one end to the other (the head to the tips)' },
+  parts: { label: 'Parts', hint: 'each ball, arm or lobe its own' },
 };
 export const LAYOUT_KINDS = Object.keys(LAYOUTS) as Layout[];
 export const isLayout = (v: unknown): v is Layout => typeof v === 'string' && v in LAYOUTS;
@@ -74,16 +74,18 @@ export const AUTO_LAYOUTS: Record<FormKind, Layout[]> = {
   coil: ['bands', 'sides', 'patches'],
   star: ['ends', 'sides', 'patches'],
   stalk: ['ends', 'bands', 'patches'],
-  sheet: ['sides', 'ends', 'parts', 'crowns'],
+  sheet: ['sides', 'ends', 'parts'],
 };
 
 /**
  * Whether a layout works for this body and these elements: a single tube has no parts to share
- * out, the club only two (a head and a stalk), and frills cut into patches, or into bands on the
+ * out, the sheet's crowns would be its back face, the club only two (a head and a stalk), and frills cut into patches, or into bands on the
  * short forked branches of the coral, are scraps.
  */
 export function layoutFits(layout: Layout, body: BodyKind, elements: readonly CoatKind[]): boolean {
   if (layout === 'parts' && BODIES[body].form === 'coil') return false;
+  // (The sheet's crowns would be one face: the other, behind, never shows.)
+  if (layout === 'crowns' && body === 'sheet') return false;
   if (layout === 'parts' && body === 'club' && elements.length > 2) return false;
   if (layout === 'patches' && elements.includes('frills')) return false;
   if (layout === 'bands' && body === 'coral' && elements.includes('frills')) return false;

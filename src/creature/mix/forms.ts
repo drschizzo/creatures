@@ -23,6 +23,12 @@ export interface Probe {
   along: number;
   /** 1 where the surface faces away from its part's centre the way that part points (a bud's crown, the top of a ball, the outside of a coil), -1 opposite. */
   crown: number;
+  /**
+   * On a tube: 1 on the outside of the bend there (the back of each turn, from one side to the
+   * other as the tube winds), -1 on its inside; none on a ball. (The crowns' layout on the tubes,
+   * whose `crown`, their top, is the sides' back and belly again.)
+   */
+  bend?: number;
 }
 
 export interface Form {
@@ -83,6 +89,24 @@ let flesh = new THREE.Color();
 function tubeForm(b: Builder, axes: Axis[], girth: number): Form {
   b.pushBody(mergeGeometries(axes.filter((a) => a.pts.length > 1).map((a) => buildTube(a.pts, a.r, { radial: 40, color: (_t, out) => out.copy(flesh), thin: () => 0.03, capStart: true, capEnd: true }))));
   const geo = mergeGeometries(b.body);
+  // The way out of each tube's bend at each point: the curvature over a window of about a twelfth
+  // of the tube, summed over twice that so the way holds through the straighter stretches.
+  const bends = axes.map((A) => {
+    const N = A.pts.length;
+    if (N < 5) return null;
+    const w = Math.max(2, Math.round(N / 12));
+    const k = A.pts.map((p, i) => {
+      const a = A.pts[Math.max(0, i - w)], c = A.pts[Math.min(N - 1, i + w)];
+      return new THREE.Vector3().addVectors(a, c).addScaledVector(p, -2).negate();
+    });
+    return A.pts.map((_, i) => {
+      const out = new THREE.Vector3();
+      for (let j = Math.max(0, i - w); j <= Math.min(N - 1, i + w); j++) out.add(k[j]);
+      // (Square to the tube there.)
+      const t = _t.subVectors(A.pts[Math.min(N - 1, i + 1)], A.pts[Math.max(0, i - 1)]).normalize();
+      return out.addScaledVector(t, -out.dot(t)).normalize();
+    });
+  });
   /** Signed distance to the union of balls, and the nearest axis point (which axis, which index). */
   const near = (p: THREE.Vector3, skip = -1) => {
     let best = Infinity, ax = 0, at = 0;
@@ -108,7 +132,8 @@ function tubeForm(b: Builder, axes: Axis[], girth: number): Form {
       let crown = n.y;
       if (A.crown === 'out') crown = n.dot(_q.set(A.pts[at].x, 0, A.pts[at].z).normalize());
       else if (A.crown === 'tip' && A.pts.length > 1) crown = n.dot(_d.subVectors(A.pts[A.pts.length - 1], A.pts[0]).normalize());
-      return { part: A.part, along, crown };
+      const bend = bends[ax]?.[at];
+      return { part: A.part, along, crown, bend: bend ? n.dot(bend) : undefined };
     },
     open(p, n, h) {
       // How far the tip of an element h long would stand from the body, against h.

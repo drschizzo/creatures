@@ -47,7 +47,7 @@ const BODIES = ['cluster', 'lobed', 'globes', 'pebble', 'chain', 'serpent', 'spi
 const LAYOUTS = ['crowns', 'patches', 'bands', 'sides', 'ends', 'parts'];
 const TRIPLES = [['straws', 'cups', 'frills'], ['knobs', 'drums', 'fingers'], ['beads', 'spines', 'fur'], ['rods', 'scales', 'heap']];
 
-window.composeCheck = async (prefix, seed, bodies = BODIES, layouts = LAYOUTS) => {
+window.composeCheck = async (prefix, seed, bodies = BODIES, layouts = LAYOUTS, triples = TRIPLES) => {
   const d = window.creatureDebug;
   const { layoutFits } = await import('/src/creature/mix/catalog.ts');
   const frame = () => new Promise((r) => requestAnimationFrame(r));
@@ -57,8 +57,8 @@ window.composeCheck = async (prefix, seed, bodies = BODIES, layouts = LAYOUTS) =
   let turn = 0;
   for (const body of bodies)
     for (const layout of layouts) {
-      let elements = TRIPLES[turn++ % TRIPLES.length];
-      if (!layoutFits(layout, body, elements)) elements = TRIPLES[turn++ % TRIPLES.length];
+      let elements = triples[turn++ % triples.length];
+      if (!layoutFits(layout, body, elements)) elements = triples[turn++ % triples.length];
       if (!layoutFits(layout, body, elements)) continue;
       Object.assign(d.params, { seed, variety: 1, palette: 'auto', archetype: 'hybride', body, elements, layout, parents: null, count: null, trunk: null });
       let err = null;

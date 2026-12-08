@@ -92,6 +92,11 @@ export function buildHybride(b: Builder) {
   // Colours: each coat its own share of the palette, the body a deep shade under them.
   const roles = [pal.p1, pal.p2, pal.p3];
   const tones: Tones[] = coats.map((_, k) => ({ main: roles[k % 3], second: roles[(k + 1) % 3], accent: roles[(k + 2) % 3], deep: pal.p4 }));
+  // (Debugging the layouts: `globalThis.zoneTint = true` paints each coat one flat colour.)
+  if ((globalThis as { zoneTint?: boolean }).zoneTint) {
+    const flat = [0xe8402a, 0x2a8fe8, 0xf0d020].map((c) => new THREE.Color(c));
+    tones.forEach((t, k) => (t.main = t.second = t.accent = t.deep = flat[k % 3]));
+  }
   const flesh = lerpColor(pal.p4, pal.p2, 0.3).multiplyScalar(0.55);
   const trunk = b.p.trunk && trunkFits(body) ? b.p.trunk : undefined;
   const form = buildForm(b, body, flesh, { count: b.p.count, trunk });
@@ -120,6 +125,7 @@ export function buildHybride(b: Builder) {
     const j = Math.floor(rng() * (k + 1));
     [order[k], order[j]] = [order[j], order[k]];
   }
+  const bendy = body === 'chain' || body === 'serpent' || body === 'arch' || body === 'star' || body === 'coral' || body === 'trunk';
   const zone = (p: THREE.Vector3, n: THREE.Vector3, q: Probe): { coat: number; inside: number } => {
     const k = coats.length;
     if (k === 1) return { coat: 0, inside: 1 };
@@ -131,22 +137,58 @@ export function buildHybride(b: Builder) {
     };
     switch (layout) {
       case 'crowns':
-        return split(q.crown + wob, k > 2 ? [0.55, 0.0] : [0.35], k > 2 ? 0.2 : 0.25);
+        // (On the winding tubes, the back of each turn; their tops are the sides' already.)
+        return split((bendy ? q.bend ?? q.crown : q.crown) + wob, k > 2 ? [0.55, 0.0] : [0.35], k > 2 ? 0.2 : 0.25);
       case 'patches':
         return split(b.fbm(p, 0.55, 7), patchCuts, 0.15);
-      case 'ends':
-        return k > 2 ? split(1 - spanOf(q.along) + wob * 0.5, [0.68, 0.36], 0.1) : split(1 - q.along + wob * 0.5, [1 - endAt], 0.12);
+      case 'ends': {
+        const a = lengthwise(p, q);
+        return k > 2 ? split(1 - spanOf(a) + wob * 0.5, [0.68, 0.36], 0.1) : split(1 - a + wob * 0.5, [1 - endAt], 0.12);
+      }
       case 'sides':
-        return split(n.y + wob, k > 2 ? [0.3, cut2] : [cut], 0.2);
+        // (The sheet stands up like a fan, a face to the camera: its back and belly are its upper
+        // and lower halves, not the faces, of which one only shows.)
+        return split((formKind === 'sheet' ? (p.y - midY) / halfY : n.y) + wob, k > 2 ? [0.3, cut2] : [cut], 0.2);
       case 'parts':
         return { coat: order[q.part % k], inside: 1 };
       case 'bands': {
-        const f = (k > 2 ? spanOf(q.along) * Math.max(k + 0.6, freq * (alongMax - alongMin)) : q.along * freq) + 0.6 * b.fbm(p, 0.5, 13) + 10;
+        const a = lengthwise(p, q);
+        const f = (k > 2 ? spanOf(a) * Math.max(k + 0.6, freq * (alongMax - alongMin)) : a * freq) + 0.6 * b.fbm(p, 0.5, 13) + 10;
         const fr = f - Math.floor(f);
         return { coat: Math.floor(f) % k, inside: THREE.MathUtils.clamp(Math.min(fr, 1 - fr) / 0.18, 0, 1) };
       }
     }
   };
+
+  // Lengthwise, for the bands and the ends: along the tube (or the arms, or out from the middle
+  // of the sheet, for its bands) on the bodies that have one; across the whole body, along its
+  // longest level way, on the balls (their own `along` runs out from the middle, which the eye
+  // cannot see: the ends were a core under one coat only, the bands shells one inside the other)
+  // and for the sheet's ends (from one side of the fan to the other, not its middle and rim).
+  // (Level: up and down is the sides' way, the ends and bands must not repeat it.)
+  const ballish = formKind === 'buds' || formKind === 'blob' || (formKind === 'sheet' && layout === 'ends');
+  const box = new THREE.Box3().setFromBufferAttribute(form.geo.getAttribute('position') as THREE.BufferAttribute);
+  const midY = (box.min.y + box.max.y) / 2, halfY = Math.max(1e-3, (box.max.y - box.min.y) / 2);
+  const axis = new THREE.Vector3(1, 0, 0), centre = new THREE.Vector3();
+  let axMin = 0, axMax = 1;
+  if (ballish) {
+    const pos = form.geo.getAttribute('position'), v = new THREE.Vector3(), samples: THREE.Vector3[] = [];
+    for (let i = 0; i < pos.count; i += 5) samples.push(v.fromBufferAttribute(pos, i).clone());
+    for (const s of samples) centre.add(s);
+    centre.divideScalar(samples.length);
+    // (The longest level way: the main axis of the spread in x and z, by power iteration.)
+    let xx = 0, xz = 0, zz = 0;
+    for (const s of samples) {
+      const x = s.x - centre.x, z = s.z - centre.z;
+      (xx += x * x), (xz += x * z), (zz += z * z);
+    }
+    axis.set(xx >= zz ? 1 : 0.3, 0, xx >= zz ? 0.3 : 1).normalize();
+    for (let it = 0; it < 24; it++) axis.set(xx * axis.x + xz * axis.z, 0, xz * axis.x + zz * axis.z).normalize();
+    const d = samples.map((s) => v.subVectors(s, centre).dot(axis)).sort((x, y) => x - y);
+    (axMin = d[Math.floor(d.length * 0.02)]), (axMax = d[Math.floor(d.length * 0.98)]);
+  }
+  const _l = new THREE.Vector3();
+  const lengthwise = (p: THREE.Vector3, q: Probe) => (ballish ? THREE.MathUtils.clamp((_l.subVectors(p, centre).dot(axis) - axMin) / Math.max(1e-3, axMax - axMin), 0, 1) : q.along);
 
   // (Three kinds in patches: cut where the noise splits the body in thirds, whatever its spread.
   // In bands and ends: along the span `along` has on this body.)
@@ -158,7 +200,7 @@ export function buildHybride(b: Builder) {
     for (let i = 0; i < pos.count; i += 7) {
       v.fromBufferAttribute(pos, i);
       if (layout === 'patches') f.push(b.fbm(v, 0.55, 7));
-      else al.push(form.probe(v, nv.fromBufferAttribute(normal, i)).along);
+      else al.push(lengthwise(v, form.probe(v, nv.fromBufferAttribute(normal, i))));
     }
     if (f.length) {
       f.sort((x, y) => y - x);

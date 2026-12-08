@@ -1,11 +1,11 @@
 import { makeFlesh, type FleshSet } from '../flesh';
-import { bead, bristle, club, coin, cup, drum, finger, paddle, rod, scale, spine, tack, straw, trumpet, type Primitive } from '../primitives';
+import { bead, bristle, club, coin, cup, drum, finger, paddle, rod, shingle, SHINGLES, spine, straw, trumpet, type Primitive } from '../primitives';
 
 /**
  * The kinds of element a coat is made of: the shape each is drawn with (primitives.ts), its
  * material (flesh.ts), and the capsule or sphere it is collided as.
  */
-export type Kind = 'straw' | 'cup' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle' | 'spine' | 'rod' | 'hair' | 'drum' | 'scale' | 'tack' | 'grain';
+export type Kind = 'straw' | 'cup' | 'pearl' | 'trumpet' | 'clubLong' | 'clubShort' | 'bead' | 'coin' | 'bristle' | 'fingerS' | 'finger' | 'fingerL' | 'paddle' | 'spine' | 'rod' | 'hair' | 'drum' | 'scale' | 'scaleP' | 'scaleK' | 'grain';
 
 /** The understory's kinds (Builder.understory): baked like the skin, no shadows of their own. */
 export const UNDERSTORY: Kind[] = ['grain'];
@@ -19,6 +19,13 @@ const fingerFlesh = (height: number) =>
     // (Their single term gives back the share the multiple scattering leaves out: no MS_KEEP.)
     single: 1, msKeep: 0 });
 const fingerShape = (h: number): Shape => ({ height: h, shaft: 0.29, head: 0.5, headStart: 0, headEnd: 0.9 * (1 - 0.5 / h) });
+
+/** Amplitude of the scales' lift about their root (waves.ts); ecailles.ts keeps neighbours clear of it. */
+export const SHINGLE_FLAP = 0.1;
+/** The kinds that are scales (ShingleShape in primitives.ts). */
+export const SHINGLE_KINDS = ['scale', 'scaleP', 'scaleK'] as const;
+const shingleFlesh = (iridescence: number) =>
+  makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.06, mottle: 0.45, roughness: 0.46, clearcoat: 0.22, clearcoatRoughness: 0.32, sheen: 0.08, glow: 1.5, sway: 0, flap: SHINGLE_FLAP, iridescence, baseOcclusion: 0.55, gradRange: [0.2, 1], lip: 0.35 });
 
 export const PRIMS: Record<Kind, () => Primitive> = {
   straw: () => straw(0.2, 0.6, 14, 0.22),
@@ -42,8 +49,9 @@ export const PRIMS: Record<Kind, () => Primitive> = {
   // ten sides showed as a decagon. Small on screen it falls back on the light mesh.)
   hair: () => club(11, 0.16, 16),
   drum: () => drum(),
-  scale: () => scale(),
-  tack: () => tack(),
+  scale: () => shingle(SHINGLES.scale),
+  scaleP: () => shingle(SHINGLES.scaleP),
+  scaleK: () => shingle(SHINGLES.scaleK),
   // The understory (Builder.understory): small grains filling the skin between the coat's roots.
   grain: () => bead(12, 8),
 };
@@ -71,6 +79,9 @@ export const PRIMS_LIGHT: Partial<Record<Kind, () => Primitive>> = {
   spine: () => spine(8),
   rod: () => rod(9),
   hair: () => club(11, 0.16, 8),
+  scale: () => shingle(SHINGLES.scale, 9, 10),
+  scaleP: () => shingle(SHINGLES.scaleP, 9, 10),
+  scaleK: () => shingle(SHINGLES.scaleK, 9, 10),
 };
 
 // Every material carries the physical subsurface model (flesh.ts, docs/SSS-PLAN.md): the local
@@ -104,12 +115,13 @@ export const MATERIALS: Record<Kind | 'body', FleshSet> = {
   rod: makeFlesh({ instanced: true, roughness: 0.7, clearcoat: 0.05, clearcoatRoughness: 0.6, sheen: 0.1, glow: 1.6, inner: 0.5, organic: 0.9, sway: 1, baseOcclusion: 0.4, gradRange: [0.1, 0.92] }),
   hair: makeFlesh({ instanced: true, roughness: 0.6, clearcoat: 0.1, clearcoatRoughness: 0.5, sheen: 0.1, glow: 2, sway: 1, height: 11, baseOcclusion: 0.3, gradRange: [0.2, 0.95] }),
   drum: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.3, roughness: 0.6, clearcoat: 0.12, clearcoatRoughness: 0.45, sheen: 0.06, glow: 1.6, sway: 0, baseOcclusion: 0.7, gradRange: [0, 1] }),
-  // Nacre: smooth and satin, a soft broad highlight on each scale. Shingled by construction
-  // (archetypes/ecailles.ts): neither simulated nor fitted, so it is in neither table below.
-  scale: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.06, mottle: 0.5, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.11, iridescence: 0.5, baseOcclusion: 0.8, gradRange: [0, 1] }),
-  // The same nacre on a stem: placed so that no two can meet (archetypes/ecailles.ts), and nodding
-  // together about their roots (flap), so neither simulated nor rigid.
-  tack: makeFlesh({ instanced: true, singleSphere: true, singleHead: 0.06, mottle: 0.5, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3, sheen: 0.1, glow: 1.4, sway: 0, flap: 0.09, iridescence: 0.5, baseOcclusion: 0.55, gradRange: [0.2, 0.9] }),
+  // Scales held by their root (archetypes/ecailles.ts): satin, a broad soft highlight, their thin
+  // free edge pale where the light crosses it (lip). Placed clear of each other by construction,
+  // lifting and settling about their root together (flap): neither simulated nor fitted, so they
+  // are in neither table below.
+  scale: shingleFlesh(0.5),
+  scaleP: shingleFlesh(0.25),
+  scaleK: shingleFlesh(0.2),
   fingerS: fingerFlesh(FINGER.fingerS),
   finger: fingerFlesh(FINGER.finger),
   fingerL: fingerFlesh(FINGER.fingerL),

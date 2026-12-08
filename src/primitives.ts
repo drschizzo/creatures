@@ -372,67 +372,107 @@ export function drum(discs = 4, segments = 24): Primitive {
 }
 
 /**
- * A scale: a thin, slightly domed disc held by its edge. The disc lies in the instance's XZ
- * plane (its face is +Y), the root on the origin and the free edge at +X; aGrad runs from the
- * root to the free edge. Scale uniformly.
+ * A scale held by its root, like a tile of a pine cone or a pangolin (archetypes/ecailles.ts):
+ * a thick little plate along +X (root at the origin, free end at x = 1), its outer face +Y,
+ * arched across, thicker at the root, its free end turned up a little. Width scales it
+ * uniformly; the shape (outline, arch, keel) comes from a ShingleShape, which the placement
+ * reads back through shingleHalf / shingleTop / shingleBottom to keep neighbours clear.
  */
-export function scale(segments = 22): Primitive {
-  const p: ProfilePoint[] = [];
-  const th = 0.085, dome = 0.05;
-  p.push({ r: 0, y: dome, grad: 0, shade: 1 });
-  for (let i = 1; i <= 5; i++) {
-    const r = (i / 5) * 0.455;
-    p.push({ r, y: dome * (1 - (r / 0.5) ** 2), grad: 0, shade: 1 });
+export interface ShingleShape {
+  /** Full width, in lengths. */
+  width: number;
+  /** 0: a round free end; 1: a pointed one. */
+  point: number;
+  /** Where along the scale it is widest. */
+  waist: number;
+  /** Thickness at the root, in lengths. */
+  thick: number;
+  /** Rise of the middle over the side edges (the arch across). */
+  dome: number;
+  /** Rise of the free end over the root (the turned-up tip). */
+  curl: number;
+  /** Height of the ridge down the middle of the outer face. */
+  keel: number;
+}
+
+export const SHINGLES = {
+  // Round, nacre: the fish scale.
+  scale: { width: 0.74, point: 0, waist: 0.56, thick: 0.06, dome: 0.05, curl: 0.05, keel: 0 },
+  // Pointed, narrow and keeled lightly: the bract of an artichoke or a cone.
+  scaleP: { width: 0.58, point: 1, waist: 0.42, thick: 0.065, dome: 0.06, curl: 0.09, keel: 0.018 },
+  // Broad, a blunt point and a strong keel: the pangolin's.
+  scaleK: { width: 0.8, point: 0.45, waist: 0.5, thick: 0.07, dome: 0.07, curl: 0.04, keel: 0.035 },
+} satisfies Record<string, ShingleShape>;
+
+/** Half width of the outline at x (0 at the root and at the tip). */
+export function shingleHalf(sh: ShingleShape, x: number): number {
+  if (x <= 0 || x >= 1) return 0;
+  const rise = Math.pow(Math.sin((Math.PI / 2) * Math.min(1, x / sh.waist)), 0.55);
+  let end = 1;
+  if (x > sh.waist) {
+    const v = (x - sh.waist) / (1 - sh.waist);
+    end = Math.sqrt(Math.max(0, 1 - v * v)) * Math.pow(1 - v, 0.5 * sh.point);
   }
-  for (let k = 1; k < 6; k++) {
-    const a = Math.PI / 2 - (k / 6) * Math.PI;
-    p.push({ r: 0.455 + 0.045 * Math.cos(a), y: -th / 2 + (th / 2) * Math.sin(a), grad: 0, shade: 1 });
+  return 0.5 * sh.width * rise * end;
+}
+
+/** Middle surface and half thickness at (x, s), s = z / half width in [-1, 1]. */
+function shingleMid(sh: ShingleShape, x: number, s: number, hw: number): [number, number] {
+  const rel = hw / (0.5 * sh.width);
+  const th = sh.thick * (1 - 0.55 * x) * Math.min(1, Math.sqrt(rel * 2.2));
+  return [sh.dome * (1 - s * s) * rel + sh.curl * x * x, 0.5 * th * Math.pow(Math.max(0, 1 - s * s), 0.25)];
+}
+
+export function shingleTop(sh: ShingleShape, x: number, s: number): number {
+  const hw = shingleHalf(sh, x);
+  const [mid, half] = shingleMid(sh, x, s, hw);
+  return mid + half + sh.keel * Math.exp(-((s / 0.3) ** 2)) * Math.sin(Math.PI * x);
+}
+
+export function shingleBottom(sh: ShingleShape, x: number, s: number): number {
+  const hw = shingleHalf(sh, x);
+  const [mid, half] = shingleMid(sh, x, s, hw);
+  return mid - half;
+}
+
+export function shingle(sh: ShingleShape, along = 16, around = 18): Primitive {
+  const pos: number[] = [], grad: number[] = [], shade: number[] = [], idx: number[] = [];
+  const push = (x: number, y: number, z: number, top: number, rim: number) => {
+    pos.push(x, y, z);
+    grad.push(x);
+    shade.push(top ? 1 : 0.72, 0, rim);
+  };
+  // The root pole, rings across the scale (closer near both ends), the tip pole.
+  push(0, 0, 0, 1, 0);
+  for (let i = 1; i < along; i++) {
+    const x = 0.5 - 0.5 * Math.cos((Math.PI * i) / along);
+    const hw = shingleHalf(sh, x);
+    for (let k = 0; k < around; k++) {
+      const phi = (2 * Math.PI * k) / around;
+      const s = Math.cos(phi), up = Math.sin(phi);
+      const [mid, half] = shingleMid(sh, x, s, hw);
+      const keel = up > 0 ? sh.keel * Math.exp(-((s / 0.3) ** 2)) * Math.sin(Math.PI * x) * Math.sqrt(up) : 0;
+      // (The rounded edge, palest where the light crosses least flesh: towards the free end.)
+      const rim = (1 - Math.abs(up)) ** 2 * THREE.MathUtils.smoothstep(x, 0.35, 0.8);
+      push(x, mid + Math.sign(up) * half * Math.sqrt(Math.abs(up)) + keel, s * hw, up >= 0 ? 1 : 0, rim);
+    }
   }
-  for (let i = 5; i >= 0; i--) {
-    const r = (i / 5) * 0.455;
-    p.push({ r, y: -th + dome * 0.6 * (1 - (r / 0.5) ** 2), grad: 0, shade: 0.8 });
-  }
-  const g = lathe(p, segments);
-  g.translate(0.44, 0, 0);
-  const pos = g.getAttribute('position') as THREE.BufferAttribute, grad = g.getAttribute('aGrad') as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) grad.setX(i, THREE.MathUtils.clamp((pos.getX(i) + 0.06) / 1.0, 0, 1));
+  push(1, sh.curl, 0, 1, 1);
+  const ring = (i: number, k: number) => 1 + (i - 1) * around + (k % around);
+  for (let k = 0; k < around; k++) idx.push(0, ring(1, k), ring(1, k + 1));
+  for (let i = 1; i < along - 1; i++)
+    for (let k = 0; k < around; k++) {
+      const a = ring(i, k), b = ring(i, k + 1), c = ring(i + 1, k), d = ring(i + 1, k + 1);
+      idx.push(a, c, b, b, c, d);
+    }
+  const tip = pos.length / 3 - 1;
+  for (let k = 0; k < around; k++) idx.push(ring(along - 1, k), tip, ring(along - 1, k + 1));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aGrad', new THREE.Float32BufferAttribute(grad, 1));
+  g.setAttribute('aShade', new THREE.Float32BufferAttribute(shade, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return { geometry: g, height: 1, uniform: true };
 }
 
-/**
- * A scale on its stem, like a flat-headed pin (film 0:58): a thin stem along +Y (root at the
- * origin) carrying a disc square to it at y = 1, a little domed. Width scales the disc, length
- * the stem, so discs of one size can stand at different heights.
- */
-/** How far the disc of a tack is set off from its stem, in disc diameters. */
-export const TACK_OFFSET = 0.3;
-
-export function tack(segments = 22): Primitive {
-  const p: ProfilePoint[] = [];
-  const R = 0.5, top = 1.03;
-  p.push({ r: 0, y: top, grad: 1, shade: 1 });
-  for (let i = 1; i <= 5; i++) {
-    const r = (i / 5) * (R - 0.04);
-    p.push({ r, y: top - 0.035 * (r / R) ** 2, grad: 1, shade: 1 });
-  }
-  // The rounded rim, then the under side sloping back to the stem.
-  for (let k = 1; k < 6; k++) {
-    const a = Math.PI / 2 - (k / 6) * Math.PI;
-    p.push({ r: R - 0.04 + 0.04 * Math.cos(a), y: 0.965 + 0.03 * Math.sin(a), grad: 1, shade: 1 });
-  }
-  p.push({ r: 0.36, y: 0.935, grad: 0.95, shade: 0.8 });
-  p.push({ r: 0.16, y: 0.925, grad: 0.9, shade: 0.7 });
-  p.push({ r: 0.07, y: 0.9, grad: 0.85, shade: 0.7 });
-  p.push({ r: 0.045, y: 0.82, grad: 0.7, shade: 0.8 });
-  p.push({ r: 0.04, y: 0.4, grad: 0.35, shade: 0.85 });
-  p.push({ r: 0.05, y: 0, grad: 0, shade: 0.8 });
-  // (A lathe is turned from the bottom up: the other way round it comes out inside out.)
-  const g = lathe(p.reverse(), segments);
-  // The disc hangs from the stem by a point near its upper edge: set off along +X (TACK_OFFSET),
-  // the top of the stem bending over to meet it.
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + TACK_OFFSET * THREE.MathUtils.smoothstep(pos.getY(i), 0.78, 0.92));
-  g.computeVertexNormals();
-  return { geometry: g, height: 1, uniform: false };
-}

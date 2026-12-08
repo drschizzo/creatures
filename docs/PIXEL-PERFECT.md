@@ -44,6 +44,46 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
+**Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
+The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
+`scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a
+curved axis) clad in scales held by their root:
+- Forms by `seed % 7`: cone on a short stem, club on a long stalk, fern crozier (curvature tied
+  to girth, r·κ ≈ 0.27, so the coil is a log spiral whose turns clear each other), bunch of 3–5
+  cones from one knot. Each shoot ends in a `pearl` where the lattice closes on a point.
+- Placement: a Fibonacci lattice per shoot (golden angle round it, equal shares of area along
+  it, the shares weighted by the scale size², which follows the girth), so the scales run in the
+  crossing parastichies of a pine cone. Scale length = 1.85 × the lattice spacing. Each points
+  down the meridian towards the free end, lifted 0.34–0.46 rad (flared at the foot, gathered at
+  the tip): it covers the roots of the scales ahead of it.
+- Scales: `shingle(ShingleShape)` in `primitives.ts`, three kinds — `scale` (round, nacre),
+  `scaleP` (pointed bract), `scaleK` (broad, keeled, pangolin). Thick arched plates, free end
+  turned up, pale translucent rim (`lip`). Flap `SHINGLE_FLAP` = 0.1 (lift 0 … 0.2 rad).
+- No interpenetration by construction: a scale is kept only if samples of its faces and rim
+  clear the skin (distance to the ring through the point, slope-corrected) and enter no
+  neighbour's slab nor lie on both sides of it, in seven poses of the lift (both ends of its
+  range, in step and out of step by 2.5 × flap × the distance between roots); otherwise sizes
+  down to 0.52 are tried, then it is left out: 1.5–4 % of the lattice on single shoots, 14–22 %
+  on bunches (mostly inside the neighbouring cones at the junctions). The skin margin is
+  relative to the scale (0.012 × length + 2 mm): an absolute 6 mm one dropped 39 % of a cone
+  whose scales `variety` had made small.
+- Colour, mixed in sRGB (mixing in linear light washed every pattern out to cream): deep tone
+  at the foot → main → accent at the tip; a pattern from `spiral` (every 2nd–4th line of the
+  parastichy family nearest on the belly), `dipped`, `rings`, `patches`, `rims`; per scale a
+  darker root and a pale edge. Palettes now nacre, peach, cobalt, calice, jade.
+- Checks: new `tools/scalecheck.js` (independent of the placement: reads the matrices back,
+  applies the shader's flap per instance at each instant, tests every pair with the real
+  outline) — seeds 1, 2, 4, 5, 6 × five instants: **0 crossings, 0 pearls hit**. It does find
+  crossings when the flap is raised ×6 (36–154), and only one contact within 3 % of a scale
+  length at the normal flap; with `variety` 1 (seeds 21, 22, 27) also 0. 800–1 500 scales,
+  2 600 at most with variety; generation 0.5–1 s (1.8 s for that one); 109 fps on a cone.
+  Overview: `captures/ecailles-sheet.png`. Shots untouched in code (anemone `[43.1, 41.1,
+  40.9]`, straws `[62.3, 64.8, 65.3]` at this commit; no A/B against the previous one).
+- Gaps: the skin test ignores the body's own wave displacement (scales ride their root's);
+  dropped scales leave dark holes at bunch junctions; the old `scale` disc is replaced, so
+  nothing else may have used it (nothing did).
+
+
 **Shadows rebuilt (2026-12-08, evening; owner: "manque de résolution dans les ombres", "comme si
 la lumière passait à travers les feuilles").** three's shadow maps are off; `src/shadows.ts`
 draws and reads the two lamps' shadows. What was wrong, from close stills of the trunk

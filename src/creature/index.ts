@@ -9,7 +9,7 @@ import { bakeLighting, bakeSurface, type BakeItem } from '../bake';
 import { Builder } from './builder';
 import { fallbackSpine, pulseField } from './spine';
 import { pruneFlexible, fitRigid } from './fit';
-import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, UNDERSTORY, type Kind } from './kinds';
+import { DYNAMIC, MATERIALS, PRIMS, PRIMS_LIGHT, RIGID, SHINGLE_KINDS, UNDERSTORY, type Kind } from './kinds';
 import { ARCHETYPES, type Archetype, type Creature, type CreatureParams } from './types';
 import { buildAnemone } from './archetypes/anemone';
 import { buildDendrite } from './archetypes/dendrite';
@@ -39,7 +39,7 @@ const PREFERRED_PALETTES: Record<Archetype, string[]> = {
   chenille: ['lagon', 'lagon', 'pastel', 'citron', 'orange'],
   arche: ['jade', 'jade', 'lavande', 'citron'],
   volants: ['corolle', 'corolle', 'peche', 'lavande'],
-  ecailles: ['nacre', 'nacre', 'peche', 'cobalt'],
+  ecailles: ['nacre', 'nacre', 'peche', 'cobalt', 'calice', 'jade'],
   trompe: ['calice', 'calice', 'peche', 'corolle'],
 };
 
@@ -191,13 +191,18 @@ export function generateCreature(params: CreatureParams): Creature {
     bakeStart.set(kind, bakeItems.length);
     const dyn = DYNAMIC[kind];
     const rig = RIGID[kind];
+    const shingle = (SHINGLE_KINDS as readonly Kind[]).includes(kind);
     batch.matrices.forEach((m, i) => {
       const e = m.elements;
       const width = Math.hypot(e[0], e[1], e[2]);
       const base: [number, number, number] = [batch.base[i * 3], batch.base[i * 3 + 1], batch.base[i * 3 + 2]];
       const tip: [number, number, number] = [batch.tip[i * 3], batch.tip[i * 3 + 1], batch.tip[i * 3 + 2]];
       if (dyn) bakeItems.push({ ax: e[12], ay: e[13], az: e[14], dx: e[4] * dyn.height, dy: e[5] * dyn.height, dz: e[6] * dyn.height, r0: width * dyn.shaft, r1: width * dyn.head, base, tip });
-      else {
+      else if (shingle) {
+        // A scale, held by its root: a ball over its middle, as thick as it is high over the skin.
+        const k = 0.01;
+        bakeItems.push({ ax: e[12] + e[0] * 0.5, ay: e[13] + e[1] * 0.5, az: e[14] + e[2] * 0.5, dx: e[4] * k, dy: e[5] * k, dz: e[6] * k, r0: width * 0.32, r1: width * 0.32, base, tip });
+      } else {
         const c = rig?.centre ?? 0, r = (rig?.radius ?? 0.5) * width;
         // A sphere: a capsule of (almost) no length, pointing along the instance's axis.
         const len = Math.hypot(e[4], e[5], e[6]) || 1;
@@ -303,6 +308,7 @@ export function generateCreature(params: CreatureParams): Creature {
     geo.setAttribute('iDeepBounce', new THREE.InstancedBufferAttribute(deepBounce, 2));
     const set = MATERIALS[kind];
     const mesh = new THREE.InstancedMesh(geo, set.color, batch.matrices.length);
+    mesh.userData.kind = kind;
     batch.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingBox();

@@ -1,0 +1,219 @@
+[
+ {
+  "kind": "solo",
+  "clip": "v01-globes",
+  "dur": 4.5,
+  "fog": 3.2
+ },
+ {
+  "kind": "solo",
+  "clip": "v02-sheet",
+  "dur": 2.2
+ },
+ {
+  "kind": "solo",
+  "clip": "v03-star",
+  "dur": 2.2
+ },
+ {
+  "kind": "split",
+  "big": "v04-big",
+  "a": "v04-a",
+  "b": "v04-b",
+  "dur": 2.5
+ },
+ {
+  "kind": "solo",
+  "clip": "v05-serpent",
+  "dur": 2.2
+ },
+ {
+  "kind": "grid",
+  "cols": 3,
+  "rows": 2,
+  "clips": [
+   "v06-assoc-00",
+   "v06-assoc-01",
+   "v06-assoc-02",
+   "v06-assoc-03",
+   "v06-assoc-04",
+   "v06-assoc-05"
+  ],
+  "dur": 2.8
+ },
+ {
+  "kind": "solo",
+  "clip": "v07-arch",
+  "dur": 2.2
+ },
+ {
+  "kind": "solo",
+  "clip": "v08-trunk",
+  "dur": 2.2
+ },
+ {
+  "kind": "grid",
+  "cols": 3,
+  "rows": 2,
+  "clips": [
+   "v09-colour-00",
+   "v09-colour-01",
+   "v09-colour-02",
+   "v09-colour-03",
+   "v09-colour-04",
+   "v09-colour-05"
+  ],
+  "dur": 2.8
+ },
+ {
+  "kind": "split",
+  "big": "v10-big",
+  "a": "v10-a",
+  "b": "v10-b",
+  "dur": 2.5,
+  "mirror": true
+ },
+ {
+  "kind": "solo",
+  "clip": "v11-coral",
+  "dur": 2.2
+ },
+ {
+  "kind": "grid",
+  "cols": 3,
+  "rows": 2,
+  "clips": [
+   "v12-shape-00",
+   "v12-shape-01",
+   "v12-shape-02",
+   "v12-shape-03",
+   "v12-shape-04",
+   "v12-shape-05"
+  ],
+  "dur": 2.8
+ },
+ {
+  "kind": "solo",
+  "clip": "v13-globes",
+  "dur": 2.2
+ },
+ {
+  "kind": "grid",
+  "cols": 4,
+  "rows": 4,
+  "clips": [
+   "v14-any-00",
+   "v14-any-01",
+   "v14-any-02",
+   "v14-any-03",
+   "v14-any-04",
+   "v14-any-05",
+   "v14-any-06",
+   "v14-any-07",
+   "v14-any-08",
+   "v14-any-09",
+   "v14-any-10",
+   "v14-any-11",
+   "v14-any-12",
+   "v14-any-13",
+   "v14-any-14",
+   "v14-any-15"
+  ],
+  "dur": 3.0
+ },
+ {
+  "kind": "sheet",
+  "clips": [
+   "v-s00",
+   "v-s01",
+   "v-s02",
+   "v-s03",
+   "v-s04",
+   "v-s05",
+   "v-s06",
+   "v-s07",
+   "v-s08",
+   "v-s09",
+   "v-s10",
+   "v-s11",
+   "v-s12",
+   "v-s13",
+   "v-s14",
+   "v-s15",
+   "v-s16",
+   "v-s17",
+   "v-s18",
+   "v-s19",
+   "v-s20",
+   "v-s21",
+   "v-s22",
+   "v-s23",
+   "v-s24",
+   "v-s25",
+   "v-s26",
+   "v-s27",
+   "v-s28",
+   "v-s29",
+   "v-s30",
+   "v-s31",
+   "v-s32",
+   "v-s33",
+   "v-s34",
+   "v-s35",
+   "v-s36",
+   "v-s37",
+   "v-s38",
+   "v-s39",
+   "v-s40",
+   "v-s41",
+   "v-s42",
+   "v-s43",
+   "v-s44",
+   "v-s45",
+   "v-s46",
+   "v-s47",
+   "v-s48",
+   "v-s49",
+   "v-s50",
+   "v-s51",
+   "v-s52",
+   "v-s53",
+   "v-s54",
+   "v-s55",
+   "v-s56",
+   "v-s57",
+   "v-s58",
+   "v-s59"
+  ],
+  "centre": "v15-lobed",
+  "from": 1.0,
+  "to": 40,
+  "dur": 12.5,
+  "ink": 3.0
+ },
+ {
+  "kind": "title",
+  "dur": 4.5,
+  "lines": [
+   {
+    "text": "Creature Machine",
+    "size": 88,
+    "weight": "light",
+    "lead": 1.9
+   },
+   {
+    "text": "compose your own: 13 bodies \u00b7 12 elements \u00b7 12 palettes",
+    "size": 40,
+    "weight": "light",
+    "level": 0.7,
+    "lead": 2.2
+   },
+   {
+    "text": "drschizzo.github.io/creatures",
+    "size": 36,
+    "weight": "light",
+    "level": 0.5
+   }
+  ]
+ }
+]

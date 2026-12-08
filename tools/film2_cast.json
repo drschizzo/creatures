@@ -1,0 +1,4956 @@
+[
+ {
+  "name": "v01-globes",
+  "params": {
+   "seed": 4242,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "frills",
+    "knobs",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 4.8,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 13,
+    "az": 4,
+    "el": 6
+   },
+   "to": {
+    "r": 10.5,
+    "az": 20,
+    "el": 11
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v02-sheet",
+  "params": {
+   "seed": 31,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "cups",
+    "fingers"
+   ],
+   "layout": null,
+   "count": 6,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.5,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 11.2,
+    "az": -22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v03-star",
+  "params": {
+   "seed": 12,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "heap",
+    "knobs",
+    "fur"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 10.5,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 9.3,
+    "az": 22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v04-big",
+  "params": {
+   "seed": 5,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "beads",
+    "fur"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   1280,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 11,
+    "az": 22,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v04-a",
+  "params": {
+   "seed": 8,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "rods",
+    "scales"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.5,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 12,
+    "az": 22,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v04-b",
+  "params": {
+   "seed": 9,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "knobs",
+    "drums"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.5,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 12,
+    "az": 2,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v05-serpent",
+  "params": {
+   "seed": 21,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "frills",
+    "spines"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 10.5,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 9.3,
+    "az": -22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v06-assoc-00",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "straws"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v06-assoc-01",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "fingers",
+    "knobs"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v06-assoc-02",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "frills",
+    "fur"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v06-assoc-03",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "heap",
+    "beads"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v06-assoc-04",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "scales",
+    "rods"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v06-assoc-05",
+  "params": {
+   "seed": 77,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "drums",
+    "cups",
+    "spines"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 15,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v07-arch",
+  "params": {
+   "seed": 14,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "drums",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 10.5,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 9.3,
+    "az": 22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v08-trunk",
+  "params": {
+   "seed": 19,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "heap",
+    "rods",
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 10.8,
+    "az": -22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v09-colour-00",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v09-colour-01",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v09-colour-02",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v09-colour-03",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v09-colour-04",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v09-colour-05",
+  "params": {
+   "seed": 303,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "straws",
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14.5,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 14,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v10-big",
+  "params": {
+   "seed": 41,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "scales",
+    "beads"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   1280,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 11,
+    "az": 22,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v10-a",
+  "params": {
+   "seed": 42,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "frills",
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.5,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 12,
+    "az": 22,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v10-b",
+  "params": {
+   "seed": 43,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "heap",
+    "straws"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.5,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 12,
+    "az": 2,
+    "el": 13
+   }
+  }
+ },
+ {
+  "name": "v11-coral",
+  "params": {
+   "seed": 55,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "fingers",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": "solid",
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 9.2,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 8.2,
+    "az": 22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v12-shape-00",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v12-shape-01",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 10,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v12-shape-02",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v12-shape-03",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v12-shape-04",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v12-shape-05",
+  "params": {
+   "seed": 88,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "straws",
+    "spines"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   540
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 11.5,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v13-globes",
+  "params": {
+   "seed": 61,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "spines",
+    "cups"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": "hollow",
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.5,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 10.5,
+    "az": -10,
+    "el": 10
+   },
+   "to": {
+    "r": 9.3,
+    "az": -22,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v14-any-00",
+  "params": {
+   "seed": 1000,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "spines",
+    "beads"
+   ],
+   "layout": null,
+   "count": 8,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-01",
+  "params": {
+   "seed": 1001,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-02",
+  "params": {
+   "seed": 1002,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "heap",
+    "fingers"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-03",
+  "params": {
+   "seed": 1003,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "straws",
+    "knobs",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-04",
+  "params": {
+   "seed": 1004,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "drums",
+    "rods",
+    "cups"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-05",
+  "params": {
+   "seed": 1005,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "fur",
+    "cups",
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-06",
+  "params": {
+   "seed": 1006,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "heap",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-07",
+  "params": {
+   "seed": 1007,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "scales",
+    "knobs"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-08",
+  "params": {
+   "seed": 1008,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "fur"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-09",
+  "params": {
+   "seed": 1009,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "rods",
+    "drums",
+    "spines"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-10",
+  "params": {
+   "seed": 1010,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "fingers",
+    "beads",
+    "straws"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": "hollow",
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-11",
+  "params": {
+   "seed": 1011,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "heap",
+    "cups"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-12",
+  "params": {
+   "seed": 1012,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "knobs",
+    "fur"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-13",
+  "params": {
+   "seed": 1013,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "frills",
+    "beads"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-14",
+  "params": {
+   "seed": 1014,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "rods",
+    "fingers",
+    "scales"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v14-any-15",
+  "params": {
+   "seed": 1015,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "drums",
+    "spines",
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   480,
+   270
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v15-lobed",
+  "params": {
+   "seed": 71,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "knobs",
+    "frills",
+    "fur"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 6,
+  "size": [
+   1920,
+   1080
+  ],
+  "warm": 4,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 14,
+    "az": 10,
+    "el": 10
+   },
+   "to": {
+    "r": 13,
+    "az": 24,
+    "el": 13
+   }
+  },
+  "motion": {
+   "motes": 0.35
+  }
+ },
+ {
+  "name": "v-s00",
+  "params": {
+   "seed": 2000,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "beads"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s01",
+  "params": {
+   "seed": 2001,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "spines",
+    "heap",
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s02",
+  "params": {
+   "seed": 2002,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "straws",
+    "drums",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s03",
+  "params": {
+   "seed": 2003,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "rods"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s04",
+  "params": {
+   "seed": 2004,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "knobs",
+    "fur"
+   ],
+   "layout": null,
+   "count": 2,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s05",
+  "params": {
+   "seed": 2005,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "cups",
+    "heap",
+    "straws"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": "solid",
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s06",
+  "params": {
+   "seed": 2006,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "knobs",
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s07",
+  "params": {
+   "seed": 2007,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "rods"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s08",
+  "params": {
+   "seed": 2008,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "cups",
+    "beads",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s09",
+  "params": {
+   "seed": 2009,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "fingers",
+    "spines"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s10",
+  "params": {
+   "seed": 2010,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "drums",
+    "fur",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s11",
+  "params": {
+   "seed": 2011,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "beads",
+    "drums"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s12",
+  "params": {
+   "seed": 2012,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "fur",
+    "fingers"
+   ],
+   "layout": null,
+   "count": 6,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s13",
+  "params": {
+   "seed": 2013,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "frills",
+    "cups",
+    "rods"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s14",
+  "params": {
+   "seed": 2014,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "knobs",
+    "spines"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s15",
+  "params": {
+   "seed": 2015,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "heap",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s16",
+  "params": {
+   "seed": 2016,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "beads",
+    "spines"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s17",
+  "params": {
+   "seed": 2017,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "drums",
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s18",
+  "params": {
+   "seed": 2018,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "heap",
+    "frills"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s19",
+  "params": {
+   "seed": 2019,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "fur",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s20",
+  "params": {
+   "seed": 2020,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s21",
+  "params": {
+   "seed": 2021,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "rods",
+    "knobs",
+    "cups"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s22",
+  "params": {
+   "seed": 2022,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "scales",
+    "rods"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s23",
+  "params": {
+   "seed": 2023,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "knobs",
+    "frills",
+    "heap"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s24",
+  "params": {
+   "seed": 2024,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "spines",
+    "beads"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s25",
+  "params": {
+   "seed": 2025,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "cups",
+    "fur",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s26",
+  "params": {
+   "seed": 2026,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s27",
+  "params": {
+   "seed": 2027,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "drums",
+    "fur",
+    "knobs"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s28",
+  "params": {
+   "seed": 2028,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "spines"
+   ],
+   "layout": null,
+   "count": 6,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s29",
+  "params": {
+   "seed": 2029,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "beads",
+    "scales"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s30",
+  "params": {
+   "seed": 2030,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "heap",
+    "rods"
+   ],
+   "layout": null,
+   "count": 4,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s31",
+  "params": {
+   "seed": 2031,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "straws",
+    "frills",
+    "fingers"
+   ],
+   "layout": null,
+   "count": 1,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s32",
+  "params": {
+   "seed": 2032,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "drums",
+    "cups",
+    "scales"
+   ],
+   "layout": null,
+   "count": 8,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s33",
+  "params": {
+   "seed": 2033,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "fur",
+    "knobs"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s34",
+  "params": {
+   "seed": 2034,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "beads",
+    "frills",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s35",
+  "params": {
+   "seed": 2035,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "cups",
+    "heap"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s36",
+  "params": {
+   "seed": 2036,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "drums",
+    "fingers",
+    "spines"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s37",
+  "params": {
+   "seed": 2037,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "rods",
+    "cups"
+   ],
+   "layout": null,
+   "count": 7,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s38",
+  "params": {
+   "seed": 2038,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "fur",
+    "rods",
+    "spines"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": "hollow",
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s39",
+  "params": {
+   "seed": 2039,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "knobs",
+    "drums",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s40",
+  "params": {
+   "seed": 2040,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "frills",
+    "straws"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s41",
+  "params": {
+   "seed": 2041,
+   "archetype": "hybride",
+   "body": "lobed",
+   "elements": [
+    "beads"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s42",
+  "params": {
+   "seed": 2042,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "heap",
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s43",
+  "params": {
+   "seed": 2043,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "fur",
+    "knobs"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s44",
+  "params": {
+   "seed": 2044,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "spines",
+    "scales",
+    "beads"
+   ],
+   "layout": null,
+   "count": 1,
+   "trunk": null,
+   "parents": null,
+   "palette": "peche",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s45",
+  "params": {
+   "seed": 2045,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "straws"
+   ],
+   "layout": null,
+   "count": 1,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s46",
+  "params": {
+   "seed": 2046,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "rods"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": null,
+   "parents": null,
+   "palette": "pastel",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s47",
+  "params": {
+   "seed": 2047,
+   "archetype": "hybride",
+   "body": "trunk",
+   "elements": [
+    "drums",
+    "frills"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "corail",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s48",
+  "params": {
+   "seed": 2048,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s49",
+  "params": {
+   "seed": 2049,
+   "archetype": "hybride",
+   "body": "arch",
+   "elements": [
+    "heap",
+    "cups"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "cobalt",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s50",
+  "params": {
+   "seed": 2050,
+   "archetype": "hybride",
+   "body": "star",
+   "elements": [
+    "straws",
+    "fingers"
+   ],
+   "layout": null,
+   "count": 10,
+   "trunk": null,
+   "parents": null,
+   "palette": "corolle",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s51",
+  "params": {
+   "seed": 2051,
+   "archetype": "hybride",
+   "body": "club",
+   "elements": [
+    "knobs",
+    "spines"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s52",
+  "params": {
+   "seed": 2052,
+   "archetype": "hybride",
+   "body": "cluster",
+   "elements": [
+    "fur",
+    "frills",
+    "heap"
+   ],
+   "layout": null,
+   "count": 8,
+   "trunk": null,
+   "parents": null,
+   "palette": "citron",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s53",
+  "params": {
+   "seed": 2053,
+   "archetype": "hybride",
+   "body": "serpent",
+   "elements": [
+    "drums",
+    "beads"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lagon",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s54",
+  "params": {
+   "seed": 2054,
+   "archetype": "hybride",
+   "body": "pebble",
+   "elements": [
+    "rods",
+    "scales"
+   ],
+   "layout": null,
+   "count": 5,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s55",
+  "params": {
+   "seed": 2055,
+   "archetype": "hybride",
+   "body": "globes",
+   "elements": [
+    "cups"
+   ],
+   "layout": null,
+   "count": 1,
+   "trunk": null,
+   "parents": null,
+   "palette": "calice",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s56",
+  "params": {
+   "seed": 2056,
+   "archetype": "hybride",
+   "body": "sheet",
+   "elements": [
+    "knobs",
+    "frills",
+    "scales"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "lavande",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s57",
+  "params": {
+   "seed": 2057,
+   "archetype": "hybride",
+   "body": "coral",
+   "elements": [
+    "straws"
+   ],
+   "layout": null,
+   "count": 3,
+   "trunk": "solid",
+   "parents": null,
+   "palette": "orange",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s58",
+  "params": {
+   "seed": 2058,
+   "archetype": "hybride",
+   "body": "chain",
+   "elements": [
+    "fingers"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "nacre",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ },
+ {
+  "name": "v-s59",
+  "params": {
+   "seed": 2059,
+   "archetype": "hybride",
+   "body": "spiral",
+   "elements": [
+    "fur",
+    "cups",
+    "rods"
+   ],
+   "layout": null,
+   "count": null,
+   "trunk": null,
+   "parents": null,
+   "palette": "jade",
+   "density": 1.45,
+   "elementSize": 1.5,
+   "lumpiness": 1.75,
+   "variety": 1
+  },
+  "seconds": 2.6,
+  "size": [
+   640,
+   360
+  ],
+  "warm": 3,
+  "cam": {
+   "relative": false,
+   "target": [
+    0,
+    0,
+    0
+   ],
+   "from": {
+    "r": 12.8,
+    "az": 20,
+    "el": 12
+   },
+   "to": {
+    "r": 12.3,
+    "az": 30,
+    "el": 12
+   }
+  }
+ }
+]

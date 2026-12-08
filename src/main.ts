@@ -17,7 +17,7 @@ import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi, type Slot } from './ui';
 import { GENES, type Composition, type Parent } from './creature/archetypes/hybride';
-import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, isLayout, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
+import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, isLayout, MAX_ELEMENTS, trunkFits, type BodyKind } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
 import type { Layout } from './creature/mix/catalog';
 import { waves } from './waves';
@@ -60,6 +60,10 @@ let paletteChosen = false;
   // The layout asked for (#layout=bands), kept for the next creatures.
   const layout = h.get('layout');
   params.layout = isLayout(layout) ? layout : null;
+  // The body's shape (#n=5&trunk=hollow; trunk=1 is the solid one).
+  params.count = h.has('n') && Number.isFinite(Number(h.get('n'))) ? Number(h.get('n')) : null;
+  const trunk = h.get('trunk');
+  params.trunk = trunk === 'hollow' ? 'hollow' : trunk === '1' || trunk === 'solid' ? 'solid' : null;
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
   // The parts kept (#lock=body,elements), on what the link names.
@@ -137,7 +141,7 @@ function syncUi() {
   if (!creature) return;
   const specimen = creature.archetype === 'hybride' ? null : creature.archetype;
   const c = creature.composition as Composition | null;
-  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], layout: (c?.layout as Layout | undefined) ?? null, askedLayout: isLayout(params.layout) ? params.layout : 'auto', locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
+  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], count: c?.count ?? null, countAsked: params.count != null, trunk: c?.trunk ?? null, layout: (c?.layout as Layout | undefined) ?? null, askedLayout: isLayout(params.layout) ? params.layout : 'auto', locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   // (A creature asked for by name is named in the link; 'auto' stays so, or its palette would
   // change on reload: the type is drawn before it.)
@@ -145,6 +149,8 @@ function syncUi() {
     hash.set('body', c.body);
     hash.set('el', c.elements.join(','));
     if (params.layout) hash.set('layout', params.layout);
+    if (params.count != null && c.count != null) hash.set('n', String(c.count));
+    if (c.trunk) hash.set('trunk', c.trunk);
   } else if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
@@ -206,6 +212,10 @@ function newCreature() {
     elements = [];
     while (elements.length < count) elements.push(r.pick(ELEMENT_KINDS.filter((e) => !elements!.includes(e))));
   }
+  // (The body's shape kept with it when it is locked; else drawn: a trunk now and then, hollow
+  // more often than not.)
+  const x = r(), trunk = x < 0.12 ? 'hollow' : x < 0.2 ? 'solid' : null;
+  if (!locks.body) Object.assign(params, { count: null, trunk });
   compose(body, elements);
   if (!paletteChosen) params.palette = 'auto';
   params.variety = 1;
@@ -346,7 +356,19 @@ const ui = shot
           return newCreature();
         }
         locks.body = value;
+        params.count = null;
+        if (!trunkFits(value)) params.trunk = null;
         edit(value, locks.elements ?? current().elements);
+      },
+      setCount(value) {
+        params.count = value === 'auto' ? null : value;
+        const c = current();
+        edit(c.body, locks.elements ?? c.elements);
+      },
+      setTrunk(kind) {
+        const c = current();
+        params.trunk = kind;
+        edit(c.body, locks.elements ?? c.elements);
       },
       setLayout(value) {
         params.layout = value === 'auto' ? null : value;
@@ -365,7 +387,7 @@ const ui = shot
       },
       setSpecimen(a) {
         if (!a) return newCreature();
-        Object.assign(params, { archetype: a, body: null, elements: null, parents: null, seed: randomSeed(), variety: 1 });
+        Object.assign(params, { archetype: a, body: null, elements: null, parents: null, count: null, trunk: null, seed: randomSeed(), variety: 1 });
         if (!paletteChosen) params.palette = 'auto';
         void rebuild();
       },

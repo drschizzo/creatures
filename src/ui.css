@@ -148,6 +148,17 @@ body.cm-dark .cm-ui {
 .cm-chip-x:hover { color: var(--ink); }
 .cm-chip-x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .cm-add { width: 28px; height: 28px; color: var(--ink-soft); }
+/* The body's shape: − n arms + (marked when drawn), and the trunk toggle. */
+.cm-count, .cm-trunk { margin-left: 4px; }
+.cm-count .cm-chip-label { padding: 0 2px; }
+.cm-count.any .cm-chip-label::after { content: ' · auto'; font: 11px/1 var(--sans); font-style: normal; color: var(--ink-soft); }
+.cm-chip-step { width: 24px; justify-content: center; font: 15px/1 var(--sans); color: var(--ink-soft); }
+.cm-chip-step:hover { color: var(--ink); }
+.cm-chip-step:disabled { opacity: 0.3; cursor: default; }
+.cm-trunk:not(.on) { background: none; box-shadow: inset 0 0 0 1px var(--ink-faint); }
+.cm-trunk:not(.on) .cm-chip-label { color: var(--ink-soft); }
+.cm-trunk .cm-chip-label { padding: 0 12px; }
+.cm-trunk.on .cm-chip-label { padding-right: 6px; }
 .cm-add:hover, .cm-add.active { color: var(--ink); }
 
 /* A film specimen in the dock, and the way back to composing. */

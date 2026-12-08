@@ -7,21 +7,30 @@ import type { FormKind } from './forms';
  * Each comes from one of the film's specimens (`source`): its palettes are the creature's
  * favourites, and `buildForm` / `COATS` rebuild it apart from the rest of that specimen.
  */
-export type BodyKind = 'cluster' | 'lobed' | 'globes' | 'pebble' | 'chain' | 'serpent' | 'spiral' | 'arch' | 'star' | 'coral' | 'club' | 'trunk';
+export type BodyKind = 'cluster' | 'lobed' | 'globes' | 'pebble' | 'chain' | 'serpent' | 'spiral' | 'arch' | 'star' | 'coral' | 'club' | 'trunk' | 'sheet';
 
-export const BODIES: Record<BodyKind, { label: string; hint: string; form: FormKind; source: string }> = {
-  cluster: { label: 'Cluster', hint: 'many small buds', form: 'buds', source: 'anemone' },
-  lobed: { label: 'Lobes', hint: 'a core with short arms', form: 'buds', source: 'pompom' },
-  globes: { label: 'Globes', hint: 'a few big balls', form: 'buds', source: 'urchin' },
-  pebble: { label: 'Pebble', hint: 'one smooth mass', form: 'blob', source: 'straws' },
-  chain: { label: 'Chain', hint: 'balls in a row', form: 'string', source: 'chenille' },
-  serpent: { label: 'Serpent', hint: 'a long winding tube', form: 'coil', source: 'volants' },
-  spiral: { label: 'Spiral', hint: 'a tube coiled like a shell', form: 'coil', source: 'helix' },
+/** What a body counts, if anything (its buds, arms…), and how many it may have: `one`/`many` name them. */
+export interface BodyCount {
+  one: string;
+  many: string;
+  min: number;
+  max: number;
+}
+
+export const BODIES: Record<BodyKind, { label: string; hint: string; form: FormKind; source: string; count?: BodyCount }> = {
+  cluster: { label: 'Cluster', hint: 'many small buds', form: 'buds', source: 'anemone', count: { one: 'bud', many: 'buds', min: 3, max: 10 } },
+  lobed: { label: 'Lobes', hint: 'a core with short arms', form: 'buds', source: 'pompom', count: { one: 'arm', many: 'arms', min: 1, max: 7 } },
+  globes: { label: 'Globes', hint: 'a few big balls', form: 'buds', source: 'urchin', count: { one: 'ball', many: 'balls', min: 1, max: 6 } },
+  pebble: { label: 'Pebble', hint: 'one smooth mass', form: 'blob', source: 'straws', count: { one: 'swelling', many: 'swellings', min: 1, max: 5 } },
+  chain: { label: 'Chain', hint: 'balls in a row', form: 'string', source: 'chenille', count: { one: 'ball', many: 'balls', min: 2, max: 7 } },
+  serpent: { label: 'Serpent', hint: 'a long winding tube', form: 'coil', source: 'volants', count: { one: 'bend', many: 'bends', min: 1, max: 5 } },
+  spiral: { label: 'Spiral', hint: 'a tube coiled like a shell', form: 'coil', source: 'helix', count: { one: 'turn', many: 'turns', min: 1, max: 3 } },
   arch: { label: 'Arch', hint: 'a tube bent over', form: 'coil', source: 'arche' },
-  star: { label: 'Star', hint: 'a head with drooping arms', form: 'star', source: 'medusa' },
-  coral: { label: 'Coral', hint: 'forked branches', form: 'star', source: 'dendrite' },
+  star: { label: 'Star', hint: 'a head with drooping arms', form: 'star', source: 'medusa', count: { one: 'arm', many: 'arms', min: 3, max: 10 } },
+  coral: { label: 'Coral', hint: 'forked branches', form: 'star', source: 'dendrite', count: { one: 'branch', many: 'branches', min: 2, max: 7 } },
   club: { label: 'Club', hint: 'a head on a stalk', form: 'stalk', source: 'ecailles' },
   trunk: { label: 'Trunk', hint: 'a body with a neck and a bell', form: 'stalk', source: 'trompe' },
+  sheet: { label: 'Sheet', hint: 'a wide wavy sheet', form: 'sheet', source: 'volants', count: { one: 'lobe', many: 'lobes', min: 3, max: 8 } },
 };
 export const BODY_KINDS = Object.keys(BODIES) as BodyKind[];
 
@@ -65,6 +74,7 @@ export const AUTO_LAYOUTS: Record<FormKind, Layout[]> = {
   coil: ['bands', 'sides', 'patches'],
   star: ['ends', 'sides', 'patches'],
   stalk: ['ends', 'bands', 'patches'],
+  sheet: ['sides', 'ends', 'parts', 'crowns'],
 };
 
 /**
@@ -77,8 +87,15 @@ export function layoutFits(layout: Layout, body: BodyKind, elements: readonly Co
   if (layout === 'parts' && body === 'club' && elements.length > 2) return false;
   if (layout === 'patches' && elements.includes('frills')) return false;
   if (layout === 'bands' && body === 'coral' && elements.includes('frills')) return false;
+  // (The sheet's frills run round its rim, which bands put in one ring only; the club's sides
+  // leave its upright stalk no belly to put them on.)
+  if (layout === 'bands' && body === 'sheet' && elements.includes('frills')) return false;
+  if (layout === 'sides' && body === 'club' && elements.includes('frills')) return false;
   return true;
 }
+
+/** Whether a trunk may rise from this body (the trunk has its own; the club's head is on one already). */
+export const trunkFits = (body: BodyKind) => body !== 'trunk' && body !== 'club';
 
 export const isBody = (v: unknown): v is BodyKind => typeof v === 'string' && v in BODIES;
 export const isElement = (v: unknown): v is CoatKind => typeof v === 'string' && v in ELEMENTS;

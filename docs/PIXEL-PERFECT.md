@@ -128,6 +128,50 @@ elements in turn, and lists any element asked for and not laid (`tools/mixsheet.
 Before the fixes 7 of the first 18 lacked one kind (cluster/lobed/globes in crowns, bands, ends).
 After: 68 builds (every body × layout, four triples of elements in turn), no error, every element present on every creature but one (coral in bands with frills: the forked branches cut into bands leave only scraps of frill, so that layout is now refused for coral with frills), maxPenetration ≤ 0.0041, builds 1.9–2.5 s. Open gaps: frills next to tall neighbours only checked by eye; no thumbnails for elements in the popover yet.
 
+### Composer step 3: body shapes (2026-12-08)
+
+New body **Sheet** (mix/forms.ts `sheet`): a thick lobed sheet, thinner to its rounded rim, waving
+round its edge, cupped or domed, stood up like a sea fan facing the camera's usual place (edge on it
+read as a slab). Its parts are its lobes, its frills run round the rim. Every body but the arch, the
+club and the trunk counts something (buds, arms, balls, swellings, bends, turns, branches, lobes:
+`BODIES[…].count`, − + in the dock, `#n=`); a **trunk** (`withTrunk`: a neck from the body's highest
+outer point curving over into a bell, one more part, its far end) on any body but the trunk and the
+club (`#trunk=1`; a new creature draws one one time in five).
+
+Measured (`shapeCheck('sx', 4242)`: each body at its fewest and most, and with a trunk; plus
+`composeCheck('cx', 4242, ['sheet'])`): 37 builds, no error, every element present, every count
+asked for obtained, every trunk grown, maxPenetration ≤ 0.0024, builds 1.0–3.0 s.
+Found on the way: long fur in the sheet's troughs closed in (0.04): the waves are now bounded to a
+trough radius of about 1.1 (wave · (waves / R)² ≤ 0.9). Open gaps: the trunk always rises from the
+highest outer point (no choice of where); the star with many arms and a trunk is busy; the counts
+have no keyboard shortcut.
+
+Trunks, two kinds (owner, 2026-12-08: the trunk was meant hollow, as on the trompe; keep both):
+**hollow** (`withHollowTrunk`, the default of + trunk, 12 % of new creatures): the trompe's revolved
+profile on a straight axis, ribbed outside, its well rippled and shaded (aOcc) down into the neck,
+bare; its mouth turned towards the camera's usual place (straight up, only the outside of the cup
+showed); kept out of the form's geometry, the body's elements kept clear by `buried`/`open` and held
+off by static spheres down its axis. **solid** (`withTrunk`, 8 %): the coated neck and bell above.
+With a trunk the creature is framed at 0.88 (the bell touched the top of the frame).
+Measured (`shapeCheck('sx', 4242, undefined, (s) => s.trunk)`, 22 builds): no error, every element
+present, every trunk grown as asked, maxPenetration ≤ 0.0023. Open gap: the hollow bell is the
+trompe's shape only (no collar, no fringe of rods on its rim).
+
+Owner, 2026-12-08: trunks too long, the hollow one badly joined to the body; frills angular.
+- Frills: their folds are drawn on the path's points, and the body's own axes gave 7 to 9 points
+  a fold (a collar's 72, a tube's 220): each path is now resampled (Catmull-Rom) to about 24 a fold
+  (`densify`, step w · 0.012, at most 1 600 points), the smoothing window and the roots' spacing
+  kept at their old lengths.
+- Trunks: about 0.45 of the body's size instead of 0.6–0.75. The hollow one rises from where the
+  skin already faces its way (the site's score counts the normal against it, and its axis is
+  mostly the skin's normal), its foot flares out into the body in the body's colour and closes
+  like a bulb inside it, never deeper than the body is thick there (it came through thin sheets).
+- Two more layouts refused with frills (the sweep order shifted and met them): the sheet in bands
+  (its frills run round the rim, in one ring) and the club in sides (no belly on an upright stalk).
+Measured: trunks 22 builds and every composition 74 builds: no error, every element present
+(but the two now refused), maxPenetration ≤ 0.0046 (coral, hollow trunk, while settling).
+Open gap: the hollow trunk's foot still shows a soft swelling where it meets the coat.
+
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
 `scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a

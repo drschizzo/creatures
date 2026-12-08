@@ -38,6 +38,32 @@ function curl(pts: THREE.Vector3[], i: number) {
   return cross < 1e-9 ? 1e9 : (ab * bc * ca) / (2 * cross);
 }
 
+/**
+ * The path resampled finely (Catmull-Rom through its points; radii and angles in between): the
+ * frill's folds are drawn on its points, and on the body's own axis (a collar's 72 points, a
+ * tube's 220) a fold had 7 to 9 of them and came out angular.
+ */
+function densify(P: Path): Path {
+  const n = P.pts.length;
+  let len = 0;
+  for (let i = 1; i < n; i++) len += P.pts[i].distanceTo(P.pts[i - 1]);
+  const m = THREE.MathUtils.clamp(Math.ceil(len / (P.w * 0.012)), n, 1600);
+  if (m <= n) return P;
+  const curve = new THREE.CatmullRomCurve3(P.pts, false, 'catmullrom', 0.5);
+  const lerp = (a: number[], u: number) => {
+    const i = Math.min(n - 2, Math.floor(u));
+    return a[i] + (a[i + 1] - a[i]) * (u - i);
+  };
+  const pts: THREE.Vector3[] = [], radii: number[] = [], angle: number[] = [];
+  for (let i = 0; i < m; i++) {
+    const t = i / (m - 1), u = t * (n - 1);
+    pts.push(curve.getPoint(t));
+    radii.push(lerp(P.radii, u));
+    angle.push(lerp(P.angle, u));
+  }
+  return { pts, radii, angle, w: P.w };
+}
+
 /** Frills on a form. `gate(root)`: 1 where a frill may stand (its coat's zone), 0 elsewhere. */
 export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, out: THREE.Vector3) => number, t: Tones): Frills {
   const { rng } = b;
@@ -110,7 +136,7 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
   }
 
   // Where along each path a frill may stand, and how long a run that makes.
-  const runs = paths.map((P) => {
+  const runs = paths.map(densify).map((P) => {
     const { N, B } = frames(P.pts);
     const n = P.pts.length;
     // Where along the path a frill may stand: the coat's zone, not buried in another part.
@@ -120,7 +146,8 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
       return form.buried(root) || form.skin(root.clone().addScaledVector(out, 0.04)) < 0 ? 0 : gate(root, out);
     });
     // (Smoothed, and only long enough runs: a scrap of frill reads as a fault.)
-    const k = 5;
+    // (Over about the same length as on the body's own points: some 2 % of a tube.)
+    const k = Math.max(5, Math.round(n / 44));
     const g = raw.map((_, i) => {
       let s = 0, c = 0;
       for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) (s += raw[j]), c++;
@@ -164,7 +191,8 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
         }),
       );
     }
-    for (let i = 0; i < n; i += 2) {
+    // (Roots at about the spacing they had on the body's own points.)
+    for (let i = 0; i < n; i += Math.max(2, Math.round(n / 110))) {
       const w = P.w * fade(i);
       if (w < P.w * 0.05) continue;
       for (const row of rows) {

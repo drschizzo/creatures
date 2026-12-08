@@ -1,5 +1,5 @@
 import type { Archetype } from './creature';
-import { BODIES, BODY_KINDS, ELEMENT_KINDS, ELEMENTS, LAYOUT_KINDS, LAYOUTS, layoutFits, MAX_ELEMENTS, type BodyKind, type Layout } from './creature/mix/catalog';
+import { BODIES, BODY_KINDS, ELEMENT_KINDS, ELEMENTS, LAYOUT_KINDS, LAYOUTS, layoutFits, trunkFits, MAX_ELEMENTS, type BodyKind, type Layout } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
 import { PALETTE_NAMES, paletteSwatch } from './palettes';
 import './ui.css';
@@ -53,6 +53,10 @@ export interface UiHooks {
   setBody(value: BodyKind | 'auto'): void;
   /** The elements asked for, first the leading one (locks them). */
   setElements(list: CoatKind[]): void;
+  /** How many of what the body counts (its buds, arms…), or 'auto' (drawn). */
+  setCount(value: number | 'auto'): void;
+  /** A trunk rising from the body (solid and coated, or hollow and bare), or none. */
+  setTrunk(kind: 'solid' | 'hollow' | null): void;
   /** The layout asked for (kept for the next creatures), or 'auto' (each draws its own). */
   setLayout(value: Layout | 'auto'): void;
   /** Locks a part on what it is now, or unlocks it. */
@@ -72,6 +76,10 @@ export interface UiState {
   specimen: Archetype | null;
   body: BodyKind | null;
   elements: CoatKind[];
+  /** How many of what the body counts it has (null: it counts nothing), and whether that was asked for. */
+  count: number | null;
+  countAsked: boolean;
+  trunk: 'solid' | 'hollow' | null;
   /** The layout the creature has, and the one asked for. */
   layout: Layout | null;
   askedLayout: Layout | 'auto';
@@ -147,7 +155,23 @@ export function buildUi(h: UiHooks) {
   const bodyValue = el('span', 'cm-gene-value');
   bodyPick.append(el('span', 'cm-gene-label', 'Body'), bodyValue);
   const bodyLock = lockBtn('body');
-  bodySlot.append(bodyPick, bodyLock);
+  // Its shape: how many of what it counts (− n arms +, the number back to auto), and a trunk.
+  const countChip = el('span', 'cm-chip cm-count');
+  const less = el('button', 'cm-chip-step', '−'), more = el('button', 'cm-chip-step', '+');
+  const countValue = el('button', 'cm-chip-label');
+  countChip.append(less, countValue, more);
+  const trunkChip = el('span', 'cm-chip cm-trunk');
+  // (Off: + trunk adds the hollow one. On: its name switches hollow / solid, × takes it off.)
+  const trunkBtn = el('button', 'cm-chip-label');
+  const trunkX = el('button', 'cm-chip-x', ICONS.remove);
+  trunkX.title = 'Take the trunk off';
+  trunkChip.append(trunkBtn, trunkX);
+  trunkBtn.onclick = () => h.setTrunk(state?.trunk === 'hollow' ? 'solid' : 'hollow');
+  trunkX.onclick = () => h.setTrunk(null);
+  less.onclick = () => state?.count != null && h.setCount(state.count - 1);
+  more.onclick = () => state?.count != null && h.setCount(state.count + 1);
+  countValue.onclick = () => state?.countAsked && h.setCount('auto');
+  bodySlot.append(bodyPick, countChip, trunkChip, bodyLock);
 
   // The elements: one chip each (click: replace it, ×: take it off), + to add one, and a lock.
   const elSlot = el('div', 'cm-slot cm-elements');
@@ -422,6 +446,22 @@ export function buildUi(h: UiHooks) {
       for (const o of specList.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.specimen);
       if (composed) {
         bodyValue.textContent = BODIES[s.body!].label;
+        const counts = BODIES[s.body!].count;
+        countChip.hidden = !counts || s.count == null;
+        if (counts && s.count != null) {
+          countValue.textContent = `${s.count} ${s.count === 1 ? counts.one : counts.many}`;
+          countChip.classList.toggle('any', !s.countAsked);
+          countValue.title = s.countAsked ? `Back to a number drawn for each creature` : `Drawn for this creature: − + to choose`;
+          less.disabled = s.count <= counts.min;
+          more.disabled = s.count >= counts.max;
+          less.title = `Fewer ${counts.many}`;
+          more.title = `More ${counts.many}`;
+        }
+        trunkChip.hidden = !trunkFits(s.body!);
+        trunkChip.classList.toggle('on', !!s.trunk);
+        trunkX.hidden = !s.trunk;
+        trunkBtn.textContent = s.trunk ? `${s.trunk} trunk` : '+ trunk';
+        trunkBtn.title = s.trunk === 'hollow' ? 'A hollow bell, bare: click for a solid trunk, coated' : s.trunk ? 'A solid trunk, coated: click for a hollow bell' : 'A trunk rising from the body, a hollow bell';
         setLock(bodyLock, bodySlot, s.locked.body, 'Body');
         for (const o of bodyPop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', s.locked.body ? o.dataset.value === s.body : o.dataset.value === 'auto');
         chips.replaceChildren(

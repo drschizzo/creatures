@@ -29,6 +29,9 @@ export interface CreatureParams {
   elements?: string[] | null;
   /** How the elements share the body (null or absent: drawn from the seed). */
   layout?: string | null;
+  /** How many of what the body counts (its buds, arms…; null or absent: drawn), and whether a trunk rises from it. */
+  count?: number | null;
+  trunk?: 'solid' | 'hollow' | null;
   /** For the first crosses' links: the two archetypes crossed, body first (null or absent: drawn from the seed). */
   parents?: string[] | null;
 }
@@ -50,7 +53,7 @@ export interface Creature {
   physics: CoatPhysics;
   archetype: Archetype;
   /** For a composed creature: its body and kinds of element. */
-  composition: { body: string; elements: string[]; layout?: string } | null;
+  composition: { body: string; elements: string[]; layout?: string; count?: number; trunk?: 'solid' | 'hollow' } | null;
   paletteName: string;
   palette: Palette;
   /** The body mesh alone, cheap to raycast for autofocus. */

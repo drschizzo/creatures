@@ -4,7 +4,7 @@ import { lerpColor, type Builder } from '../builder';
 import { COATS, type CoatKind, type Site, type Tones } from '../mix/coats';
 import { buildForm, type FormKind, type Probe } from '../mix/forms';
 import { layFrills, type Frills } from '../mix/frills';
-import { AUTO_LAYOUTS, BODIES, isBody, isElement, isLayout, layoutFits, MAX_ELEMENTS, type BodyKind, type Layout } from '../mix/catalog';
+import { AUTO_LAYOUTS, BODIES, trunkFits, isBody, isElement, isLayout, layoutFits, MAX_ELEMENTS, type BodyKind, type Layout } from '../mix/catalog';
 import { layScales, type ScaleCoat } from '../mix/scales';
 import type { Archetype } from '../types';
 
@@ -44,6 +44,9 @@ export interface Composition {
   elements: CoatKind[];
   /** The layout asked for, or the one drawn (once built). */
   layout?: Layout;
+  /** How many of what the body counts (once built: what it has), and a trunk rising from it. */
+  count?: number;
+  trunk?: 'solid' | 'hollow';
 }
 
 /**
@@ -90,7 +93,9 @@ export function buildHybride(b: Builder) {
   const roles = [pal.p1, pal.p2, pal.p3];
   const tones: Tones[] = coats.map((_, k) => ({ main: roles[k % 3], second: roles[(k + 1) % 3], accent: roles[(k + 2) % 3], deep: pal.p4 }));
   const flesh = lerpColor(pal.p4, pal.p2, 0.3).multiplyScalar(0.55);
-  const form = buildForm(b, body, flesh);
+  const trunk = b.p.trunk && trunkFits(body) ? b.p.trunk : undefined;
+  const form = buildForm(b, body, flesh, { count: b.p.count, trunk });
+  b.composition = { ...b.composition, count: form.count, trunk };
 
   // The unit spacing: about 3 800 elements whatever the size of the body.
   const area = surfaceArea(form.geo);
@@ -196,7 +201,7 @@ export function buildHybride(b: Builder) {
     b.statics.push(...scales.statics);
   }
   b.coatDepth = depth;
-  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { body, elements, form: formKind, layout, coats, u: +u.toFixed(4), roots: pts.length, frills: frills?.roots.length ?? 0, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
+  (globalThis as unknown as { hybridInfo: object }).hybridInfo = { body, elements, form: formKind, layout, count: form.count, trunk, coats, u: +u.toFixed(4), roots: pts.length, frills: frills?.roots.length ?? 0, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
   // Understory: small grains of the body's colour between the roots of everything above.
   b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, where: frills ? (p) => frills.clear(p, u * 0.5, u * 0.5) : undefined, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
 }

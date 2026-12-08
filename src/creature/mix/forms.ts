@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildLobes, buildTube, type Lobe } from '../../geometry';
-import { jitterDir, UP, type Builder } from '../builder';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildLobes, buildRevolve, buildTube, type Lobe } from '../../geometry';
+import { jitterDir, lerpColor, UP, type Builder } from '../builder';
 import { growLobes, openness } from '../archetypes/lobes';
-import type { BodyKind } from './catalog';
+import { BODIES, trunkFits, type BodyKind } from './catalog';
 
 /**
  * Bodies for the hybrids (archetypes/hybride.ts): the shapes of the archetypes, built apart from
@@ -11,7 +12,7 @@ import type { BodyKind } from './catalog';
  * spine (the contraction wave) to the builder and says, for any point of its surface, where on
  * the body it is (Probe) and how much room an element standing there has (open).
  */
-export type FormKind = 'buds' | 'blob' | 'string' | 'coil' | 'star' | 'stalk';
+export type FormKind = 'buds' | 'blob' | 'string' | 'coil' | 'star' | 'stalk' | 'sheet';
 
 export interface Probe {
   /** Which part of the body (a bud, a ball of the string, an arm; 0 for the core or a lone tube). */
@@ -42,7 +43,21 @@ export interface Form {
   axes?: { pts: THREE.Vector3[]; r: number[] }[];
   /** Its balls and the way each one's crown faces (the same). */
   lobes?: { c: THREE.Vector3; r: number; pole: THREE.Vector3 }[];
+  /** How many of what the body counts (its buds, arms, balls, turns…: BODIES[…].count) it has. */
+  count?: number;
 }
+
+/** What may be asked of a body: how many of its parts, and a trunk rising from it. */
+export interface BodyOptions {
+  count?: number | null;
+  /** A trunk rising from it: a solid neck coated like the rest, or the trompe's hollow bell, bare. */
+  trunk?: TrunkKind | null;
+}
+export type TrunkKind = 'solid' | 'hollow';
+
+/** The count asked for, within the body's range, or the one the seed drew. */
+let asked: number | null = null;
+const countOf = (drawn: number) => (asked == null ? drawn : asked);
 
 /** A tube part: its centre line and radii, for the probes (union of balls along it). */
 interface Axis {
@@ -163,14 +178,16 @@ function nearAxis(A: Axis, p: THREE.Vector3) {
  */
 function buds(b: Builder, kind: 'anemone' | 'pompom' | 'urchin' | 'blob'): Form {
   const { rng } = b;
+  // (Core and count drawn first, as the seed always drew them; the count asked for replaces it.)
+  let core: number, count: number;
   const lobes: Lobe[] =
     kind === 'anemone'
-      ? growLobes(b, rng.range(0.6, 0.68), rng.int(6, 8) + b.traitInt(0, -3, 2), { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 })
+      ? ((core = rng.range(0.6, 0.68)), (count = countOf(rng.int(6, 8) + b.traitInt(0, -3, 2))), growLobes(b, core, count, { size: [0.58, 0.78], chain: [1, 2], reach: 1.45 }))
       : kind === 'pompom'
-        ? growLobes(b, rng.range(0.85, 1.05), rng.int(3, 5) + b.traitInt(0, -2, 2), { size: [0.5, 0.8], chain: [1, 3], reach: 1.2 })
+        ? ((core = rng.range(0.85, 1.05)), (count = countOf(rng.int(3, 5) + b.traitInt(0, -2, 2))), growLobes(b, core, count, { size: [0.5, 0.8], chain: [1, 3], reach: 1.2 }))
         : kind === 'urchin'
-          ? growLobes(b, rng.range(0.8, 0.95), rng.int(2, 4) + b.traitInt(0, -1, 2), { size: [0.74, 1.0], chain: [1, 2], reach: 2.1 })
-          : growLobes(b, rng.range(1.15, 1.35), rng.int(2, 3), { size: [0.45, 0.65], chain: [1, 2], reach: 1 });
+          ? ((core = rng.range(0.8, 0.95)), (count = countOf(rng.int(2, 4) + b.traitInt(0, -1, 2))), growLobes(b, core, count, { size: [0.74, 1.0], chain: [1, 2], reach: 2.1 }))
+          : ((core = rng.range(1.15, 1.35)), (count = countOf(rng.int(2, 3))), growLobes(b, core, count, { size: [0.45, 0.65], chain: [1, 2], reach: 1 }));
   b.pushBody(buildLobes(lobes, b.lumps(1.2, 0.05), (_p, out) => out.copy(flesh)));
   const geo = mergeGeometries(b.body);
   const poles = lobes.map((l, i) => (i === 0 ? jitterDir(UP, 0.5, rng) : jitterDir(l.c.clone().normalize(), 0.35, rng)));
@@ -178,6 +195,7 @@ function buds(b: Builder, kind: 'anemone' | 'pompom' | 'urchin' | 'blob'): Form 
   return {
     geo,
     girth: lobes[0].r,
+    count,
     lobes: lobes.map((l, i) => ({ c: l.c, r: l.r, pole: poles[i] })),
     probe(p) {
       let best = 0, w = 0;
@@ -205,7 +223,7 @@ function buds(b: Builder, kind: 'anemone' | 'pompom' | 'urchin' | 'blob'): Form 
 /** A string of balls pinched between them (chenille). */
 function string(b: Builder): Form {
   const { rng } = b;
-  const balls = rng.int(3, 5), R = rng.range(0.62, 0.74), L = balls * R * 1.75;
+  const balls = countOf(rng.int(3, 5)), R = rng.range(0.62, 0.74), L = balls * R * 1.75;
   const sag = rng.range(-0.5, 0.5), bend = rng.range(-0.9, 0.9), ph = rng() * 6.28;
   const N = 40 * balls;
   const sizes = Array.from({ length: balls }, () => rng.range(0.82, 1.1));
@@ -217,13 +235,17 @@ function string(b: Builder): Form {
   }
   b.addSpine(pts);
   const form = tubeForm(b, [{ pts, r, part: 0, crown: 'up' }], R);
-  return { ...form, probe: (p, n) => ({ ...form.probe(p, n), part: Math.min(balls - 1, Math.floor(form.probe(p, n).along * balls)) }) };
+  return { ...form, count: balls, probe: (p, n) => ({ ...form.probe(p, n), part: Math.min(balls - 1, Math.floor(form.probe(p, n).along * balls)) }) };
 }
 
 /** A tube coiled like a conch (helix), snaking (volants) or bent into an arch (arche). */
 function coil(b: Builder, shape: 'conch' | 'snake' | 'arch'): Form {
   const { rng } = b;
-  const N = 220, R = rng.range(0.42, 0.55), ph = rng() * 6.28, turns = rng.range(1.2, 1.5);
+  const R = rng.range(0.42, 0.55), ph = rng() * 6.28, drawnTurns = rng.range(1.2, 1.5);
+  // (The count: the conch's whole turns, the snake's bends; the snake drawn has about two.)
+  const turns = shape === 'conch' && asked != null ? asked + drawnTurns - 1 : drawnTurns;
+  const bends = shape === 'snake' ? countOf(2) : 2;
+  const N = Math.round(220 * Math.max(1, turns / 1.5, bends / 2.5));
   const pts: THREE.Vector3[] = [], r: number[] = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
@@ -232,7 +254,9 @@ function coil(b: Builder, shape: 'conch' | 'snake' | 'arch'): Form {
       pts.push(new THREE.Vector3(Math.cos(a) * Rt, (t - 0.5) * turns * 2.3, Math.sin(a) * Rt));
       r.push(R * (0.45 + 0.75 * Math.sin(Math.PI * Math.pow(t, 0.8)) ** 0.6));
     } else if (shape === 'snake') {
-      pts.push(new THREE.Vector3((t - 0.5) * 5.6, 0.9 * Math.sin(t * Math.PI * 2.1 + ph), 0.7 * Math.cos(t * Math.PI * 1.7 + ph * 1.3)));
+      // (Two bends as the volants have them; more, on a longer snake.)
+      const f = bends === 2 ? 1 : bends / 2, len = bends === 2 ? 1 : 0.75 + 0.125 * bends;
+      pts.push(new THREE.Vector3((t - 0.5) * 5.6 * len, 0.9 * Math.sin(t * Math.PI * 2.1 * f + ph), 0.7 * Math.cos(t * Math.PI * 1.7 * f + ph * 1.3)));
       r.push(R * (0.8 + 0.2 * Math.sin(Math.PI * t)) * Math.min(1, Math.sqrt(Math.min(t, 1 - t) / 0.04)));
     } else {
       const a = (t - 0.5) * Math.PI * 1.15;
@@ -241,7 +265,8 @@ function coil(b: Builder, shape: 'conch' | 'snake' | 'arch'): Form {
     }
   }
   b.addSpine(pts);
-  return tubeForm(b, [{ pts, r, part: 0, crown: shape === 'conch' ? 'out' : 'up' }], R);
+  const form = tubeForm(b, [{ pts, r, part: 0, crown: shape === 'conch' ? 'out' : 'up' }], R);
+  return { ...form, count: shape === 'conch' ? Math.max(1, Math.round(turns - 0.3)) : shape === 'snake' ? bends : undefined };
 }
 
 /**
@@ -250,7 +275,7 @@ function coil(b: Builder, shape: 'conch' | 'snake' | 'arch'): Form {
  */
 function star(b: Builder, branching: boolean): Form {
   const { rng } = b;
-  const core = branching ? rng.range(0.55, 0.7) : rng.range(0.85, 1), count = branching ? rng.int(3, 5) : rng.int(5, 8);
+  const core = branching ? rng.range(0.55, 0.7) : rng.range(0.85, 1), count = countOf(branching ? rng.int(3, 5) : rng.int(5, 8));
   const droop = branching ? rng.range(-0.15, 0.2) : rng.range(-0.75, -0.35), curl = (branching ? rng.range(0.1, 0.5) : rng.range(0.6, 1.3)) * (rng.chance(0.5) ? 1 : -1), reach = branching ? rng.range(1.7, 2.2) : rng.range(2, 2.8);
   const N = 40;
   const axes: Axis[] = [{ pts: [new THREE.Vector3()], r: [core], part: 0, crown: 'up' }];
@@ -294,7 +319,7 @@ function star(b: Builder, branching: boolean): Form {
   b.pushBody(buildLobes([{ c: new THREE.Vector3(), r: core }], b.lumps(1.2, 0.04), (_p, out) => out.copy(flesh)));
   const form = tubeForm(b, axes, core * 0.4);
   // (Arms report how far out they are; the core is 0.)
-  return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, along: q.part === 0 ? 0 : q.along }; } };
+  return { ...form, count, probe: (p, n) => { const q = form.probe(p, n); return { ...q, along: q.part === 0 ? 0 : q.along }; } };
 }
 
 /** A lumpy body lying down, its neck rising from one end and flaring into a bell (trompe). */
@@ -340,8 +365,307 @@ function stalk(b: Builder): Form {
   return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, part: q.along > t1 ? 1 : 0 }; } };
 }
 
+/**
+ * A wide sheet, thick in the middle and thinner to its rounded rim: lobed round its edge, waving
+ * up and down as it goes round, cupped or domed. Elements grow on both faces and round the rim;
+ * its parts are its lobes; the frills run round its rim.
+ */
+function sheet(b: Builder): Form {
+  const { rng } = b;
+  const k = countOf(rng.int(4, 6));
+  const R = rng.range(2.0, 2.4), lobe = rng.range(0.12, 0.2), ph = rng() * 6.28, ph2 = rng() * 6.28;
+  const c = rng.range(0.14, 0.18), swell = rng.range(0.8, 1.3);
+  // (The waves no tighter than a radius of about 1.1 in their troughs, wave · (waves / R)²: long
+  // elements standing in a tighter trough close in on one another.)
+  const waves = k + (rng.chance(0.5) ? k : 0), wave = Math.min(rng.range(0.28, 0.42), 0.9 * (R / waves) ** 2), cup = rng.range(-0.25, 0.55);
+  // (Stood up like a sea fan, its face to the camera's usual place (stage.ts) and a little up:
+  // edge on, a sheet reads as a slab.)
+  const face = new THREE.Vector3(-4.23, -1.55, -10.6).normalize().multiplyScalar(0.8).add(new THREE.Vector3(rng.range(-0.25, 0.25), rng.range(0.35, 0.55), rng.range(-0.25, 0.25))).normalize();
+  const tilt = new THREE.Quaternion().setFromUnitVectors(UP, face).multiply(new THREE.Quaternion().setFromAxisAngle(UP, rng() * 6.28));
+  const untilt = tilt.clone().invert();
+  const local = (p: THREE.Vector3) => _t.copy(p).applyQuaternion(untilt);
+  // Rim of the flat part, height of the mid-surface, half thickness: by angle and distance out.
+  const rim = (th: number) => R * (1 + lobe * Math.cos(k * th + ph)) - c;
+  const W = (r: number, th: number) => (r / R) ** 2 * (wave * Math.cos(waves * th + ph2) + cup);
+  const half = (r: number, rf: number) => c * (1 + swell * (1 - Math.min(1, r / rf) ** 2));
+  const NT = 288, NR = 44, NA = 14;
+  const pos: number[] = [], index: number[] = [];
+  let rows = 0;
+  for (let i = 0; i <= NT; i++) {
+    const th = (i / NT) * Math.PI * 2, rf = rim(th), cs = Math.cos(th), sn = Math.sin(th);
+    const put = (r: number, y: number) => pos.push(r * cs, y + W(r, th), r * sn);
+    // Over the top from the middle out, round the rim, and back under.
+    for (let j = 0; j <= NR; j++) {
+      const r = rf * Math.sqrt(j / NR);
+      put(r, half(r, rf));
+    }
+    for (let j = 1; j < NA; j++) {
+      const a = Math.PI / 2 - (j / NA) * Math.PI;
+      put(rf + c * Math.cos(a), c * Math.sin(a));
+    }
+    for (let j = NR; j >= 0; j--) {
+      const r = rf * Math.sqrt(j / NR);
+      put(r, -half(r, rf));
+    }
+    rows = 2 * (NR + 1) + NA - 1;
+  }
+  // (Faces turned outwards: a triangle of the top, halfway out, must face up.)
+  const P = (i: number) => new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+  const t0 = NR >> 1, A = P(t0), Bv = P(t0 + 1), D = P(t0 + rows);
+  const flip = new THREE.Vector3().subVectors(Bv, A).cross(new THREE.Vector3().subVectors(D, A)).y < 0;
+  for (let i = 0; i < NT; i++)
+    for (let j = 0; j < rows - 1; j++) {
+      const a = i * rows + j, d = a + rows;
+      if (flip) index.push(a, d, a + 1, a + 1, d, d + 1);
+      else index.push(a, a + 1, d, a + 1, d + 1, d);
+    }
+  let g: THREE.BufferGeometry = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g = mergeVertices(g);
+  g.computeVertexNormals();
+  const n = g.getAttribute('position').count;
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [flesh.r, flesh.g, flesh.b][i % 3]), 3));
+  g.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(n).fill(0.15), 1));
+  g.applyQuaternion(tilt);
+  b.pushBody(g);
+  const geo = mergeGeometries(b.body);
+
+  // The wave runs out from the middle along each lobe (gently: a wide sheet folds under a full
+  // wave, and the elements on its face crowd together).
+  b.spineSource = new THREE.Vector3();
+  for (let j = 0; j < k; j++) {
+    const th = (j * Math.PI * 2 - ph) / k, rf = rim(th);
+    b.addSpine(Array.from({ length: 24 }, (_, i) => new THREE.Vector3(Math.cos(th) * rf * (i / 23), W(rf * (i / 23), th), Math.sin(th) * rf * (i / 23)).applyQuaternion(tilt)), 0.5);
+  }
+  /** Signed distance to the sheet, roughly (the mid-surface's slope taken into account). */
+  const sd = (q: THREE.Vector3) => {
+    const p = local(q);
+    const r = Math.hypot(p.x, p.z), th = Math.atan2(p.z, p.x), rf = rim(th);
+    const y = p.y - W(Math.min(r, rf + c), th);
+    if (r > rf) return Math.hypot(r - rf, y) - c;
+    const e = 0.02, gx = (W(Math.hypot(p.x + e, p.z), Math.atan2(p.z, p.x + e)) - W(r, th)) / e, gz = (W(Math.hypot(p.x, p.z + e), Math.atan2(p.z + e, p.x)) - W(r, th)) / e;
+    return (Math.abs(y) - half(r, rf)) / Math.sqrt(1 + gx * gx + gz * gz);
+  };
+  const M = 240;
+  const rimLine = Array.from({ length: M + 1 }, (_, i) => {
+    const th = (i / M) * Math.PI * 2, rf = rim(th);
+    return new THREE.Vector3(Math.cos(th) * rf, W(rf, th), Math.sin(th) * rf).applyQuaternion(tilt);
+  });
+  return {
+    geo,
+    girth: c * 2,
+    count: k,
+    axes: [{ pts: rimLine, r: rimLine.map(() => c * 0.98) }],
+    probe(q, nrm) {
+      const p = local(q), r = Math.hypot(p.x, p.z), th = Math.atan2(p.z, p.x);
+      const part = (((Math.round((k * th + ph) / (Math.PI * 2)) % k) + k) % k);
+      return { part, along: THREE.MathUtils.clamp(r / (rim(th) + c), 0, 1), crown: _d.copy(nrm).applyQuaternion(untilt).y };
+    },
+    open(p, nrm, h) {
+      _q.copy(p).addScaledVector(nrm, h);
+      return THREE.MathUtils.clamp(sd(_q) / h, 0.4, 1);
+    },
+    buried: () => false,
+    skin: sd,
+    flow(q) {
+      const p = local(q), r = Math.hypot(p.x, p.z);
+      return { dir: new THREE.Vector3(p.x, 0, p.z).applyQuaternion(tilt), rank: r / (rim(Math.atan2(p.z, p.x)) + c) };
+    },
+  };
+}
+
+/**
+ * A trunk grown on any body (trompe's): a neck rising from its highest outer point, curving over
+ * and flaring into a bell. The neck is one more part of the body, the far end of it.
+ */
+function trunkSite(base: Form, prefer?: THREE.Vector3) {
+  const pos = base.geo.getAttribute('position'), nor = base.geo.getAttribute('normal');
+  const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute), mid = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()).length() / Math.sqrt(3);
+  // Where it rises from: high and out, on open skin facing up.
+  const v = new THREE.Vector3(), nv = new THREE.Vector3(), at = new THREE.Vector3(), atN = new THREE.Vector3();
+  let best = -Infinity;
+  for (let i = 0; i < pos.count; i += 11) {
+    v.fromBufferAttribute(pos, i);
+    nv.fromBufferAttribute(nor, i);
+    if (nv.y < 0.35 || base.buried(v)) continue;
+    // (And where the skin already faces the way the trunk will go: rising across a slope, one side
+    // of its foot stood out of the body.)
+    const s = v.y - mid.y + 0.6 * Math.hypot(v.x - mid.x, v.z - mid.z) + 0.3 * nv.y + (prefer ? 1.2 * size * 0.25 * nv.dot(prefer) : 0);
+    if (s > best) (best = s), at.copy(v), atN.copy(nv);
+  }
+  const out = new THREE.Vector3(at.x - mid.x, 0, at.z - mid.z);
+  if (out.lengthSq() < 1e-4) out.set(atN.x, 0, atN.z);
+  if (out.lengthSq() < 1e-4) out.set(1, 0, 0);
+  out.normalize();
+  return { at, atN, out, size };
+}
+
+function withTrunk(b: Builder, base: Form): Form {
+  const { rng } = b;
+  const { at, atN, out, size } = trunkSite(base);
+  const L = size * rng.range(0.4, 0.5), rs = THREE.MathUtils.clamp(size * 0.055, 0.13, 0.24), bell = rs * rng.range(2.4, 2.9);
+  const P0 = at.clone().addScaledVector(atN, -rs * 1.3), P1 = at.clone().addScaledVector(atN, L * 0.35);
+  const P2 = at.clone().addScaledVector(UP, L * 0.75).addScaledVector(out, L * 0.3), P3 = at.clone().addScaledVector(UP, L * 0.72).addScaledVector(out, L * 0.85);
+  const curve = new THREE.CubicBezierCurve3(P0, P1, P2, P3);
+  const N = 160;
+  const pts = curve.getSpacedPoints(N);
+  const smax = (a: number, c: number, k: number) => 0.5 * (a + c + Math.sqrt((a - c) ** 2 + k * k));
+  const r = pts.map((_, i) => {
+    const t = i / N;
+    return smax(rs * (1.2 - 0.25 * t), bell * Math.pow(THREE.MathUtils.smoothstep(t, 0.78, 1), 1.6), rs * 0.3) * Math.min(1, Math.sqrt((1 - t) / 0.02 + 1e-6));
+  });
+  b.addSpine(pts);
+  b.pushBody(buildTube(pts, r, { radial: 40, color: (_t, o) => o.copy(flesh), thin: () => 0.03, capStart: true, capEnd: true }));
+  const geo = mergeGeometries(b.body);
+  const neck: Axis = { pts, r, part: base.probe(at, atN).part + 1, crown: 'up' };
+  const a0 = base.probe(at, atN).along;
+  const onNeck = (p: THREE.Vector3) => overTube(neck, p) < base.skin(p);
+  return {
+    ...base,
+    geo,
+    axes: [...(base.axes ?? []), { pts, r }],
+    probe(p, n) {
+      if (!onNeck(p)) return base.probe(p, n);
+      let at = 0, d = Infinity;
+      for (let i = 0; i < pts.length; i += 2) {
+        const e = p.distanceToSquared(pts[i]);
+        if (e < d) (d = e), (at = i);
+      }
+      const t = at / N;
+      return { part: neck.part, along: THREE.MathUtils.lerp(a0, a0 > 0.5 || a0 === 0 ? 1 : 0, t), crown: n.y };
+    },
+    open(p, n, h) {
+      _q.copy(p).addScaledVector(n, h);
+      return Math.min(base.open(p, n, h), THREE.MathUtils.clamp(overTube(neck, _q) / h, 0.4, 1));
+    },
+    buried(p) {
+      return onNeck(p) ? base.skin(p) < -0.02 * rs : base.buried(p) || nearAxis(neck, p) < -0.02 * rs;
+    },
+    skin: (p) => Math.min(base.skin(p), overTube(neck, p)),
+    flow(p, n) {
+      if (!onNeck(p)) return base.flow(p, n);
+      let at = 0, d = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const e = p.distanceToSquared(pts[i]);
+        if (e < d) (d = e), (at = i);
+      }
+      return { dir: new THREE.Vector3().subVectors(pts[Math.min(N, at + 1)], pts[Math.max(0, at - 1)]), rank: 1 + at / N };
+    },
+  };
+}
+
+/**
+ * The trompe's trunk on any body: a ribbed neck rising from the body's highest outer point, straight,
+ * flaring into a bell that opens up and towards the eye, hollow down into the neck (a deep well,
+ * ripples inside, shaded as it sinks). It is bare, like the trompe's: no element grows on it, and
+ * the body's own keep clear of it (it is not in the form's geometry; the physics holds the
+ * flexible ones off it with spheres down its axis).
+ */
+function withHollowTrunk(b: Builder, base: Form): Form {
+  const { rng, pal } = b;
+  // (Its mouth turned towards the eye, as the trompe's: rising straight up, only the outside of
+  // the cup showed. It rises from where the skin already faces that way, nearly along the skin's
+  // normal: across a slope, one side of its foot stood out of the body.)
+  const toEye = new THREE.Vector3(-4.23, 0, -10.6).normalize();
+  const D = toEye.clone().multiplyScalar(0.95).addScaledVector(UP, 0.45).normalize();
+  const { at, atN, size } = trunkSite(base, D);
+  const A = atN.clone().multiplyScalar(0.75).addScaledVector(D, 0.6).normalize();
+  const L = size * rng.range(0.42, 0.52), rNeck = THREE.MathUtils.clamp(size * 0.085, 0.18, 0.32), rRim = rNeck * rng.range(2.0, 2.4), wall = rNeck * 0.14;
+  // (Its foot goes down into the body, closed like a bulb, never deeper than the body is thick
+  // there: through a thin sheet it came out the other side.)
+  let deep = 0;
+  const step = rNeck * 0.1;
+  while (deep < rNeck * 2.6 && base.skin(_q.copy(at).addScaledVector(A, -(deep + step))) < 0) deep += step;
+  const x0 = -Math.max(rNeck * 0.3, deep * 0.75), xNeck = L * 0.45, xRim = L;
+  const xFloor = Math.max(rNeck * 0.6, xNeck * 0.4), depth = Math.min(rNeck * 0.6, xFloor * 0.8);
+  const flare = (x: number) => rNeck + (rRim - rNeck) * Math.pow(THREE.MathUtils.clamp((x - xNeck) / (xRim - xNeck), 0, 1), 2.1);
+  // (Its foot flares into the body, as the trompe's grows out of its heap: a plain cylinder met
+  // the skin at a sharp edge.)
+  const outer = (x: number) => (flare(x) + rNeck * 0.9 * Math.pow(1 - THREE.MathUtils.smoothstep(x, x0 * 0.3, xNeck * 0.75), 2)) * Math.sqrt(THREE.MathUtils.smoothstep(x, x0, x0 * 0.4));
+  const nOut = 90, nLip = 8, nIn = 110, nFloor = 20;
+  const ribs = rng.int(26, 34), twist = rng.range(0.7, 1.3) * (rng.chance(0.5) ? 1 : -1), rph = rng() * 6.28, ripples = rng.range(30, 38);
+  const white = new THREE.Color(1, 1, 1);
+  const deepC = lerpColor(pal.p4, pal.p2, 0.3), pinkC = lerpColor(pal.p2, white, 0.25), milk = lerpColor(pal.p1, white, 0.55);
+  const stretch = (xRim - xFloor) / ((xRim - xNeck) * 0.5);
+  const profile = (i: number, a: number, c: THREE.Color) => {
+    if (i < nOut) {
+      // Outside: ribs swirling round the neck, pale on their crests, dying out on the flare.
+      const x = x0 + ((xRim - x0) * i) / (nOut - 1);
+      const f = THREE.MathUtils.smoothstep(x, xNeck * 0.95, xRim);
+      const ridge = Math.pow(0.5 + 0.5 * Math.cos(a * ribs + twist * 5 * (x / rNeck) * 0.3 + 1.3 * Math.sin(x * 2.3 + rph)), 1.6);
+      c.copy(pinkC).lerp(milk, ridge * (1 - 0.6 * f) * 0.9 + 0.45 * (1 - f)).lerp(pal.p2, 0.35 * f * (1 - ridge));
+      c.multiplyScalar(0.62 + 0.38 * ridge * (1 - 0.5 * f) + 0.2 * f);
+      // (Its foot in the body's colour, the ribs fading into it.)
+      const foot = 1 - THREE.MathUtils.smoothstep(x, x0 * 0.2, xNeck * 0.55);
+      c.lerp(flesh, foot * 0.85);
+      return { x, r: outer(x) + rNeck * (0.12 - 0.09 * f) * (ridge - 0.5) * (1 - foot), thin: 0.55 + 0.35 * f };
+    }
+    if (i < nOut + nLip) {
+      const th = ((i - nOut + 1) / (nLip + 1)) * Math.PI;
+      c.copy(pinkC).lerp(pal.p3, 0.35);
+      return { x: xRim + Math.sin(th) * wall * 0.5, r: rRim - wall * 0.5 + Math.cos(th) * wall * 0.5, thin: 0.7 };
+    }
+    // Inside: ripples round the throat, deep down dark, pink towards the lip.
+    let x: number, r: number, t: number;
+    if (i < nOut + nLip + nIn) {
+      t = (i - nOut - nLip) / (nIn - 1);
+      x = xRim + (xFloor - xRim) * t;
+      r = flare(x) - wall;
+      t *= 0.75;
+    } else {
+      const th = ((i - nOut - nLip - nIn + 1) / nFloor) * (Math.PI / 2);
+      x = xFloor - depth * Math.sin(th);
+      r = (flare(xFloor) - wall) * Math.cos(th);
+      t = 0.75 + 0.25 * (th / (Math.PI / 2));
+    }
+    const ridge = 0.5 + 0.5 * Math.sin(t * ripples * stretch + 1.6 * Math.sin(a * 2 + rph) + 0.9 * Math.sin(a * 5 - t * 6 + rph * 2));
+    const lipward = 1 - THREE.MathUtils.smoothstep(t * stretch, 0.02, 0.5);
+    c.copy(deepC).lerp(lerpColor(pal.p4, pal.p1, 0.55), 0.55 * ridge * (1 - 0.5 * lipward)).lerp(pinkC, lipward * 0.85);
+    c.multiplyScalar(0.8 + 0.25 * ridge);
+    // (How much of the sky the wall does not see down the well: aOcc, as on the trompe.)
+    const h = (0.6 * (xRim - x)) / Math.max(flare(x) - wall, rNeck * 0.3);
+    return { x, r: Math.max(0, r - rNeck * 0.08 * (ridge - 0.5) * Math.min(1, r / (rNeck * 0.4))), thin: 0.95, occ: h / Math.sqrt(h * h + 4) };
+  };
+  b.pushBody(buildRevolve({ rows: nOut + nLip + nIn + nFloor, radial: 200, origin: at, axis: A, vertex: profile }));
+  // The contraction runs up it from the body to the mouth.
+  b.addSpine(Array.from({ length: 30 }, (_, i) => at.clone().addScaledVector(A, (xRim * i) / 29)), 0.7);
+  // The flexible elements are held off it.
+  for (let x = Math.max(0, x0 * 0.5); x < xRim * 0.9; x += outer(x) * 0.5) b.statics.push({ root: at.clone().addScaledVector(A, x), offset: new THREE.Vector3(), radius: outer(x) * 0.92 });
+  /** Height over the trunk's outer wall (its mouth taken as closed). */
+  const _p = new THREE.Vector3();
+  const over = (p: THREE.Vector3) => {
+    _p.subVectors(p, at);
+    const x = _p.dot(A), rad = Math.sqrt(Math.max(0, _p.lengthSq() - x * x));
+    if (x < x0) return Infinity;
+    if (x > xRim) return Math.hypot(x - xRim, Math.max(0, rad - rRim));
+    return rad - outer(x);
+  };
+  return {
+    ...base,
+    open(p, n, h) {
+      _q.copy(p).addScaledVector(n, h);
+      return Math.min(base.open(p, n, h), THREE.MathUtils.clamp(over(_q) / h, 0.4, 1));
+    },
+    buried: (p) => base.buried(p) || over(p) < 0.05 * rNeck,
+    skin: (p) => Math.min(base.skin(p), over(p)),
+  };
+}
+
 /** A body of the catalog (mix/catalog.ts), each as the specimen it comes from grows it. */
-export function buildForm(b: Builder, body: BodyKind, color: THREE.Color): Form {
+export function buildForm(b: Builder, body: BodyKind, color: THREE.Color, o: BodyOptions = {}): Form {
+  const range = BODIES[body].count;
+  asked = range && o.count != null ? THREE.MathUtils.clamp(Math.round(o.count), range.min, range.max) : null;
+  const form = bodyOf(b, body, color);
+  asked = null;
+  if (!o.trunk || !trunkFits(body)) return form;
+  // (Framed a little wider: the trunk reaches out of the body's frame.)
+  b.fit = 0.88;
+  return o.trunk === 'hollow' ? withHollowTrunk(b, form) : withTrunk(b, form);
+}
+
+function bodyOf(b: Builder, body: BodyKind, color: THREE.Color): Form {
   flesh = color;
   switch (body) {
     case 'cluster':
@@ -368,6 +692,8 @@ export function buildForm(b: Builder, body: BodyKind, color: THREE.Color): Form 
       return stalk(b);
     case 'trunk':
       return trunk(b);
+    case 'sheet':
+      return sheet(b);
   }
 }
 

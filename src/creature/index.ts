@@ -23,6 +23,7 @@ import { buildArche } from './archetypes/arche';
 import { buildVolants } from './archetypes/volants';
 import { buildEcailles } from './archetypes/ecailles';
 import { buildTrompe } from './archetypes/trompe';
+import { buildHybride, hybridParents } from './archetypes/hybride';
 
 export { understorySettings } from './builder';
 export { pruneDebug } from './fit';
@@ -41,6 +42,8 @@ const PREFERRED_PALETTES: Record<Archetype, string[]> = {
   volants: ['corolle', 'corolle', 'peche', 'lavande'],
   ecailles: ['nacre', 'nacre', 'peche', 'cobalt', 'calice', 'jade'],
   trompe: ['calice', 'calice', 'peche', 'corolle'],
+  // (Its parents' palettes: see resolveArchetype.)
+  hybride: [],
 };
 
 const BUILDERS: Record<Archetype, (b: Builder) => void> = {
@@ -56,6 +59,7 @@ const BUILDERS: Record<Archetype, (b: Builder) => void> = {
   volants: buildVolants,
   ecailles: buildEcailles,
   trompe: buildTrompe,
+  hybride: buildHybride,
 };
 
 /**
@@ -104,8 +108,13 @@ function curvatureRadius(geo: THREE.BufferGeometry): Float32Array {
 
 export function resolveArchetype(p: CreatureParams): { archetype: Archetype; paletteName: string } {
   const rng = createRng(p.seed ^ 0x5bd1e995);
-  const archetype = p.archetype === 'auto' ? rng.pick(ARCHETYPES) : p.archetype;
-  let paletteName = p.palette === 'auto' || !PALETTE_NAMES.includes(p.palette) ? rng.pick(PREFERRED_PALETTES[archetype]) : p.palette;
+  // (Drawn among the archetypes that existed before the hybrids, so old links keep their
+  // creature; with variety, a quarter of the seeds are hybrids instead, from a stream of their own.)
+  let archetype: Archetype = p.archetype === 'auto' ? rng.pick(ARCHETYPES.filter((a) => a !== 'hybride')) : p.archetype;
+  if (p.archetype === 'auto' && p.variety > 0 && createRng(p.seed ^ 0x3c6ef372)() < 0.25) archetype = 'hybride';
+  // (A hybrid takes after either parent.)
+  const preferred = archetype === 'hybride' ? hybridParents(p.seed, p.parents).flatMap((a) => PREFERRED_PALETTES[a]) : PREFERRED_PALETTES[archetype];
+  let paletteName = p.palette === 'auto' || !PALETTE_NAMES.includes(p.palette) ? rng.pick(preferred) : p.palette;
   // With variety, an automatic palette strays from the type's own now and then (any palette suits
   // any type: their roles are generic). Drawn after the others, so they keep their values.
   if (p.palette === 'auto' && p.variety > 0) {
@@ -385,6 +394,7 @@ export function generateCreature(params: CreatureParams): Creature {
     group,
     physics,
     archetype,
+    parents: b.parents,
     paletteName,
     palette: pal,
     counts,

@@ -51,6 +51,9 @@ let paletteChosen = false;
   } else if (h.has('seed')) params.palette = 'auto';
   // (Links from before traits existed have no v: their creatures are built as they were.)
   if (h.has('seed')) params.variety = Math.min(1, Math.max(0, Number(h.get('v')) || 0));
+  // A hybrid's parents, when chosen (#type=hybride&mix=urchin,anemone): kept for new seeds.
+  const mix = h.get('mix');
+  params.parents = mix ? mix.split(',') : null;
 }
 
 if (shot) {
@@ -104,11 +107,12 @@ function regenerate() {
   });
   // (The figures are for the comparison mode; the interface names the creature, ui.ts.)
   hud.textContent = shot ? `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('en-US')} instances · ${ms} ms` : '';
-  ui?.update({ seed: params.seed, archetype: creature.archetype, paletteName: creature.paletteName, askedType: params.archetype, askedPalette: params.palette, dark: creature.palette.dark });
+  ui?.update({ seed: params.seed, archetype: creature.archetype, paletteName: creature.paletteName, askedType: params.archetype, askedPalette: params.palette, dark: creature.palette.dark, parents: creature.parents });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
+  if (params.archetype === 'hybride' && params.parents?.length === 2) hash.set('mix', params.parents.join(','));
   // In comparison mode the URL keeps naming the shot, so a reload brings the same comparison back.
   if (!shot) history.replaceState(null, '', `#${hash}`);
 }

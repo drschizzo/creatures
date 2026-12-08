@@ -21,7 +21,8 @@ npm run dev
 - URL hash `#seed=7&type=anemone&palette=cobalt` reproduces a creature
 - "Exporter PNG (x2)" saves a high-resolution image
 
-Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`, `urchin`, `chenille`, `arche`, `volants`, `ecailles`, `trompe`.
+Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`, `urchin`, `chenille`, `arche`, `volants`, `ecailles`, `trompe`, `hybride` (a cross of two of the others: `#type=hybride&mix=helix,anemone`;
+with variety > 0, a quarter of the auto seeds are hybrids).
 
 ## How it works
 

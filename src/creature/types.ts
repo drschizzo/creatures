@@ -8,7 +8,7 @@ import type { CoatPhysics } from '../physics';
  * surface. Colour comes from smooth fields (zones, waving bands) plus a base→tip gradient per
  * element, which is what gives the reference film its organised, "grown" look.
  */
-export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa', 'urchin', 'chenille', 'arche', 'volants', 'ecailles', 'trompe'] as const;
+export const ARCHETYPES = ['anemone', 'straws', 'helix', 'pompom', 'dendrite', 'medusa', 'urchin', 'chenille', 'arche', 'volants', 'ecailles', 'trompe', 'hybride'] as const;
 export type Archetype = (typeof ARCHETYPES)[number];
 
 export interface CreatureParams {
@@ -24,6 +24,8 @@ export interface CreatureParams {
    * it was before traits existed (the film shots, the owner's opening creature, old links).
    */
   variety: number;
+  /** For a hybrid: the two archetypes it crosses, body first (null or absent: drawn from the seed). */
+  parents?: string[] | null;
 }
 
 export const DEFAULT_PARAMS: CreatureParams = {
@@ -42,6 +44,8 @@ export interface Creature {
   group: THREE.Group;
   physics: CoatPhysics;
   archetype: Archetype;
+  /** For a hybrid: the archetypes it crosses, body first. */
+  parents: [Archetype, Archetype] | null;
   paletteName: string;
   palette: Palette;
   /** The body mesh alone, cheap to raycast for autofocus. */

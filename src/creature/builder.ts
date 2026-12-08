@@ -12,7 +12,7 @@ import { capsuleRadius, pruneFlexible } from './fit';
 
 /** How far (as a share of its length) a stem may lean over the understory at its height. */
 const LEAN = 0.45;
-import type { CreatureParams } from './types';
+import type { Archetype, CreatureParams } from './types';
 
 /**
  * What an archetype builds a creature with: the body's geometry, Poisson-disk scatter of its
@@ -75,6 +75,8 @@ export class Builder {
   /** The skeleton the contraction wave runs along (spine.ts), and where it starts (the first point given, unless set). */
   spine: SpineBranch[] = [];
   spineSource: THREE.Vector3 | null = null;
+  /** For a hybrid: the archetypes it crosses (archetypes/hybride.ts). */
+  parents: [Archetype, Archetype] | null = null;
   /** Set once the flexible elements have been pruned (the understory does it before sowing). */
   pruned = false;
 

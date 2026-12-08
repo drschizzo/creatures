@@ -44,6 +44,21 @@ on the next frame; shots can override `render` per shot in `src/shots.ts`.
 
 ## Where things stand (2026-12-07, twelfth and thirteenth sessions)
 
+**Hybrids (2026-12-08; owner: "prépare les mix entre créatures").** New archetype `hybride`
+(`archetypes/hybride.ts`) on two new libraries: `mix/forms.ts` rebuilds each archetype's body
+apart (buds, blob, string, coil, star, stalk; each with `probe` → part/along/crown, `open(h)` for
+room above a root, `buried` for roots inside another tube) and `mix/coats.ts` its elements as
+coats placing one element per site (fingers, spines, fur, straws, beads, rods, cups, heap,
+knobs, drums). The mother gives the body, both parents give coats (2, or 3 on sides / parts /
+bands), laid in zones: crowns, patches, bands, sides, ends or whole parts, with elements
+shortened near zone borders. Unit spacing aims at ~3 800 roots whatever the body. Parents come
+from the seed (`seed ^ 0x6a09e667`) or `mix=a,b`; auto picks a hybrid for 25 % of seeds only
+when variety > 0 (variety 0 and the shots are unchanged: they name their archetype).
+Measured on seeds 1–12: maxPenetration settled 0.0003–0.0018 (seed 11 peaks 0.0041 during the
+first second, then ≤ 0.0011); 4 000–26 000 instances; build 0.8–2.5 s, bake 0.16–0.5 s.
+Gaps: scales cannot be a coat yet (ecailles gives only its stalk and beads); no parent picker
+in the UI (hash only); stars with cups/knobs are the slowest (2.3–2.5 s) and the busiest.
+
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
 `scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a

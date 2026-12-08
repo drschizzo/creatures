@@ -1,0 +1,235 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildLobes, buildTube, type Lobe } from '../../geometry';
+import { jitterDir, UP, type Builder } from '../builder';
+import { growLobes, openness } from '../archetypes/lobes';
+
+/**
+ * Bodies for the hybrids (archetypes/hybride.ts): the shapes of the archetypes, built apart from
+ * their coats so that any coat can be grown on any of them. Each one pushes its geometry and its
+ * spine (the contraction wave) to the builder and says, for any point of its surface, where on
+ * the body it is (Probe) and how much room an element standing there has (open).
+ */
+export type FormKind = 'buds' | 'blob' | 'string' | 'coil' | 'star' | 'stalk';
+
+export interface Probe {
+  /** Which part of the body (a bud, a ball of the string, an arm; 0 for the core or a lone tube). */
+  part: number;
+  /** 0 at the root of the body (its core, its foot, one end), 1 at its far end. */
+  along: number;
+  /** 1 where the surface faces away from its part's centre the way that part points (a bud's crown, the top of a ball, the outside of a coil), -1 opposite. */
+  crown: number;
+}
+
+export interface Form {
+  geo: THREE.BufferGeometry;
+  /** Typical radius of the parts. */
+  girth: number;
+  probe(p: THREE.Vector3, n: THREE.Vector3): Probe;
+  /** 1 on open convex ground, down to 0.4 where elements h long from facing surfaces would meet. */
+  open(p: THREE.Vector3, n: THREE.Vector3, h: number): number;
+  /** True for a point of one part's surface buried in another part (the arms start inside the core). */
+  buried(p: THREE.Vector3): boolean;
+}
+
+/** A tube part: its centre line and radii, for the probes (union of balls along it). */
+interface Axis {
+  pts: THREE.Vector3[];
+  r: number[];
+  part: number;
+  /** Outward reference for the crown: the tube's own way (null: up). */
+  crown: 'up' | 'out' | 'tip';
+}
+
+const _q = new THREE.Vector3(), _d = new THREE.Vector3();
+/** The body's colour, what shows between the elements (set by buildForm). */
+let flesh = new THREE.Color();
+
+/** Probes, openness and burial for a body made of tube parts (and balls: a one-point axis). */
+function tubeForm(b: Builder, axes: Axis[], girth: number): Form {
+  b.pushBody(mergeGeometries(axes.filter((a) => a.pts.length > 1).map((a) => buildTube(a.pts, a.r, { radial: 40, color: (_t, out) => out.copy(flesh), thin: () => 0.03, capStart: true, capEnd: true }))));
+  const geo = mergeGeometries(b.body);
+  /** Signed distance to the union of balls, and the nearest axis point (which axis, which index). */
+  const near = (p: THREE.Vector3, skip = -1) => {
+    let best = Infinity, ax = 0, at = 0;
+    for (let k = 0; k < axes.length; k++) {
+      if (k === skip) continue;
+      const A = axes[k];
+      const step = A.pts.length > 120 ? 2 : 1;
+      for (let i = 0; i < A.pts.length; i += step) {
+        const d = p.distanceTo(A.pts[i]) - A.r[i];
+        if (d < best) (best = d), (ax = k), (at = i);
+      }
+    }
+    return { d: best, ax, at };
+  };
+  return {
+    geo,
+    girth,
+    probe(p, n) {
+      const { ax, at } = near(p);
+      const A = axes[ax];
+      const along = A.pts.length > 1 ? at / (A.pts.length - 1) : 0;
+      let crown = n.y;
+      if (A.crown === 'out') crown = n.dot(_q.set(A.pts[at].x, 0, A.pts[at].z).normalize());
+      else if (A.crown === 'tip' && A.pts.length > 1) crown = n.dot(_d.subVectors(A.pts[A.pts.length - 1], A.pts[0]).normalize());
+      return { part: A.part, along, crown };
+    },
+    open(p, n, h) {
+      // How far the tip of an element h long would stand from the body, against h.
+      _q.copy(p).addScaledVector(n, h);
+      return THREE.MathUtils.clamp(near(_q).d / h, 0.4, 1);
+    },
+    buried(p) {
+      const own = near(p).ax;
+      return axes.some((A, k) => k !== own && nearAxis(A, p) < -0.02 * girth);
+    },
+  };
+}
+
+function nearAxis(A: Axis, p: THREE.Vector3) {
+  let best = Infinity;
+  for (let i = 0; i < A.pts.length; i++) best = Math.min(best, p.distanceTo(A.pts[i]) - A.r[i]);
+  return best;
+}
+
+/** Budding balls (anemone, urchin, pompom): a core with chains of shrinking buds. */
+function buds(b: Builder, few: boolean): Form {
+  const { rng } = b;
+  const lobes: Lobe[] = few
+    ? growLobes(b, rng.range(1.15, 1.35), rng.int(2, 3), { size: [0.45, 0.65], chain: [1, 2], reach: 1 })
+    : growLobes(b, rng.range(0.72, 0.88), rng.int(3, 6), { size: [0.55, 0.85], chain: [1, 3], reach: 1.5 });
+  b.pushBody(buildLobes(lobes, b.lumps(1.2, 0.05), (_p, out) => out.copy(flesh)));
+  const geo = mergeGeometries(b.body);
+  const poles = lobes.map((l, i) => (i === 0 ? jitterDir(UP, 0.5, rng) : jitterDir(l.c.clone().normalize(), 0.35, rng)));
+  const extent = Math.max(...lobes.map((l) => l.c.length() + l.r));
+  return {
+    geo,
+    girth: lobes[0].r,
+    probe(p) {
+      let best = 0, w = 0;
+      for (let i = 0; i < lobes.length; i++) {
+        const q = (lobes[i].r * lobes[i].r) / (_q.subVectors(p, lobes[i].c).lengthSq() + 1e-9);
+        if (q > w) (w = q), (best = i);
+      }
+      return { part: best, along: THREE.MathUtils.clamp(p.length() / extent, 0, 1), crown: _q.subVectors(p, lobes[best].c).normalize().dot(poles[best]) };
+    },
+    open: (p, n, h) => openness(lobes, p, n, h),
+    buried: () => false,
+  };
+}
+
+/** A string of balls pinched between them (chenille). */
+function string(b: Builder): Form {
+  const { rng } = b;
+  const balls = rng.int(3, 5), R = rng.range(0.62, 0.74), L = balls * R * 1.75;
+  const sag = rng.range(-0.5, 0.5), bend = rng.range(-0.9, 0.9), ph = rng() * 6.28;
+  const N = 40 * balls;
+  const sizes = Array.from({ length: balls }, () => rng.range(0.82, 1.1));
+  const pts: THREE.Vector3[] = [], r: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = Math.min(balls - 1e-6, t * balls), k = Math.floor(u);
+    pts.push(new THREE.Vector3((t - 0.5) * L, sag * Math.cos(t * Math.PI * 1.3 + ph), bend * Math.sin((t - 0.5) * Math.PI)));
+    r.push(R * sizes[k] * (0.3 + 0.7 * Math.pow(Math.sin(Math.PI * (u - k)), 0.5)));
+  }
+  b.addSpine(pts);
+  const form = tubeForm(b, [{ pts, r, part: 0, crown: 'up' }], R);
+  return { ...form, probe: (p, n) => ({ ...form.probe(p, n), part: Math.min(balls - 1, Math.floor(form.probe(p, n).along * balls)) }) };
+}
+
+/** A tube coiled like a conch, snaking, or bent into an arch (helix, volants, arche). */
+function coil(b: Builder): Form {
+  const { rng } = b;
+  const shape = rng.pick(['conch', 'snake', 'arch'] as const);
+  const N = 220, R = rng.range(0.42, 0.55), ph = rng() * 6.28, turns = rng.range(1.2, 1.5);
+  const pts: THREE.Vector3[] = [], r: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    if (shape === 'conch') {
+      const a = t * turns * Math.PI * 2, Rt = 1.25 * (1.2 - 0.55 * t);
+      pts.push(new THREE.Vector3(Math.cos(a) * Rt, (t - 0.5) * turns * 2.3, Math.sin(a) * Rt));
+      r.push(R * (0.45 + 0.75 * Math.sin(Math.PI * Math.pow(t, 0.8)) ** 0.6));
+    } else if (shape === 'snake') {
+      pts.push(new THREE.Vector3((t - 0.5) * 5.6, 0.9 * Math.sin(t * Math.PI * 2.1 + ph), 0.7 * Math.cos(t * Math.PI * 1.7 + ph * 1.3)));
+      r.push(R * (0.8 + 0.2 * Math.sin(Math.PI * t)) * Math.min(1, Math.sqrt(Math.min(t, 1 - t) / 0.04)));
+    } else {
+      const a = (t - 0.5) * Math.PI * 1.15;
+      pts.push(new THREE.Vector3(Math.sin(a) * 2.3, Math.cos(a) * 2.3 - 1.4, 0.3 * Math.sin(t * 5 + ph)));
+      r.push(R * 1.1 * (0.85 + 0.15 * Math.cos((t - 0.5) * Math.PI * 2)));
+    }
+  }
+  b.addSpine(pts);
+  return tubeForm(b, [{ pts, r, part: 0, crown: shape === 'conch' ? 'out' : 'up' }], R);
+}
+
+/** A core with arms curling away from it (medusa, dendrite). */
+function star(b: Builder): Form {
+  const { rng } = b;
+  const core = rng.range(0.7, 0.9), count = rng.int(4, 7);
+  const droop = rng.range(-0.5, 0.35), curl = rng.range(0.4, 1.3) * (rng.chance(0.5) ? 1 : -1), reach = rng.range(2, 2.8);
+  const N = 40;
+  const axes: Axis[] = [{ pts: [new THREE.Vector3()], r: [core], part: 0, crown: 'up' }];
+  b.spineSource = new THREE.Vector3();
+  b.addSpine([new THREE.Vector3()]);
+  for (let k = 0; k < count; k++) {
+    const a0 = ((k + rng.range(-0.2, 0.2)) / count) * Math.PI * 2;
+    const d = new THREE.Vector3(Math.cos(a0), rng.range(-0.15, 0.15), Math.sin(a0)).normalize();
+    const p = d.clone().multiplyScalar(core * 0.55);
+    const L = reach * rng.range(0.75, 1.1), r0 = core * rng.range(0.34, 0.42);
+    const pts: THREE.Vector3[] = [], r: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      pts.push(p.clone());
+      r.push(r0 * (1 - 0.68 * t));
+      d.applyAxisAngle(UP, (curl * (0.5 + t)) / N);
+      d.y += ((droop * 1.6) / N) * (0.3 + t);
+      d.normalize();
+      p.addScaledVector(d, L / N);
+    }
+    b.addSpine(pts);
+    axes.push({ pts, r, part: k + 1, crown: 'up' });
+  }
+  b.pushBody(buildLobes([{ c: new THREE.Vector3(), r: core }], b.lumps(1.2, 0.04), (_p, out) => out.copy(flesh)));
+  const form = tubeForm(b, axes, core * 0.4);
+  // (Arms report how far out they are; the core is 0.)
+  return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, along: q.part === 0 ? 0 : q.along }; } };
+}
+
+/** An egg on a stalk (ecailles' club, trompe's trunk turned upright). */
+function stalk(b: Builder): Form {
+  const { rng } = b;
+  const H = rng.range(4.4, 5.2), R = rng.range(0.85, 1.05), t1 = rng.range(0.38, 0.5), rs = R * rng.range(0.3, 0.38);
+  const lean = rng.range(-0.5, 0.5), sway = rng.range(0.3, 0.55), ph = rng() * 6.28;
+  const N = 200;
+  const pts: THREE.Vector3[] = [], r: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    pts.push(new THREE.Vector3(lean * t * t + sway * Math.sin(t * 3.4 + ph) * (1 - 0.6 * t), (t - 0.5) * H, 0.6 * sway * Math.cos(t * 2.7 + ph)));
+    const u = (t - t1) / (1 - t1);
+    const head = u <= 0 || u >= 1 ? 0 : R * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.65)), 0.75);
+    const stem = rs * Math.min(1, Math.sqrt(t / 0.03)) * (1 - 0.15 * t);
+    r.push(0.5 * (stem + head + Math.sqrt((stem - head) ** 2 + (R * 0.14) ** 2)));
+  }
+  b.addSpine([...pts].reverse());
+  const form = tubeForm(b, [{ pts, r, part: 0, crown: 'tip' }], R * 0.6);
+  return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, part: q.along > t1 ? 1 : 0 }; } };
+}
+
+export function buildForm(b: Builder, kind: FormKind, color: THREE.Color): Form {
+  flesh = color;
+  switch (kind) {
+    case 'buds':
+      return buds(b, false);
+    case 'blob':
+      return buds(b, true);
+    case 'string':
+      return string(b);
+    case 'coil':
+      return coil(b);
+    case 'star':
+      return star(b);
+    case 'stalk':
+      return stalk(b);
+  }
+}
+

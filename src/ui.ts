@@ -22,6 +22,7 @@ export const TYPE_NAMES: Record<Archetype, string> = {
   volants: 'Frills',
   ecailles: 'Scales',
   trompe: 'Trunk',
+  hybride: 'Hybrid',
 };
 
 const PALETTE_LABELS: Record<string, string> = {
@@ -54,6 +55,8 @@ export interface UiState {
   askedType: Archetype | 'auto';
   askedPalette: string;
   dark: boolean;
+  /** For a hybrid: the archetypes it crosses. */
+  parents?: [Archetype, Archetype] | null;
 }
 
 const ICONS = {
@@ -244,7 +247,7 @@ export function buildUi(h: UiHooks) {
       const changed = !state || state.seed !== s.seed || state.archetype !== s.archetype;
       state = s;
       document.body.classList.toggle('cm-dark', s.dark);
-      name.textContent = TYPE_NAMES[s.archetype];
+      name.textContent = s.parents ? `${TYPE_NAMES[s.parents[0]]} × ${TYPE_NAMES[s.parents[1]]}` : TYPE_NAMES[s.archetype];
       meta.textContent = `Specimen no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
       if (changed) {
         // The name comes in again for a new creature.

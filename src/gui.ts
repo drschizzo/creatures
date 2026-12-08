@@ -51,7 +51,7 @@ export function buildGui(h: GuiHooks): GUI {
 
   const fM = gui.addFolder('Motion');
   // (Its body's gait, or another one forced on it to compare: gaits.ts.)
-  fM.add(motion, 'gaitKind', { "its body's": 'body', 'from its shape': 'auto', jet: 'jet', screw: 'screw', cilia: 'cilia' }).name('gait').onChange(() => gaitHooks.replan());
+  fM.add(motion, 'gaitKind', { "its body's": 'body', 'from its shape': 'auto', jet: 'jet', screw: 'screw', cilia: 'cilia', fin: 'fin', rings: 'rings' }).name('gait').onChange(() => gaitHooks.replan());
   fM.add(motion, 'pulse', 0, 2.5, 0.01).name('contraction (mouth → tips)');
   fM.add(motion, 'pulseRate', 0, 1, 0.01).name('contraction rate (/s)');
   fM.add(motion, 'gait', 0, 2.5, 0.01).name('gait (undulation)');

@@ -20,9 +20,20 @@ import type { BodyKind } from './creature/mix/catalog';
  *  - **cilia** (buds, balls, a smooth mass: pompom, urchin): the body hardly moves; its coat rows
  *    it, every element beating, in metachronal waves that run over it, and it glides slowly,
  *    turning about its heading. Ctenophores, Volvox, ciliated larvae.
+ *  - **fin** (a wide sheet): its midline stays still and waves run back along both margins, as
+ *    a ray's or a swimming flatworm's. Polyclad flatworms, rays, cuttlefish fins.
+ *  - **rings** (balls in a row): the contraction runs from the head down the chain, ball after
+ *    ball, each one driving water back as it draws in. Salp chains, peristalsis.
+ *
+ * On top of its body's gait, what a composed creature carries may help (`assist`): a furred or
+ * rod-covered coat beats like cilia, a hollow trunk's bell jets with each contraction. And a
+ * jet with arms rows with them, each arm sweeping back from its root to its tip as it draws in.
  */
-export type GaitKind = 'auto' | 'jet' | 'screw' | 'cilia';
-export const GAIT_KINDS: GaitKind[] = ['auto', 'jet', 'screw', 'cilia'];
+export type GaitKind = 'auto' | 'jet' | 'screw' | 'cilia' | 'fin' | 'rings';
+export const GAIT_KINDS: GaitKind[] = ['auto', 'jet', 'screw', 'cilia', 'fin', 'rings'];
+
+/** Elements that beat like cilia when they cover a body (mix/catalog.ts). */
+const HAIRS = ['fur', 'rods', 'fingers'];
 
 export interface GaitPlan {
   kind: GaitKind;
@@ -44,9 +55,22 @@ export interface GaitPlan {
   spin: number;
   /** Ciliary beat: strokes per second at the usual cadence, waves along the body, sweep (element lengths). */
   beat: { rate: number; waves: number; sweep: number } | null;
+  /** Cycles of the contraction between its source and the farthest tip (how far behind the tips draw in). */
+  pulseLag: number;
+  /** For a fin: the normal of the sheet (creature space); its heading lies in the sheet, level. */
+  fin: THREE.Vector3 | null;
+  /** Rowing arms: how far their tips are swept back on each stroke, as a share of their reach (0 = none). */
+  flap: number;
+  /** Help from what it carries: thrust of a hollow trunk's jet added (share of a jet's), and of a beating coat. */
+  assist: { jet: number; beat: number };
 }
 
-const AUTO: GaitPlan = { kind: 'auto', heading: null, elevation: null, speed: 1, tau: 0.9, pulse: 1, pulseRate: 1, spin: 0, beat: null };
+const AUTO: GaitPlan = {
+  kind: 'auto', heading: null, elevation: null, speed: 0.8, tau: 1.8, pulse: 1, pulseRate: 1, spin: 0, beat: null,
+  pulseLag: 0.6, fin: null, flap: 0, assist: { jet: 0, beat: 0 },
+};
+/** A fresh plan from the defaults (its assist is its own). */
+const base = (o: Partial<GaitPlan>): GaitPlan => ({ ...AUTO, assist: { jet: 0, beat: 0 }, ...o });
 
 /** The gait the body calls for (`asked`: the one forced from the panel, 'auto' = the body's own). */
 export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 'body' = 'body'): GaitPlan {
@@ -58,19 +82,38 @@ export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 
     if (body === 'star' || body === 'trunk') kind = 'jet';
     else if (body === 'spiral') kind = 'screw';
     else if (body === 'lobed' || body === 'globes' || body === 'pebble') kind = 'cilia';
+    else if (body === 'sheet') kind = 'fin';
+    else if (body === 'chain') kind = 'rings';
   }
+  const plan = planFor(kind, creature, body);
+  // What it carries helps (only on a composed creature: the film's specimens keep their own gait).
+  const c = creature.composition;
+  if (c && asked === 'body' && !ribbon) {
+    if (c.trunk === 'hollow' && plan.kind !== 'jet') {
+      plan.assist.jet = 0.25;
+      plan.pulse = Math.max(plan.pulse, 1.3);
+    }
+    const hairs = c.elements.filter((e) => HAIRS.includes(e)).length / Math.max(1, c.elements.length);
+    if (hairs > 0 && plan.kind !== 'cilia' && plan.kind !== 'fin') {
+      plan.beat = { rate: 1.1, waves: 2.2, sweep: 0.3 * hairs };
+      plan.assist.beat = 0.2 * hairs;
+    }
+  }
+  return plan;
+}
+
+function planFor(kind: GaitKind, creature: Creature, body: BodyKind | undefined): GaitPlan {
   if (kind === 'screw') {
     const coil = coilOf(creature.skeleton.branches);
     // A tube that does not go round (the snake and the horseshoe the helix may be) cannot screw.
-    if (!coil) return { ...AUTO };
-    return {
-      kind, heading: coil.axis, elevation: 0.35, speed: 0.25, tau: 0.8, pulse: 0.35, pulseRate: 1,
+    if (!coil) return base({});
+    return base({
+      kind, heading: coil.axis, elevation: 0.35, speed: 0.25, tau: 1.4, pulse: 0.35, pulseRate: 1,
       // Advance per turn: its whole pitch (a fat coil grips the water as a screw grips wood; a
       // turn every twelve seconds or so at cruising speed, slower as it coasts). Slow and stately:
       // the owner found it turning too fast at 0.8 of the pitch and 0.35 of the speed (2026-12-08).
       spin: (coil.sense * Math.PI * 2) / Math.max(0.3, coil.pitch),
-      beat: null,
-    };
+    });
   }
   if (kind === 'jet') {
     const sk = creature.skeleton;
@@ -81,12 +124,51 @@ export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 
     for (const b of sk.branches) if (b.length > 1) { ends.add(b[b.length - 1]); n++; }
     const heading = n ? sk.source.clone().sub(ends.divideScalar(n)) : new THREE.Vector3(0, 1, 0);
     if (heading.lengthSq() < 1e-6) heading.set(0, 1, 0);
-    return { kind, heading: heading.normalize(), elevation: 0.85, speed: 0.75, tau: 1.1, pulse: 1.5, pulseRate: 1.7, spin: 0, beat: null };
+    // A head with arms rows with them as it draws in (medusa); a bell only jets.
+    return base({ kind, heading: heading.normalize(), elevation: 0.85, speed: 0.7, tau: 1.6, pulse: 1.5, pulseRate: 1.7, flap: body === 'star' ? 0.22 : 0 });
   }
   if (kind === 'cilia') {
-    return { kind, heading: null, elevation: null, speed: 0.45, tau: 1.6, pulse: 0.3, pulseRate: 1, spin: 0.22, beat: { rate: 2.4, waves: 2.2, sweep: 0.55 } };
+    return base({ kind, speed: 0.4, tau: 2.2, pulse: 0.3, spin: 0.22, beat: { rate: 1.1, waves: 2.2, sweep: 0.55 } });
   }
-  return { ...AUTO };
+  if (kind === 'fin') {
+    // Level in the sheet, across the way it faces (a sheet is stood up to face the camera).
+    const n = thinnest(creature.body.geometry.getAttribute('position') as THREE.BufferAttribute);
+    const heading = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), n);
+    if (heading.lengthSq() < 1e-4) heading.set(1, 0, 0).sub(n.clone().multiplyScalar(n.x));
+    return base({ kind, heading: heading.normalize(), speed: 0.5, tau: 2.0, pulse: 0.3, fin: n });
+  }
+  if (kind === 'rings') {
+    // Head first (the contraction starts there), ball after ball down the chain: a whole cycle
+    // from the first to the last, so that one ring is drawn in while the next lets go.
+    const sk = creature.skeleton;
+    let far = sk.source.clone(), most = 0;
+    for (const b of sk.branches) for (const q of b) if (q.distanceTo(sk.source) > most) { most = q.distanceTo(sk.source); far = q; }
+    const heading = sk.source.clone().sub(far);
+    if (heading.lengthSq() < 1e-6) heading.set(1, 0, 0);
+    return base({ kind, heading: heading.normalize(), elevation: 0.1, speed: 0.5, tau: 1.6, pulse: 1.4, pulseRate: 1.5, pulseLag: 1.0 });
+  }
+  return base({});
+}
+
+/** The direction a cloud of points is thinnest along (least principal axis): a sheet's normal. */
+function thinnest(pos: THREE.BufferAttribute): THREE.Vector3 {
+  const step = Math.max(1, Math.floor(pos.count / 4000));
+  const c = new THREE.Vector3();
+  let n = 0;
+  for (let i = 0; i < pos.count; i += step, n++) c.set(c.x + pos.getX(i), c.y + pos.getY(i), c.z + pos.getZ(i));
+  c.divideScalar(Math.max(1, n));
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+  for (let i = 0; i < pos.count; i += step) {
+    const x = pos.getX(i) - c.x, y = pos.getY(i) - c.y, z = pos.getZ(i) - c.z;
+    xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z;
+  }
+  // Power iteration on (trace − M), whose largest eigenvector is M's smallest.
+  const tr = xx + yy + zz;
+  const d = new THREE.Vector3(0.3, 1, 0.2).normalize();
+  for (let k = 0; k < 60; k++) {
+    d.set(tr * d.x - (xx * d.x + xy * d.y + xz * d.z), tr * d.y - (xy * d.x + yy * d.y + yz * d.z), tr * d.z - (xz * d.x + yz * d.y + zz * d.z)).normalize();
+  }
+  return d;
 }
 
 /**

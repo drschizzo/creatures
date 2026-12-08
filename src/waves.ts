@@ -54,6 +54,20 @@ export const waves = {
    * vector to its part's axis and its distance along the skeleton (aPulse, iPulse).
    */
   uPulse: { value: new THREE.Vector4() },
+  /**
+   * Fin (a sheet that swims by rippling its margins, motion.ts): xyz = the direction across the
+   * heading in the sheet's plane over its half-width; when set (w = 1) the gait's envelope is the
+   * square of the distance from the midline that way instead of the swimmer's, so the midline
+   * stays still and the waves run back along both margins.
+   */
+  uGaitFin: { value: new THREE.Vector4() },
+  /**
+   * Rowing (arms swept back with each contraction, motion.ts): xyz = the heading times how far the
+   * arms' tips are swept (creature units), w = 1 / the reach of the arms from the axis. The sweep
+   * grows with the square of the distance from the axis and follows the contraction wave
+   * (pulseAt), so each arm strokes from its root out to its tip.
+   */
+  uFlap: { value: new THREE.Vector4() },
   /** Phase of the stride, radians; advanced by motion.ts at its own cadence (not the ambient waves'). */
   uGaitPhase: { value: 0 },
   // Ribbon (a sheet built flat along x and rolled into meanders by the shader, see setRibbon):
@@ -144,6 +158,8 @@ uniform vec3 uGaitAxis, uGaitSide, uGaitUp, uGaitAmp, uGaitWave, uGaitCentre;
 uniform vec2 uGaitBend;
 uniform vec4 uPulse;
 uniform vec4 uGaitEnv;
+uniform vec4 uGaitFin;
+uniform vec4 uFlap;
 uniform vec4 uRibbon;
 uniform vec2 uRibbonX;
 uniform vec3 uRibbonZ, uRibbonL, uRibbonO;
@@ -204,6 +220,11 @@ vec3 gaitField( vec3 p, float flex ) {
   vec3 r = p - uAnchor;
   float dEnv;
   float env = mix( gaitEnvelope( p, dEnv ), flex, uGaitEnv.w );
+  if ( uGaitFin.w > 0.0 ) {
+    float a = dot( p - uGaitCentre, uGaitFin.xyz );
+    env = min( a * a, 1.5 );
+    dEnv = 0.0;
+  }
   float th = dot( r, uGaitWave ) + uGaitPhase;
   float s1 = sin( th ), c1 = cos( th ), s2 = sin( th + 1.3 ), c2 = cos( th + 1.3 );
   vec3 g = ( uGaitSide * ( s1 * uGaitAmp.x ) + uGaitUp * ( s2 * uGaitAmp.y ) + uGaitAxis * ( c1 * uGaitAmp.z ) ) * env;
@@ -222,6 +243,10 @@ vec3 gaitNormal( vec3 p, vec3 n ) {
   vec3 r = p - uAnchor;
   float dEnv;
   float c = mix( gaitEnvelope( p, dEnv ), waveFlex( p ), uGaitEnv.w ) * uSize * 0.022;
+  if ( uGaitFin.w > 0.0 ) {
+    float a = dot( p - uGaitCentre, uGaitFin.xyz );
+    c = min( a * a, 1.5 ) * uSize * 0.022;
+  }
   float th = dot( r, uGaitWave ) + uGaitPhase;
   float s1 = sin( th ), c1 = cos( th ), s2 = sin( th + 1.3 ), c2 = cos( th + 1.3 );
   vec3 q = p - uGaitCentre;
@@ -277,6 +302,14 @@ float pulseAt( float sigma ) {
   if ( u >= 1.0 ) return 0.0;
   float s = sin( 3.14159265 * pow( u, 0.6 ) );
   return s * s;
+}
+
+// Rowing (uFlap): how far the point at p, where the contraction wave stands at w, is swept back.
+vec3 flapDisp( vec3 p, float w ) {
+  vec3 q = p - uGaitCentre;
+  float a = dot( q, uGaitAxis );
+  float rho2 = max( 0.0, dot( q, q ) - a * a ) * uFlap.w * uFlap.w;
+  return -uFlap.xyz * ( min( rho2, 1.5 ) * pulseAt( w ) );
 }
 
 vec3 waveDisp( vec3 p ) {
@@ -472,6 +505,7 @@ const POSITION_DEFORM = /* glsl */ `
     if ( uPulse.z > 0.0 ) {
       float drawn = uPulse.z * pulseAt( iPulse.w );
       carried += iPulse.xyz * drawn;
+      if ( uFlap.w > 0.0 ) carried += flapDisp( coatRoot, iPulse.w );
       local *= 1.0 - max( drawn, uPulse.w * pulseAt( iPulse.w + 0.06 ) );
     }
     if ( uRibbon.z > 0.5 ) {
@@ -486,6 +520,7 @@ const POSITION_DEFORM = /* glsl */ `
     if ( frillOn > 0.5 ) transformed += frillMove + frillNrm * aFrill3.z * aFrill3.w;
     vec3 delta = waveDisp( transformed );
     if ( uPulse.z > 0.0 ) delta += aPulse.xyz * ( uPulse.z * pulseAt( aPulse.w ) );
+    if ( uFlap.w > 0.0 ) delta += flapDisp( transformed, aPulse.w );
     if ( uRibbon.z > 0.5 ) {
       float turn, curve;
       delta += ribbonPoint( transformed, turn, curve ) - transformed;

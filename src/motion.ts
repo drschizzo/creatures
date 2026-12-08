@@ -105,7 +105,11 @@ export class Locomotion {
   private spinAngle = 0;
   /** Turn rate about the heading (rad/s): a screw's comes from its writhing and has inertia. */
   private omega = 0;
+  /** Reach of rowing arms from the axis (creature units; 0 = it does not row). */
+  private flapReach = 0;
   private beatClock = 0;
+  /** Thrust as the body delivers it, smoothed. */
+  private fSmooth = 1;
   /** Thrust and speed along the heading last frame (debugging: creatureDebug.locomotion). */
   thrust = 0;
   speed = 0;
@@ -165,7 +169,7 @@ export class Locomotion {
     waves.uGaitCentre.value.copy(centre);
     // A swimmer bends about its spine (its cross-sections turn with the wave); a sheet or a stalk
     // on its foot keeps the shear, its folds closing and opening.
-    this.kappa = this.upright ? 0 : wave.dot(this.heading);
+    this.kappa = this.upright || this.plan?.fin ? 0 : wave.dot(this.heading);
     this.girth = this.upright ? 0 : extentAlong(geo.getAttribute('position') as THREE.BufferAttribute, centre, this.heading).reach;
     waves.uGaitBend.value.set(this.kappa, 0);
     waves.uGaitAxis.value.copy(this.heading);
@@ -198,23 +202,43 @@ export class Locomotion {
   private applyPlan(creature: Creature, centre: THREE.Vector3) {
     const plan = (this.plan = planGait(creature, waves.uRibbon.value.z > 0.5, motion.gaitKind));
     const wave = waves.uGaitWave.value, env = waves.uGaitEnv.value;
+    const pos = creature.body.geometry.getAttribute('position') as THREE.BufferAttribute;
+    waves.uGaitFin.value.set(0, 0, 0, 0);
+    waves.uFlap.value.set(0, 0, 0, 0);
+    this.flapReach = 0;
     if (plan.heading) {
       this.upright = false;
       this.heading.copy(plan.heading);
-      this.side.crossVectors(this.heading, Math.abs(this.heading.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
-      this.up.crossVectors(this.side, this.heading);
-      const ext = extentAlong(creature.body.geometry.getAttribute('position') as THREE.BufferAttribute, centre, this.heading);
+      if (plan.fin) {
+        // A fin's waves lift the margins out of the sheet: "up" is its normal.
+        this.up.copy(plan.fin).addScaledVector(this.heading, -plan.fin.dot(this.heading)).normalize();
+        this.side.crossVectors(this.heading, this.up).normalize();
+      } else {
+        this.side.crossVectors(this.heading, Math.abs(this.heading.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
+        this.up.crossVectors(this.side, this.heading);
+      }
+      const ext = extentAlong(pos, centre, this.heading);
       this.half = ext.half || 1;
       const half = this.half;
+      if (plan.flap > 0) this.flapReach = ext.reach;
       // A jet hardly undulates (its bell does the work, the arms trailing). A screw writhes: a
       // helical wave runs down the coil from its leading end, turning one way about the axis, and
       // the body turns the other way in reaction (as a spirochaete does): the wave's sense is
       // set against the turn that screws the coil forwards. (Side and up are a quarter turn
       // apart in the gait field, near enough: up → side is a turn about +heading.)
+      // A fin lifts its margins out of the sheet, a wave and a bit to a side; a chain of rings
+      // hardly undulates, its contraction does the work.
       if (plan.kind === 'jet') this.amp.set(0.45, 0.45, 0.9);
+      else if (plan.kind === 'fin') this.amp.set(0, 6, 0);
+      else if (plan.kind === 'rings') this.amp.set(0.9, 0.4, 0.3);
       else this.amp.set(-Math.sign(plan.spin || 1) * 1.6, 1.6, 0.15);
-      wave.copy(this.heading).multiplyScalar((Math.PI * (plan.kind === 'screw' ? 1.1 : 0.8)) / half);
+      const lengths = plan.kind === 'screw' ? 1.1 : plan.kind === 'fin' ? 1.3 : 0.8;
+      wave.copy(this.heading).multiplyScalar((Math.PI * lengths) / half);
       env.set(this.heading.x / half, this.heading.y / half, this.heading.z / half, 0);
+      if (plan.fin) {
+        const across = extentAlong(pos, centre, this.side).half || 1;
+        waves.uGaitFin.value.set(this.side.x / across, this.side.y / across, this.side.z / across, 1);
+      }
     } else if (plan.kind === 'cilia') {
       // Rowed by its coat: the body itself barely moves.
       this.amp.multiplyScalar(0.35);
@@ -252,12 +276,27 @@ export class Locomotion {
     this.pulseClock += dt * pulseRate;
     const ribbon = waves.uRibbon.value.z > 0.5;
     const pulseOn = ribbon ? 0 : motion.pulse * (plan?.pulse ?? 1) * Math.min(1, this.life / 2.5);
-    waves.uPulse.value.set(this.pulseClock, 0.6, 0.13 * Math.min(pulseOn, 1.6), 0.2 * Math.min(pulseOn, 1.6));
+    const lag = plan?.pulseLag ?? 0.6;
+    waves.uPulse.value.set(this.pulseClock, lag, 0.13 * Math.min(pulseOn, 1.6), 0.2 * Math.min(pulseOn, 1.6));
+    // The arms row with each contraction, from their roots out (flapDisp in waves.ts).
+    if (this.flapReach > 0) {
+      const sweep = plan!.flap * this.flapReach * Math.min(1, pulseOn) * Math.min(1, this.life / 2.5);
+      waves.uFlap.value.set(this.heading.x * sweep, this.heading.y * sweep, this.heading.z * sweep, 1 / this.flapReach);
+    }
+    // What a contraction drives out: the rate at which the body draws in where the wave stands
+    // (the closing counts, the refilling draws a little back), per cycle; its mean is about 1.
+    const jetAt = (sigma: number) => {
+      const dc = this.pulseClock - before;
+      if (dc <= 0) return 0;
+      const rise = (pulseAt(this.pulseClock - sigma * lag) - pulseAt(before - sigma * lag)) / dc;
+      return rise > 0 ? 1.8 * rise : 0.25 * rise;
+    };
     // Each contraction pushes the creature on, as a jet would (squeezed most near the source).
     const squeeze = pulseOn * (pulseAt(this.pulseClock - 0.1) - 0.3);
     // Effort: a few strong strokes, then it coasts (burst and coast, like most small swimmers).
     // (A jet's strokes are its bursts already.)
-    const effort = 1 + moving * (kind === 'jet' ? 0 : 0.42 * Math.sin(0.83 * t) + 0.2 * Math.sin(1.9 * t + 1.1) + 0.5 * squeeze);
+    // (Gentle: strong swings of effort read as jerks; the owner found it fast and jerky, 2026-12-08.)
+    const effort = 1 + moving * (kind === 'jet' ? 0 : 0.26 * Math.sin(0.61 * t) + 0.1 * Math.sin(1.37 * t + 1.1) + 0.2 * squeeze);
     this.stride += dt * Math.PI * 2 * motion.cadence * (0.6 + 0.4 * effort);
     const phase = (waves.uGaitPhase.value = this.stride);
     this.life += dt;
@@ -287,9 +326,13 @@ export class Locomotion {
     if (kind === 'jet') {
       // The bell drives water out as it closes (the contraction rising at its source) and draws
       // a little back in as it opens. Per cycle the closing adds up to 1: the mean thrust is 1.
-      const dc = this.pulseClock - before;
-      const rise = dc > 0 ? (pulseAt(this.pulseClock) - pulseAt(before)) / dc : 0;
-      f = Math.min(6, rise > 0 ? 1.8 * rise : 0.25 * rise) * bornS * Math.min(1, pulseOn);
+      f = Math.min(6, jetAt(0)) * bornS * Math.min(1, pulseOn);
+    } else if (kind === 'rings') {
+      // Each ring drives water back as it draws in, one after the other down the chain: the
+      // pushes overlap into a pulsing, steadier thrust.
+      let sum = 0;
+      for (let k = 0; k < 5; k++) sum += jetAt(k / 4);
+      f = Math.min(4, (sum / 5) * (0.8 + 0.2 * effort)) * bornS * Math.min(1, pulseOn);
     } else if (kind === 'screw') {
       // The writhing drives the turn: a torque that grows with the wave's amplitude, against the
       // water's drag on a spinning body; the turn follows with its inertia (it keeps turning a
@@ -312,6 +355,13 @@ export class Locomotion {
       const surge = effort * (this.amp.x >= this.amp.z ? 1 + 0.25 * Math.sin(2 * phase + 0.8) : 1 + 0.45 * Math.sin(phase + 0.8));
       f = surge * Math.abs(surge);
     }
+    // Help from what it carries: a hollow trunk's bell jets with each contraction, a hairy coat
+    // rows a little.
+    if (plan && plan.assist.jet > 0) f += plan.assist.jet * Math.min(6, jetAt(0)) * bornS * Math.min(1, pulseOn);
+    if (plan && plan.assist.beat > 0) f += plan.assist.beat * bornS * (0.75 + 0.25 * effort) ** 2;
+    // Muscles and water do not kick: the thrust swells and ebbs (a jet's stroke stays crisper).
+    this.fSmooth += (f - this.fSmooth) * (1 - Math.exp(-dt / (kind === 'jet' ? 0.25 : 0.6)));
+    f = this.fSmooth;
     this.thrust = f;
     this.spinAngle += dt * spinRate;
     if (plan?.beat) {

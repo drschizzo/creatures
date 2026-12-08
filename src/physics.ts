@@ -198,8 +198,9 @@ class WaveTable {
   private refresh() {
     const a = waves.uAnchor.value, w = waves.uGaitWave.value, env = waves.uGaitEnv.value;
     const C = waves.uGaitCentre.value, S = waves.uGaitSide.value, U = waves.uGaitUp.value, A = waves.uGaitAxis.value;
+    const fin = waves.uGaitFin.value, finOn = fin.w > 0;
     const now = [a.x, a.y, a.z, waves.uReach.value, waves.uSize.value, w.x, w.y, w.z, env.x, env.y, env.z, env.w,
-      C.x, C.y, C.z, S.x, S.y, S.z, U.x, U.y, U.z, A.x, A.y, A.z, 0, 0, 0];
+      C.x, C.y, C.z, S.x, S.y, S.z, U.x, U.y, U.z, A.x, A.y, A.z, fin.x, fin.y, fin.z];
     if (now.every((v, i) => v === this.sig[i])) return;
     this.sig.set(now);
     const { points, data } = this;
@@ -223,10 +224,12 @@ class WaveTable {
       const dTail = u > 0 && u < 1 ? (-0.3 + 2.2 * uc) * (-0.5 * (env.x * A.x + env.y * A.y + env.z * A.z)) : 0;
       const th = rx * w.x + ry * w.y + rz * w.z;
       data[o + 12] = flex;
-      data[o + 13] = tail + (flex - tail) * env.w;
+      // (A fin: the square of the distance from the midline, gaitField in waves.ts.)
+      const across = qx * fin.x + qy * fin.y + qz * fin.z;
+      data[o + 13] = finOn ? Math.min(across * across, 1.5) : tail + (flex - tail) * env.w;
       data[o + 14] = Math.sin(th);
       data[o + 15] = Math.cos(th);
-      data[o + 16] = dTail * (1 - env.w);
+      data[o + 16] = finOn ? 0 : dTail * (1 - env.w);
       data[o + 17] = qx * S.x + qy * S.y + qz * S.z;
       data[o + 18] = qx * U.x + qy * U.y + qz * U.z;
     }
@@ -1103,11 +1106,12 @@ export class CoatPhysics {
         const ph = beat.x - beat.y * ((root[o] - C.x) * A.x + (root[o + 1] - C.y) * A.y + (root[o + 2] - C.z) * A.z);
         const u = ph / (Math.PI * 2) - Math.floor(ph / (Math.PI * 2));
         let sweep: number, low = 0;
-        if (u < 0.3) {
-          const v = u / 0.3;
+        // (A power stroke of 0.4 of the beat: shorter, it reads as a twitch at this size.)
+        if (u < 0.4) {
+          const v = u / 0.4;
           sweep = -1 + 2 * v * v * (3 - 2 * v);
         } else {
-          const v = (u - 0.3) / 0.7;
+          const v = (u - 0.4) / 0.6;
           sweep = 1 - 2 * v * v * (3 - 2 * v);
           low = Math.sin(Math.PI * v);
         }

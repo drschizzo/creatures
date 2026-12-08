@@ -37,6 +37,8 @@ export interface CreatureParams {
    * factors on the creature's own size ([1, 1] or absent: as the seed builds it).
    */
   sizes?: Partial<Record<string, [number, number]>> | null;
+  /** Per kind of element: a factor on its share of the body (1 or absent: as the layout gives it). */
+  shares?: Partial<Record<string, number>> | null;
   /** For the first crosses' links: the two archetypes crossed, body first (null or absent: drawn from the seed). */
   parents?: string[] | null;
 }

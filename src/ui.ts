@@ -61,6 +61,8 @@ export interface UiHooks {
   setLayout(value: Layout | 'auto'): void;
   /** The range of sizes of one kind of element, as factors ([1, 1]: as the seed builds it). */
   setSize(kind: CoatKind, range: [number, number]): void;
+  /** A factor on the share of the body one kind of element takes (1: as the layout gives it). */
+  setShare(kind: CoatKind, factor: number): void;
   /** Builds the changes waiting in the dock, all at once. */
   apply(): void;
   /** Drops the changes waiting in the dock. */
@@ -96,6 +98,8 @@ export interface UiState {
   askedPalette: string;
   /** The size range asked for each kind of element (absent: [1, 1]). */
   sizes: Partial<Record<CoatKind, [number, number]>>;
+  /** The share factor asked for each kind of element (absent: 1). */
+  shares: Partial<Record<CoatKind, number>>;
   /** Changes are waiting to be applied: the dock shows them, the creature is still the old one. */
   pending: boolean;
   dark: boolean;
@@ -105,6 +109,9 @@ export interface UiState {
 const SIZE_MIN = 0.3, SIZE_MAX = 2, SIZE_STEP = 0.05;
 const fmtSize = (x: number) => `×${(+x.toFixed(2)).toString()}`;
 const isDefault = (r?: [number, number]) => !r || (r[0] === 1 && r[1] === 1);
+/** The share factors the share slider steps through, 1 in the middle. */
+const SHARES = [0.25, 0.33, 0.5, 0.67, 1, 1.5, 2, 3, 4];
+const shareStep = (w: number) => SHARES.reduce((best, x, i) => (Math.abs(Math.log(x / w)) < Math.abs(Math.log(SHARES[best] / w)) ? i : best), 4);
 
 /** "Cluster of Tubes & Frills", "Star of Cups, Beads & Fur". */
 export function compositionName(body: BodyKind, elements: CoatKind[]) {
@@ -258,9 +265,13 @@ export function buildUi(h: UiHooks) {
     return { row, input, value };
   };
   const sizeLo = sizeRow('min'), sizeHi = sizeRow('max');
+  // (And its share of the body, against the other elements: shown when there are others.)
+  const share = sizeRow('share');
+  Object.assign(share.input, { min: '0', max: String(SHARES.length - 1), step: '1' });
+  share.row.title = 'How much of the body this element takes, against the others';
   const sizeReset = el('button', 'cm-btn cm-size-reset', 'Reset');
-  sizeReset.title = 'Back to the sizes the seed draws';
-  sizeBox.append(sizeHead, sizeLo.row, sizeHi.row, sizeReset);
+  sizeReset.title = 'Back to the sizes and share the seed draws';
+  sizeBox.append(sizeHead, sizeLo.row, sizeHi.row, share.row, sizeReset);
   const elPopHead = el('div', 'cm-pop-head');
   elPop.append(sizeBox, elPopHead);
   for (const k of ELEMENT_KINDS) {
@@ -393,12 +404,16 @@ export function buildUi(h: UiHooks) {
   /** The size sliders on the range of this kind. */
   const showSize = (k: CoatKind) => {
     const [lo, hi] = state?.sizes[k] ?? [1, 1];
-    sizeHead.textContent = `Size of the ${ELEMENTS[k].label.toLowerCase()}`;
+    const w = state?.shares[k] ?? 1, others = (state?.elements.length ?? 0) > 1;
+    sizeHead.textContent = `${others ? 'Size and share' : 'Size'} of the ${ELEMENTS[k].label.toLowerCase()}`;
     sizeLo.input.value = String(lo);
     sizeHi.input.value = String(hi);
     sizeLo.value.textContent = fmtSize(lo);
     sizeHi.value.textContent = fmtSize(hi);
-    sizeReset.disabled = lo === 1 && hi === 1;
+    share.row.hidden = !others;
+    share.input.value = String(shareStep(w));
+    share.value.textContent = fmtSize(w);
+    sizeReset.disabled = lo === 1 && hi === 1 && w === 1;
   };
   const sizeKind = () => (state && replacing >= 0 ? state.elements[replacing] : undefined);
   // (While dragging: the other end follows so that min ≤ max; the range is sent on release.)
@@ -415,7 +430,14 @@ export function buildUi(h: UiHooks) {
   sizeHi.input.oninput = () => onSlide('hi');
   sizeLo.input.onchange = () => { const k = sizeKind(); if (k) h.setSize(k, onSlide('lo')); };
   sizeHi.input.onchange = () => { const k = sizeKind(); if (k) h.setSize(k, onSlide('hi')); };
-  sizeReset.onclick = () => { const k = sizeKind(); if (k) h.setSize(k, [1, 1]); };
+  share.input.oninput = () => (share.value.textContent = fmtSize(SHARES[Number(share.input.value)]));
+  share.input.onchange = () => { const k = sizeKind(); if (k) h.setShare(k, SHARES[Number(share.input.value)]); };
+  sizeReset.onclick = () => {
+    const k = sizeKind();
+    if (!k) return;
+    h.setSize(k, [1, 1]);
+    h.setShare(k, 1);
+  };
 
   bodyPick.onclick = () => setOpen(bodyPop);
   layoutPick.onclick = () => setOpen(layoutPop);

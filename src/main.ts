@@ -16,13 +16,14 @@ import { createRng, randomSeed } from './rng';
 import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi, type Slot } from './ui';
-import { GENES, sizeRange, type Composition, type Parent } from './creature/archetypes/hybride';
+import { GENES, shareOf, sizeRange, type Composition, type Parent } from './creature/archetypes/hybride';
 import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, isLayout, MAX_ELEMENTS, trunkFits, type BodyKind } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
 import type { Layout } from './creature/mix/catalog';
 import { waves } from './waves';
 
 type Sizes = Partial<Record<CoatKind, [number, number]>>;
+type Shares = Partial<Record<CoatKind, number>>;
 
 /**
  * Entry point: the current creature, the frame loop and the wiring between the parts
@@ -68,6 +69,8 @@ let paletteChosen = false;
   params.trunk = trunk === 'hollow' ? 'hollow' : trunk === '1' || trunk === 'solid' ? 'solid' : null;
   // The size range of each kind of element (#sz=straws:0.6-1.4,fur:1-1.8).
   params.sizes = parseSizes(h.get('sz'));
+  // The share of the body each kind of element takes, as a factor (#sh=fur:2,straws:0.5).
+  params.shares = parseShares(h.get('sh'));
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
   // The parts kept (#lock=body,elements), on what the link names.
@@ -85,6 +88,22 @@ function parseSizes(text: string | null): Sizes | null {
     if (isElement(k) && Number.isFinite(lo) && Number.isFinite(hi)) out[k] = sizeRange([lo, hi]);
   }
   return Object.keys(out).length ? out : null;
+}
+/** "fur:2,straws:0.5" → the share factors it names. */
+function parseShares(text: string | null): Shares | null {
+  const out: Shares = {};
+  for (const part of (text ?? '').split(',')) {
+    const [k, w] = part.split(':');
+    if (isElement(k) && w && Number.isFinite(Number(w))) out[k] = shareOf(Number(w));
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** The share factors that change something, for the link. */
+function formatShares(shares: Shares | null | undefined): string {
+  return Object.entries(shares ?? {})
+    .filter(([, w]) => w != null && w !== 1)
+    .map(([k, w]) => `${k}:${+w!.toFixed(2)}`)
+    .join(',');
 }
 /** The ranges that change something, for the link. */
 function formatSizes(sizes: Sizes | null | undefined): string {
@@ -183,6 +202,7 @@ function syncUi() {
       paletteName: d && d.palette !== 'auto' ? d.palette : creature.paletteName,
       askedPalette: d ? d.palette : params.palette,
       sizes: (d ? d.sizes : params.sizes) ?? {},
+      shares: (d ? d.shares : params.shares) ?? {},
       pending: !!d,
       dark: creature.palette.dark,
     });
@@ -198,6 +218,8 @@ function syncUi() {
     if (c.trunk) hash.set('trunk', c.trunk);
     const sz = formatSizes(params.sizes);
     if (sz) hash.set('sz', sz);
+    const sh = formatShares(params.shares);
+    if (sh) hash.set('sh', sh);
   } else if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
@@ -248,6 +270,7 @@ interface Draft {
   layout: Layout | null;
   palette: string;
   sizes: Sizes;
+  shares: Shares;
   locks: { body: BodyKind | null; elements: CoatKind[] | null };
   touched: Set<'composition' | 'palette' | 'sizes'>;
 }
@@ -255,7 +278,7 @@ let draft: Draft | null = null;
 /** What the draft started from, to drop it when it comes back there. */
 let draftBase = '';
 
-const draftKey = (d: Draft) => JSON.stringify([d.body, d.elements, d.count, d.trunk, d.layout, d.palette, formatSizes(d.sizes), d.locks.body, d.locks.elements]);
+const draftKey = (d: Draft) => JSON.stringify([d.body, d.elements, d.count, d.trunk, d.layout, d.palette, formatSizes(d.sizes), formatShares(d.shares), d.locks.body, d.locks.elements]);
 
 /** The draft, begun from what is built now if there is none. */
 function getDraft(): Draft {
@@ -269,6 +292,7 @@ function getDraft(): Draft {
     layout: isLayout(params.layout) ? params.layout : null,
     palette: params.palette,
     sizes: { ...(params.sizes ?? {}) },
+    shares: { ...(params.shares ?? {}) },
     locks: { body: locks.body, elements: locks.elements && [...locks.elements] },
     touched: new Set(),
   };
@@ -290,6 +314,7 @@ function applyDraft(build = true) {
   locks.body = d.locks.body;
   locks.elements = d.locks.elements;
   params.sizes = Object.keys(d.sizes).length ? d.sizes : null;
+  params.shares = Object.keys(d.shares).length ? d.shares : null;
   if (d.touched.has('palette')) {
     params.palette = d.palette;
     paletteChosen = d.palette !== 'auto';
@@ -508,6 +533,13 @@ const ui = shot
         const d = getDraft();
         if (range[0] === 1 && range[1] === 1) delete d.sizes[kind];
         else d.sizes[kind] = sizeRange(range);
+        d.touched.add('sizes');
+        drafted();
+      },
+      setShare(kind, factor) {
+        const d = getDraft();
+        if (factor === 1) delete d.shares[kind];
+        else d.shares[kind] = shareOf(factor);
         d.touched.add('sizes');
         drafted();
       },

@@ -126,38 +126,55 @@ export function buildHybride(b: Builder) {
     [order[k], order[j]] = [order[j], order[k]];
   }
   const bendy = body === 'chain' || body === 'serpent' || body === 'arch' || body === 'star' || body === 'coral' || body === 'trunk';
-  const zone = (p: THREE.Vector3, n: THREE.Vector3, q: Probe): { coat: number; inside: number } => {
-    const k = coats.length;
-    if (k === 1) return { coat: 0, inside: 1 };
+  const k = coats.length;
+  // Most layouts cut a field over the body (zoneField) at a few levels, highest first: coat 0
+  // above the first cut, and so on. The bands repeat the coats along a field, one band each per
+  // round of k; the parts go to the coats in turn. (The cuts, band edges and parts' coats are
+  // set below, then moved for the shares asked for.)
+  const zoneField = (p: THREE.Vector3, n: THREE.Vector3, q: Probe): number => {
     const wob = 0.12 * b.n3(p, 1.3, 31);
-    const split = (f: number, cuts: number[], width: number) => {
-      let c = cuts.findIndex((x) => f > x);
-      if (c < 0) c = cuts.length;
-      return { coat: c, inside: THREE.MathUtils.clamp(Math.min(...cuts.map((x) => Math.abs(f - x))) / width, 0, 1) };
-    };
     switch (layout) {
       case 'crowns':
         // (On the winding tubes, the back of each turn; their tops are the sides' already.)
-        return split((bendy ? q.bend ?? q.crown : q.crown) + wob, k > 2 ? [0.55, 0.0] : [0.35], k > 2 ? 0.2 : 0.25);
+        return (bendy ? q.bend ?? q.crown : q.crown) + wob;
       case 'patches':
-        return split(b.fbm(p, 0.55, 7), patchCuts, 0.15);
+        return b.fbm(p, 0.55, 7);
       case 'ends': {
         const a = lengthwise(p, q);
-        return k > 2 ? split(1 - spanOf(a) + wob * 0.5, [0.68, 0.36], 0.1) : split(1 - a + wob * 0.5, [1 - endAt], 0.12);
+        return k > 2 ? 1 - spanOf(a) + wob * 0.5 : 1 - a + wob * 0.5;
       }
       case 'sides':
         // (The sheet stands up like a fan, a face to the camera: its back and belly are its upper
         // and lower halves, not the faces, of which one only shows.)
-        return split((formKind === 'sheet' ? (p.y - midY) / halfY : n.y) + wob, k > 2 ? [0.3, cut2] : [cut], 0.2);
-      case 'parts':
-        return { coat: order[q.part % k], inside: 1 };
+        return (formKind === 'sheet' ? (p.y - midY) / halfY : n.y) + wob;
       case 'bands': {
         const a = lengthwise(p, q);
-        const f = (k > 2 ? spanOf(a) * Math.max(k + 0.6, freq * (alongMax - alongMin)) : a * freq) + 0.6 * b.fbm(p, 0.5, 13) + 10;
-        const fr = f - Math.floor(f);
-        return { coat: Math.floor(f) % k, inside: THREE.MathUtils.clamp(Math.min(fr, 1 - fr) / 0.18, 0, 1) };
+        return (k > 2 ? spanOf(a) * Math.max(k + 0.6, freq * (alongMax - alongMin)) : a * freq) + 0.6 * b.fbm(p, 0.5, 13) + 10;
       }
+      default:
+        return 0;
     }
+  };
+  let cuts: number[] = [];
+  const cutWidth = layout === 'crowns' ? (k > 2 ? 0.2 : 0.25) : layout === 'patches' ? 0.15 : layout === 'ends' ? (k > 2 ? 0.1 : 0.12) : 0.2;
+  /** Where each coat's band starts in a round of k (the last entry: k). */
+  let bandEdges = Array.from({ length: k + 1 }, (_, j) => j);
+  let partCoat = (part: number) => order[part % k];
+  const coatOf = (f: number) => {
+    const c = cuts.findIndex((x) => f > x);
+    return c < 0 ? cuts.length : c;
+  };
+  const zone = (p: THREE.Vector3, n: THREE.Vector3, q: Probe): { coat: number; inside: number } => {
+    if (k === 1) return { coat: 0, inside: 1 };
+    if (layout === 'parts') return { coat: partCoat(q.part), inside: 1 };
+    const f = zoneField(p, n, q);
+    if (layout === 'bands') {
+      const t = f - k * Math.floor(f / k);
+      let c = 0;
+      while (c < k - 1 && t >= bandEdges[c + 1]) c++;
+      return { coat: c, inside: THREE.MathUtils.clamp(Math.min(t - bandEdges[c], bandEdges[c + 1] - t) / 0.18, 0, 1) };
+    }
+    return { coat: coatOf(f), inside: THREE.MathUtils.clamp(Math.min(...cuts.map((x) => Math.abs(f - x))) / cutWidth, 0, 1) };
   };
 
   // Lengthwise, for the bands and the ends: along the tube (or the arms, or out from the middle
@@ -212,6 +229,67 @@ export function buildHybride(b: Builder) {
     }
   }
   const spanOf = (a: number) => THREE.MathUtils.clamp((a - alongMin) / Math.max(1e-3, alongMax - alongMin), 0, 1);
+  cuts = layout === 'crowns' ? (k > 2 ? [0.55, 0.0] : [0.35]) : layout === 'patches' ? patchCuts : layout === 'ends' ? (k > 2 ? [0.68, 0.36] : [1 - endAt]) : layout === 'sides' ? (k > 2 ? [0.3, cut2] : [cut]) : [];
+
+  // The shares asked for (#sh=…): each coat's part of the skin, as the layout gives it, times its
+  // factor. No share asked, nothing moves: the seed builds what it always built.
+  const shares = coats.map((c) => shareOf(b.p.shares?.[c]));
+  if (k > 1 && shares.some((w) => w !== 1)) {
+    // The skin, in bits of known area: the triangles' centres.
+    const pos = form.geo.getAttribute('position'), index = form.geo.getIndex();
+    const tri = index ? index.count / 3 : pos.count / 3, stride = Math.max(1, Math.floor(tri / 6000));
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), nn = new THREE.Vector3();
+    const bits: { f: number; area: number; part: number }[] = [];
+    for (let t = 0; t < tri; t += stride) {
+      const at = (i: number) => (index ? index.getX(3 * t + i) : 3 * t + i);
+      va.fromBufferAttribute(pos, at(0)), vb.fromBufferAttribute(pos, at(1)), vc.fromBufferAttribute(pos, at(2));
+      nn.subVectors(vb, va).cross(vc.clone().sub(va));
+      const area = nn.length() * 0.5;
+      if (area < 1e-9) continue;
+      const c = va.add(vb).add(vc).divideScalar(3);
+      if (form.buried(c)) continue;
+      nn.normalize();
+      const q = form.probe(c, nn);
+      bits.push({ f: layout === 'parts' ? 0 : zoneField(c, nn, q), area, part: q.part });
+    }
+    const total = bits.reduce((sum, x) => sum + x.area, 0);
+    if (layout === 'parts') {
+      // Biggest parts first, each to the coat furthest short of its share (at least a part each).
+      const parts = new Map<number, number>();
+      for (const x of bits) parts.set(x.part, (parts.get(x.part) ?? 0) + x.area);
+      const was = coats.map(() => 0);
+      for (const [part, area] of parts) was[order[part % k]] += area;
+      const want = sharesOf(was, shares).map((w) => w * total), got = coats.map(() => 0), given = new Map<number, number>();
+      for (const [part, area] of [...parts].sort((x, y) => y[1] - x[1])) {
+        let best = 0;
+        for (let c = 1; c < k; c++) if (want[c] - got[c] > want[best] - got[best]) best = c;
+        given.set(part, best);
+        got[best] += area;
+      }
+      partCoat = (part) => given.get(part) ?? order[part % k];
+    } else if (layout === 'bands') {
+      // Each coat's band as wide as its share of the round (the bands are about as wide as one
+      // another along the body).
+      const want = sharesOf(coats.map(() => 1), shares);
+      bandEdges = [0];
+      for (let c = 0; c < k; c++) bandEdges.push(bandEdges[c] + k * want[c]);
+      bandEdges[k] = k;
+    } else {
+      // The cuts moved to where the skin above them, highest first, makes up each share.
+      const was = coats.map(() => 0);
+      for (const x of bits) was[coatOf(x.f)] += x.area;
+      const want = sharesOf(was, shares);
+      bits.sort((x, y) => y.f - x.f);
+      const moved: number[] = [];
+      let sum = 0, i = 0, goal = 0;
+      for (let c = 0; c < k - 1; c++) {
+        goal += want[c] * total;
+        while (i < bits.length - 1 && sum + bits[i].area < goal) sum += bits[i++].area;
+        moved.push(bits[i].f);
+      }
+      cuts = moved;
+    }
+  }
   // Sown once, each root at the spacing of the coat whose zone it falls in.
   const pts = b.scatter(form.geo, (p, n) => {
     const q = form.probe(p, n);
@@ -260,6 +338,20 @@ export function buildHybride(b: Builder) {
   (globalThis as unknown as { hybridInfo: object }).hybridInfo = { body, elements, form: formKind, layout, count: form.count, trunk, coats, u: +u.toFixed(4), roots: pts.length, frills: frills?.roots.length ?? 0, scales: scales && { laid: scales.laid, dropped: scales.dropped, ...scales.why } };
   // Understory: small grains of the body's colour between the roots of everything above.
   b.understory(form.geo, u * 0.55, { avoid: scales?.avoid, where: frills ? (p) => frills.clear(p, u * 0.5, u * 0.5) : undefined, color: () => b.vary(lerpColor(flesh, pal.p1, 0.3).multiplyScalar(1.4), 0.04) });
+}
+
+/** A share factor as asked for, made safe: in [0.25, 4]; 1 if none. */
+export function shareOf(w: number | null | undefined): number {
+  return w != null && Number.isFinite(w) ? THREE.MathUtils.clamp(w, 0.25, 4) : 1;
+}
+
+/** Parts of the whole (summing to 1) from the parts a layout gives and the factors on them. */
+function sharesOf(was: number[], factors: number[]): number[] {
+  const sum0 = was.reduce((a, x) => a + x, 0) || 1;
+  // (A coat the layout leaves almost nothing still gets a little to grow from.)
+  const w = was.map((x, c) => Math.max(0.03, x / sum0) * factors[c]);
+  const sum = w.reduce((a, x) => a + x, 0);
+  return w.map((x) => x / sum);
 }
 
 /** A size range as asked for, made safe: two factors in [0.3, 2], the lower first. */

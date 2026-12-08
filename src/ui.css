@@ -182,10 +182,11 @@ body.cm-dark .cm-apply-slot { color: rgba(20, 20, 24, 0.92); }
 
 /* The size range of a kind of element, at the top of its popover. */
 .cm-size { grid-column: 1 / -1; display: grid; gap: 4px; padding: 0 4px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--ink-faint); }
-.cm-size-row { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 10px; padding: 0 8px; }
+.cm-size-row { display: grid; grid-template-columns: 40px 1fr 44px; align-items: center; gap: 10px; padding: 0 8px; }
 .cm-size-label { font: 500 9px/1 var(--sans); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
 .cm-size-value { font: 12px/1 var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
 .cm-size input[type='range'] { width: 100%; accent-color: currentColor; cursor: pointer; }
+.cm-size-row[hidden] { display: none; }
 .cm-size-reset { justify-self: center; height: 26px; font-size: 12px; color: var(--ink-soft); }
 .cm-size-reset:disabled { opacity: 0.35; cursor: default; background: none; }
 

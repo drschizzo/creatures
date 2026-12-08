@@ -42,7 +42,43 @@ export const ELEMENTS: Record<CoatKind, { label: string; source: string }> = {
 export const ELEMENT_KINDS = Object.keys(ELEMENTS) as CoatKind[];
 
 /** How many kinds of element a creature may carry. */
-export const MAX_ELEMENTS = 2;
+export const MAX_ELEMENTS = 3;
+
+/** How the elements share the body: each kind its zone. */
+export type Layout = 'crowns' | 'patches' | 'bands' | 'sides' | 'ends' | 'parts';
+export const LAYOUTS: Record<Layout, { label: string; hint: string }> = {
+  crowns: { label: 'Crowns', hint: 'the tallest on top of each part' },
+  patches: { label: 'Patches', hint: 'in spots' },
+  bands: { label: 'Bands', hint: 'in rings along the body' },
+  sides: { label: 'Sides', hint: 'back and belly' },
+  ends: { label: 'Ends', hint: 'from one end to the other' },
+  parts: { label: 'Parts', hint: 'each part its own' },
+};
+export const LAYOUT_KINDS = Object.keys(LAYOUTS) as Layout[];
+export const isLayout = (v: unknown): v is Layout => typeof v === 'string' && v in LAYOUTS;
+
+/** The layouts drawn for each family of bodies when none is asked for (the ones that suit it best). */
+export const AUTO_LAYOUTS: Record<FormKind, Layout[]> = {
+  buds: ['crowns', 'crowns', 'patches', 'parts'],
+  blob: ['crowns', 'patches', 'bands'],
+  string: ['sides', 'parts', 'bands'],
+  coil: ['bands', 'sides', 'patches'],
+  star: ['ends', 'sides', 'patches'],
+  stalk: ['ends', 'bands', 'patches'],
+};
+
+/**
+ * Whether a layout works for this body and these elements: a single tube has no parts to share
+ * out, the club only two (a head and a stalk), and frills cut into patches, or into bands on the
+ * short forked branches of the coral, are scraps.
+ */
+export function layoutFits(layout: Layout, body: BodyKind, elements: readonly CoatKind[]): boolean {
+  if (layout === 'parts' && BODIES[body].form === 'coil') return false;
+  if (layout === 'parts' && body === 'club' && elements.length > 2) return false;
+  if (layout === 'patches' && elements.includes('frills')) return false;
+  if (layout === 'bands' && body === 'coral' && elements.includes('frills')) return false;
+  return true;
+}
 
 export const isBody = (v: unknown): v is BodyKind => typeof v === 'string' && v in BODIES;
 export const isElement = (v: unknown): v is CoatKind => typeof v === 'string' && v in ELEMENTS;

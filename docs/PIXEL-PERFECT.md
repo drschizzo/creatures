@@ -114,6 +114,20 @@ freezes the palette. Next steps agreed with the owner: up to 3 elements and a la
 (crowns / patches / ends cut in 2 zones only today), then new bodies (sheet, a trunk as an option
 on any body) and per-body settings (arms, segments, buds).
 
+**Composer, step 2 (2026-12-08): up to three elements and a layout choice.** `MAX_ELEMENTS` = 3
+(random draws: one, two, three elements 15 / 60 / 25 %). `params.layout` (dock "Layout", `#layout=`)
+picks the zones; Auto draws among `AUTO_LAYOUTS` of the body's family as before (the draw is always
+made, so a seed's other draws keep). `layoutFits` greys what does not work: parts on a single tube
+(spiral, serpent, arch) or on the club with three elements (it has two parts), patches with
+frills. With three kinds: crowns cut at crown 0.55 / 0.0; patches at the thirds of the noise
+measured on the body; bands and ends over the span `along` really has on the body (2nd–98th
+percentile; on buds it runs from about 0.3 to 1, and bands or ends cut on the raw value left a
+kind out); collars of frills go to the height of each bud most inside the frills zone.
+`tools/mixcheck.js` `composeCheck` builds every body × layout with three elements, the twelve
+elements in turn, and lists any element asked for and not laid (`tools/mixsheet.py … compose`).
+Before the fixes 7 of the first 18 lacked one kind (cluster/lobed/globes in crowns, bands, ends).
+After: 68 builds (every body × layout, four triples of elements in turn), no error, every element present on every creature but one (coral in bands with frills: the forked branches cut into bands leave only scraps of frill, so that layout is now refused for coral with frills), maxPenetration ≤ 0.0041, builds 1.9–2.5 s. Open gaps: frills next to tall neighbours only checked by eye; no thumbnails for elements in the popover yet.
+
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
 `scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a

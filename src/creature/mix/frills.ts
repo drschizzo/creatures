@@ -44,24 +44,59 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
   const paths: Path[] = [];
   const out = new THREE.Vector3();
 
-  // Along the tubes: a line winding slowly round each, its middle on the upper side.
+  // Along the tubes: a line winding slowly round each, its middle on the upper side; or, where
+  // the frills' zone is elsewhere round the tube (three zones: the flanks or the belly), turned
+  // round to where the line runs most inside it.
   for (const A of form.axes ?? []) {
     if (A.pts.length < 8) continue;
     const { N, B } = frames(A.pts);
-    const mid = Math.round(A.pts.length / 2);
+    const n = A.pts.length, mid = Math.round(n / 2);
     const twist = rng.range(1.2, 2.4) * (rng.chance(0.5) ? 1 : -1);
     const facing = new THREE.Vector3(rng.range(-0.3, 0.3), 1, rng.range(-0.3, 0.3)).normalize();
     const a0 = Math.atan2(facing.dot(B[mid]), facing.dot(N[mid])) - twist * 0.5;
+    const inZone = (off: number) => {
+      let sum = 0, c = 0;
+      for (let i = 0; i < n; i += 4) {
+        const a = a0 + off + (twist * i) / (n - 1);
+        out.copy(N[i]).multiplyScalar(Math.cos(a)).addScaledVector(B[i], Math.sin(a));
+        sum += gate(A.pts[i].clone().addScaledVector(out, A.r[i]), out);
+        c++;
+      }
+      return sum / c;
+    };
+    let off = 0, best = inZone(0);
+    if (best < 0.5)
+      for (let m = 1; m < 6; m++) {
+        const g = inZone((m * Math.PI) / 3);
+        if (g > best + 0.1) (best = g), (off = (m * Math.PI) / 3);
+      }
     const mean = A.r.reduce((s, r) => s + r, 0) / A.r.length;
-    paths.push({ pts: A.pts, radii: A.r, angle: A.pts.map((_, i) => a0 + (twist * i) / (A.pts.length - 1)), w: mean * rng.range(1.3, 1.6) });
+    paths.push({ pts: A.pts, radii: A.r, angle: A.pts.map((_, i) => a0 + off + (twist * i) / (n - 1)), w: mean * rng.range(1.3, 1.6) });
   }
-  // Round the buds: a collar under each crown, open on one side.
+  // Round the buds: a collar under each crown, open on one side; or, where the frills' zone is
+  // lower on the bud (three zones: the middle or the belly), at the height that is most in it.
   for (const L of form.lobes ?? []) {
     if (L.r < 0.3) continue;
-    const h = L.r * rng.range(0.15, 0.35), rho = Math.sqrt(L.r * L.r - h * h), rc = 0.72 * rho;
-    const c = L.c.clone().addScaledVector(L.pole, h);
     const u = new THREE.Vector3().crossVectors(L.pole, Math.abs(L.pole.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize();
     const v = new THREE.Vector3().crossVectors(L.pole, u);
+    let h = L.r * rng.range(0.15, 0.35);
+    const inZone = (hr: number) => {
+      const z = hr * L.r, ring = Math.sqrt(L.r * L.r - z * z);
+      let sum = 0;
+      for (let j = 0; j < 16; j++) {
+        const d = u.clone().multiplyScalar(Math.cos((j / 16) * 6.283)).addScaledVector(v, Math.sin((j / 16) * 6.283));
+        sum += gate(L.c.clone().addScaledVector(L.pole, z).addScaledVector(d, ring), d);
+      }
+      return sum / 16;
+    };
+    let best = inZone(h / L.r);
+    if (best < 0.5)
+      for (const hr of [0.55, 0.05, -0.25, -0.5]) {
+        const g = inZone(hr);
+        if (g > best + 0.1) (best = g), (h = hr * L.r);
+      }
+    const rho = Math.sqrt(L.r * L.r - h * h), rc = 0.72 * rho;
+    const c = L.c.clone().addScaledVector(L.pole, h);
     const M = 72, gapAt = rng() * 6.28, span = Math.PI * 2 * rng.range(0.75, 0.85);
     const pts: THREE.Vector3[] = [], dirs: THREE.Vector3[] = [];
     for (let i = 0; i <= M; i++) {
@@ -74,8 +109,8 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
     paths.push({ pts, radii: pts.map(() => rho - rc), angle: dirs.map((d, i) => Math.atan2(d.dot(B[i]), d.dot(N[i]))), w: L.r * rng.range(0.95, 1.15) });
   }
 
-  const roots: Frills['roots'] = [];
-  for (const P of paths) {
+  // Where along each path a frill may stand, and how long a run that makes.
+  const runs = paths.map((P) => {
     const { N, B } = frames(P.pts);
     const n = P.pts.length;
     // Where along the path a frill may stand: the coat's zone, not buried in another part.
@@ -94,7 +129,15 @@ export function layFrills(b: Builder, form: Form, gate: (root: THREE.Vector3, ou
     // (Its length along the roots, which on a collar is longer than its path inside the bud.)
     const length = P.pts.reduce((s, p, i) => (i ? s + p.distanceTo(P.pts[i - 1]) * (1 + P.radii[i] / Math.max(1e-6, curl(P.pts, i))) : 0), 0);
     const share = g.reduce((s, x) => s + x, 0) / n;
-    if (share * length < P.w * 1.4) continue;
+    return { P, N, B, n, g, length, share };
+  });
+  // (Only long enough runs: a scrap of frill reads as a fault. Unless no run is long enough on
+  // this body, cut in short pieces: then shorter ones, rather than no frills at all.)
+  const long = (r: (typeof runs)[number], k: number) => r.share * r.length >= r.P.w * k;
+  const least = runs.some((r) => long(r, 1.4)) ? 1.4 : 0.6;
+  const roots: Frills['roots'] = [];
+  for (const { P, N, B, n, g, length, share } of runs) {
+    if (share * length < P.w * least) continue;
     const fade = (i: number) => g[i] * THREE.MathUtils.smoothstep(Math.min(i, n - 1 - i) / (n - 1), 0.0, 0.08);
     const at = (t: number) => Math.round(t * (n - 1));
     const rows = [

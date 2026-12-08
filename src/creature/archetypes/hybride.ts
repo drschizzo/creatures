@@ -4,7 +4,7 @@ import { lerpColor, type Builder } from '../builder';
 import { COATS, type CoatKind, type Site, type Tones } from '../mix/coats';
 import { buildForm, type FormKind, type Probe } from '../mix/forms';
 import { layFrills, type Frills } from '../mix/frills';
-import { BODIES, isBody, isElement, MAX_ELEMENTS, type BodyKind } from '../mix/catalog';
+import { AUTO_LAYOUTS, BODIES, isBody, isElement, isLayout, layoutFits, MAX_ELEMENTS, type BodyKind, type Layout } from '../mix/catalog';
 import { layScales, type ScaleCoat } from '../mix/scales';
 import type { Archetype } from '../types';
 
@@ -42,6 +42,8 @@ export const GENES: Record<Parent, { body: BodyKind; coat: CoatKind }> = {
 export interface Composition {
   body: BodyKind;
   elements: CoatKind[];
+  /** The layout asked for, or the one drawn (once built). */
+  layout?: Layout;
 }
 
 /**
@@ -67,27 +69,20 @@ export function hybridParents(seed: number, asked?: readonly string[] | null): [
   return [a, c];
 }
 
-type Layout = 'crowns' | 'patches' | 'parts' | 'bands' | 'sides' | 'ends';
-const LAYOUTS: Record<FormKind, Layout[]> = {
-  buds: ['crowns', 'crowns', 'patches', 'parts'],
-  blob: ['crowns', 'patches', 'bands'],
-  string: ['sides', 'parts', 'bands'],
-  coil: ['bands', 'sides', 'patches'],
-  star: ['ends', 'sides', 'patches'],
-  stalk: ['ends', 'bands', 'patches'],
-};
 
 export function buildHybride(b: Builder) {
   const { rng, pal } = b;
   const { body, elements } = composition(b.p);
-  b.composition = { body, elements: [...elements] };
   const formKind = BODIES[body].form;
   // The coats, in zones.
   const coats: CoatKind[] = [...elements];
-  // (Frills are ribbons: they need zones that run along the body or take whole parts; cut into
-  // patches or halves they were scraps, or nothing.)
-  const ribbons = LAYOUTS[formKind].filter((l) => l !== 'patches' && l !== 'sides');
-  const layout = rng.pick(coats.includes('frills') && ribbons.length ? ribbons : LAYOUTS[formKind]);
+  // The layout asked for, if it fits; else one drawn among those that suit the body. (Frills are
+  // ribbons: they need zones that run along the body or take whole parts; cut into patches or
+  // halves they were scraps, or nothing. Drawn in any case, so the seed's other draws keep.)
+  const ribbons = AUTO_LAYOUTS[formKind].filter((l) => l !== 'patches' && l !== 'sides');
+  const drawn = rng.pick(coats.includes('frills') && ribbons.length ? ribbons : AUTO_LAYOUTS[formKind]);
+  const layout: Layout = isLayout(b.p.layout) && layoutFits(b.p.layout, body, coats) ? b.p.layout : layoutFits(drawn, body, coats) ? drawn : 'bands';
+  b.composition = { body, elements: [...elements], layout };
   // Tall coats where the eye goes (crowns, tops, the far ends), paving coats elsewhere.
   if (layout === 'crowns' || layout === 'sides' || layout === 'ends') coats.sort((x, y) => COATS[y].height - COATS[x].height);
 
@@ -121,23 +116,45 @@ export function buildHybride(b: Builder) {
     };
     switch (layout) {
       case 'crowns':
-        return split(q.crown + wob, [0.35], 0.25);
+        return split(q.crown + wob, k > 2 ? [0.55, 0.0] : [0.35], k > 2 ? 0.2 : 0.25);
       case 'patches':
-        return split(b.fbm(p, 0.55, 7), [0.08], 0.15);
+        return split(b.fbm(p, 0.55, 7), patchCuts, 0.15);
       case 'ends':
-        return split(1 - q.along + wob * 0.5, [1 - endAt], 0.12);
+        return k > 2 ? split(1 - spanOf(q.along) + wob * 0.5, [0.68, 0.36], 0.1) : split(1 - q.along + wob * 0.5, [1 - endAt], 0.12);
       case 'sides':
         return split(n.y + wob, k > 2 ? [0.3, cut2] : [cut], 0.2);
       case 'parts':
         return { coat: order[q.part % k], inside: 1 };
       case 'bands': {
-        const f = q.along * freq + 0.6 * b.fbm(p, 0.5, 13) + 10;
+        const f = (k > 2 ? spanOf(q.along) * Math.max(k + 0.6, freq * (alongMax - alongMin)) : q.along * freq) + 0.6 * b.fbm(p, 0.5, 13) + 10;
         const fr = f - Math.floor(f);
         return { coat: Math.floor(f) % k, inside: THREE.MathUtils.clamp(Math.min(fr, 1 - fr) / 0.18, 0, 1) };
       }
     }
   };
 
+  // (Three kinds in patches: cut where the noise splits the body in thirds, whatever its spread.
+  // In bands and ends: along the span `along` has on this body.)
+  const patchCuts = [0.08];
+  let alongMin = 0, alongMax = 1;
+  if (coats.length > 2) {
+    const pos = form.geo.getAttribute('position'), v = new THREE.Vector3(), nv = new THREE.Vector3(), f: number[] = [], al: number[] = [];
+    const normal = form.geo.getAttribute('normal');
+    for (let i = 0; i < pos.count; i += 7) {
+      v.fromBufferAttribute(pos, i);
+      if (layout === 'patches') f.push(b.fbm(v, 0.55, 7));
+      else al.push(form.probe(v, nv.fromBufferAttribute(normal, i)).along);
+    }
+    if (f.length) {
+      f.sort((x, y) => y - x);
+      patchCuts.splice(0, 1, f[Math.floor(f.length / 3)], f[Math.floor((2 * f.length) / 3)]);
+    }
+    if (al.length) {
+      al.sort((x, y) => x - y);
+      (alongMin = al[Math.floor(al.length * 0.02)]), (alongMax = al[Math.floor(al.length * 0.98)]);
+    }
+  }
+  const spanOf = (a: number) => THREE.MathUtils.clamp((a - alongMin) / Math.max(1e-3, alongMax - alongMin), 0, 1);
   // Sown once, each root at the spacing of the coat whose zone it falls in.
   const pts = b.scatter(form.geo, (p, n) => {
     const q = form.probe(p, n);

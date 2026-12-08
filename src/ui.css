@@ -195,6 +195,11 @@ body.cm-dark .cm-ui {
 .cm-pop-bodies .cm-opt-body { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; height: 50px; }
 .cm-opt-hint { font: 11px/1.1 var(--sans); letter-spacing: 0.01em; color: var(--ink-soft); font-style: normal; }
 .cm-opt:disabled { opacity: 0.3; cursor: default; background: none; }
+.cm-pop-layouts { width: 450px; }
+.cm-layout { min-width: 92px; }
+.cm-layout.any .cm-gene-value::after { content: ' · auto'; font: 11px/1 var(--sans); font-style: normal; color: var(--ink-soft); letter-spacing: 0.02em; }
+.cm-layout:disabled { cursor: default; background: none; }
+.cm-layout:disabled .cm-gene-value { color: var(--ink-soft); }
 .cm-specimens .cm-spec-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; }
 .cm-specimens .cm-opt { font: italic 400 16px/1 var(--serif); }
 .cm-pop-pals { grid-template-columns: repeat(3, 1fr); width: 400px; }
@@ -294,12 +299,20 @@ body.cm-dark .cm-growing { --ink-soft: rgba(244, 242, 238, 0.5); --ink-faint: rg
 .lil-gui.lil-root.lil-auto-place { top: 16px; right: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
 .lil-gui.lil-root.cm-hidden { display: none; }
 
+/* The dock grows with the elements: on narrower windows the corner icons go up out of its way. */
+@media (max-width: 1180px) {
+  .cm-tools { top: 22px; bottom: auto; }
+  .cm-help { top: 72px; bottom: auto; }
+  .cm-el-label { display: none; }
+  .lil-gui.lil-root.lil-auto-place { top: 64px; }
+}
+
 @media (max-width: 640px) {
   .cm-title { left: 20px; top: 20px; }
   .cm-name { font-size: 26px; }
   .cm-dock { bottom: 74px; }
-  .cm-tools { right: 50%; transform: translateX(50%); bottom: 18px; }
-  .cm-help { right: 50%; transform: translateX(50%); bottom: 124px; }
+  .cm-tools { right: 50%; transform: translateX(50%); top: auto; bottom: 18px; }
+  .cm-help { right: 50%; transform: translateX(50%); top: auto; bottom: 124px; }
   .cm-help.open { transform: translateX(50%); }
   .cm-renew span { display: none; }
   .cm-gene { min-width: 0; padding-left: 10px; }

@@ -1,5 +1,5 @@
 import type { Archetype } from './creature';
-import { BODIES, BODY_KINDS, ELEMENT_KINDS, ELEMENTS, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
+import { BODIES, BODY_KINDS, ELEMENT_KINDS, ELEMENTS, LAYOUT_KINDS, LAYOUTS, layoutFits, MAX_ELEMENTS, type BodyKind, type Layout } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
 import { PALETTE_NAMES, paletteSwatch } from './palettes';
 import './ui.css';
@@ -53,6 +53,8 @@ export interface UiHooks {
   setBody(value: BodyKind | 'auto'): void;
   /** The elements asked for, first the leading one (locks them). */
   setElements(list: CoatKind[]): void;
+  /** The layout asked for (kept for the next creatures), or 'auto' (each draws its own). */
+  setLayout(value: Layout | 'auto'): void;
   /** Locks a part on what it is now, or unlocks it. */
   toggleLock(slot: Slot): void;
   /** Shows a specimen of the film (a new seed of it), or goes back to composing (null). */
@@ -70,6 +72,9 @@ export interface UiState {
   specimen: Archetype | null;
   body: BodyKind | null;
   elements: CoatKind[];
+  /** The layout the creature has, and the one asked for. */
+  layout: Layout | null;
+  askedLayout: Layout | 'auto';
   /** The parts kept for the next creatures. */
   locked: Record<Slot, boolean>;
   paletteName: string;
@@ -78,9 +83,10 @@ export interface UiState {
   dark: boolean;
 }
 
-/** "Cluster of Tubes & Frills". */
+/** "Cluster of Tubes & Frills", "Star of Cups, Beads & Fur". */
 export function compositionName(body: BodyKind, elements: CoatKind[]) {
-  return `${BODIES[body].label} of ${elements.map((e) => ELEMENTS[e].label).join(' & ')}`;
+  const names = elements.map((e) => ELEMENTS[e].label);
+  return `${BODIES[body].label} of ${names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0]}`;
 }
 
 const ICONS = {
@@ -152,6 +158,12 @@ export function buildUi(h: UiHooks) {
   const elLock = lockBtn('elements');
   elSlot.append(elHead, chips, addBtn, elLock);
 
+  // The layout: how the elements share the body ("auto": each creature draws its own).
+  const layoutPick = el('button', 'cm-btn cm-gene cm-layout');
+  layoutPick.title = 'How the elements share the body';
+  const layoutValue = el('span', 'cm-gene-value');
+  layoutPick.append(el('span', 'cm-gene-label', 'Layout'), layoutValue);
+
   // While a specimen of the film is shown: its name, and the way back to composing.
   const specSlot = el('div', 'cm-slot cm-spec');
   const specPick = el('button', 'cm-btn cm-gene');
@@ -166,7 +178,7 @@ export function buildUi(h: UiHooks) {
   palBtn.title = 'Choose the palette (↑ ↓)';
   const renew = el('button', 'cm-btn cm-renew', `${ICONS.renew}<span>New</span>`);
   renew.title = 'New creature (space)';
-  dock.append(bodySlot, elSlot, specSlot, sep(), palBtn, sep(), renew);
+  dock.append(bodySlot, elSlot, layoutPick, specSlot, sep(), palBtn, sep(), renew);
 
   // Popovers, above the dock.
   const bodyPop = el('div', 'cm-pop cm-pop-types cm-pop-bodies');
@@ -187,6 +199,17 @@ export function buildUi(h: UiHooks) {
     b.dataset.value = k;
     elPop.append(b);
   }
+  const layoutPop = el('div', 'cm-pop cm-pop-types cm-pop-bodies cm-pop-layouts');
+  layoutPop.append(el('div', 'cm-pop-head', 'Layout: how the elements share the body'));
+  const anyLayout = el('button', 'cm-opt cm-opt-any', 'Auto');
+  anyLayout.dataset.value = 'auto';
+  anyLayout.title = 'Each creature draws one that suits its body';
+  layoutPop.append(anyLayout);
+  for (const k of LAYOUT_KINDS) {
+    const b = el('button', 'cm-opt cm-opt-body', `<span class="cm-opt-name">${LAYOUTS[k].label}</span><span class="cm-opt-hint">${LAYOUTS[k].hint}</span>`);
+    b.dataset.value = k;
+    layoutPop.append(b);
+  }
   const palPop = el('div', 'cm-pop cm-pop-pals');
   const anyPal = el('button', 'cm-opt cm-opt-any', '<span class="swatch swatch-auto"></span><span>Matched</span>');
   anyPal.dataset.value = 'auto';
@@ -198,7 +221,7 @@ export function buildUi(h: UiHooks) {
     b.append(swatch(p), el('span', '', paletteLabel(p)));
     palPop.append(b);
   }
-  dock.append(bodyPop, elPop, palPop);
+  dock.append(bodyPop, elPop, layoutPop, palPop);
 
   // ----- corner tools ---------------------------------------------------------------------
   const tools = el('div', 'cm-tools');
@@ -265,6 +288,7 @@ export function buildUi(h: UiHooks) {
     open = pop === open ? null : pop;
     open?.classList.add('open');
     bodyPick.classList.toggle('active', open === bodyPop);
+    layoutPick.classList.toggle('active', open === layoutPop);
     addBtn.classList.toggle('active', open === elPop && replacing < 0);
     chips.querySelectorAll<HTMLElement>('.cm-chip').forEach((c, i) => c.classList.toggle('active', open === elPop && replacing === i));
     palBtn.classList.toggle('active', open === palPop);
@@ -294,6 +318,13 @@ export function buildUi(h: UiHooks) {
   };
 
   bodyPick.onclick = () => setOpen(bodyPop);
+  layoutPick.onclick = () => setOpen(layoutPop);
+  layoutPop.onclick = (e) => {
+    const v = pickOf(e);
+    if (!v) return;
+    setOpen(null);
+    h.setLayout(v as Layout | 'auto');
+  };
   addBtn.onclick = () => openElements(-1);
   specPick.onclick = () => setOpen(specCard);
   specimens.onclick = () => setOpen(specCard);
@@ -385,7 +416,7 @@ export function buildUi(h: UiHooks) {
         void title.offsetWidth;
         title.classList.add('fresh');
       }
-      bodySlot.hidden = elSlot.hidden = !composed;
+      bodySlot.hidden = elSlot.hidden = layoutPick.hidden = !composed;
       specSlot.hidden = !s.specimen;
       specValue.textContent = s.specimen ? TYPE_NAMES[s.specimen] : '';
       for (const o of specList.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.specimen);
@@ -410,6 +441,18 @@ export function buildUi(h: UiHooks) {
           }),
         );
         addBtn.hidden = s.elements.length >= MAX_ELEMENTS;
+        // The layout: what the creature has, marked when drawn; the ones that do not fit greyed.
+        const single = s.elements.length < 2;
+        layoutValue.textContent = single ? 'Whole body' : s.layout ? LAYOUTS[s.layout].label : '';
+        layoutPick.classList.toggle('any', s.askedLayout === 'auto' && !single);
+        layoutPick.disabled = single;
+        layoutPick.title = single ? 'One kind of element covers the whole body: add another to share it out' : 'How the elements share the body';
+        for (const o of layoutPop.querySelectorAll<HTMLButtonElement>('.cm-opt')) {
+          const v = o.dataset.value as Layout | 'auto';
+          o.classList.toggle('current', v === s.askedLayout);
+          o.disabled = v !== 'auto' && !layoutFits(v, s.body!, s.elements);
+          o.title = o.disabled ? `Does not suit a ${BODIES[s.body!].label.toLowerCase()} with ${s.elements.map((e) => ELEMENTS[e].label.toLowerCase()).join(', ')}` : '';
+        }
         setLock(elLock, elSlot, s.locked.elements, 'Elements');
       }
       palBtn.replaceChildren(swatch(s.paletteName), el('span', '', s.askedPalette === 'auto' ? 'Matched' : paletteLabel(s.paletteName)));

@@ -17,8 +17,9 @@ import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi, type Slot } from './ui';
 import { GENES, type Composition, type Parent } from './creature/archetypes/hybride';
-import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
+import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, isLayout, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
 import type { CoatKind } from './creature/mix/coats';
+import type { Layout } from './creature/mix/catalog';
 import { waves } from './waves';
 
 /**
@@ -56,6 +57,9 @@ let paletteChosen = false;
   // A composed creature (#body=cluster&el=straws,frills), or one of the first crosses (#mix=a,b).
   const body = h.get('body'), els = (h.get('el') ?? '').split(',').filter(isElement).slice(0, MAX_ELEMENTS);
   if (isBody(body) && els.length) Object.assign(params, { archetype: 'hybride', body, elements: els });
+  // The layout asked for (#layout=bands), kept for the next creatures.
+  const layout = h.get('layout');
+  params.layout = isLayout(layout) ? layout : null;
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
   // The parts kept (#lock=body,elements), on what the link names.
@@ -133,13 +137,14 @@ function syncUi() {
   if (!creature) return;
   const specimen = creature.archetype === 'hybride' ? null : creature.archetype;
   const c = creature.composition as Composition | null;
-  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
+  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], layout: (c?.layout as Layout | undefined) ?? null, askedLayout: isLayout(params.layout) ? params.layout : 'auto', locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   // (A creature asked for by name is named in the link; 'auto' stays so, or its palette would
   // change on reload: the type is drawn before it.)
   if (params.archetype === 'hybride' && c) {
     hash.set('body', c.body);
     hash.set('el', c.elements.join(','));
+    if (params.layout) hash.set('layout', params.layout);
   } else if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
@@ -183,8 +188,8 @@ function edit(body: BodyKind, elements: CoatKind[]) {
   void rebuild();
 }
 
-/** How often a composition drawn at random has one kind of element only. */
-const SINGLE = 0.15;
+/** How often a composition drawn at random has one kind of element, two, three. */
+const HOW_MANY = [0.15, 0.6, 0.25];
 
 /**
  * A new seed, with the full variety of traits it brings (Builder.trait), and a new composition:
@@ -196,8 +201,10 @@ function newCreature() {
   const body = locks.body ?? r.pick(BODY_KINDS);
   let elements = locks.elements;
   if (!elements) {
-    const a = r.pick(ELEMENT_KINDS);
-    elements = r.chance(SINGLE) ? [a] : [a, r.pick(ELEMENT_KINDS.filter((e) => e !== a))];
+    const x = r();
+    const count = Math.min(MAX_ELEMENTS, x < HOW_MANY[0] ? 1 : x < HOW_MANY[0] + HOW_MANY[1] ? 2 : 3);
+    elements = [];
+    while (elements.length < count) elements.push(r.pick(ELEMENT_KINDS.filter((e) => !elements!.includes(e))));
   }
   compose(body, elements);
   if (!paletteChosen) params.palette = 'auto';
@@ -340,6 +347,11 @@ const ui = shot
         }
         locks.body = value;
         edit(value, locks.elements ?? current().elements);
+      },
+      setLayout(value) {
+        params.layout = value === 'auto' ? null : value;
+        const c = current();
+        edit(locks.body ?? c.body, locks.elements ?? c.elements);
       },
       setElements(list) {
         locks.elements = list;

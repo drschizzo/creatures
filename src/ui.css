@@ -109,8 +109,25 @@ body.cm-dark .cm-ui {
   pointer-events: auto;
 }
 .cm-sep { width: 1px; height: 16px; margin: 0 6px; background: var(--ink-faint); }
-.cm-type { min-width: 96px; justify-content: center; font: italic 400 16px/1 var(--serif); letter-spacing: 0.01em; }
-.cm-type.any::after { content: '·'; margin-left: 2px; color: var(--ink-soft); font-style: normal; }
+/* A slot: its archetype under a small label, and its lock beside it. */
+.cm-slot { display: inline-flex; align-items: center; border-radius: 17px; transition: background 0.2s ease; }
+.cm-slot.locked { background: var(--ink-faint); }
+.cm-gene {
+  height: 38px; min-width: 104px; padding: 0 4px 0 14px;
+  flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px;
+}
+.cm-slot.locked .cm-gene:hover, .cm-slot.locked .cm-gene.active { background: none; }
+.cm-gene-label { font: 500 9px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft); }
+.cm-gene-value { font: italic 400 16px/1 var(--serif); letter-spacing: 0.01em; }
+.cm-lock { width: 28px; height: 28px; margin-right: 3px; color: var(--ink-soft); opacity: 0.55; }
+.cm-lock svg { width: 14px; height: 14px; }
+.cm-slot:hover .cm-lock { opacity: 1; }
+.cm-slot.locked .cm-lock { color: var(--ink); opacity: 1; }
+.cm-lock:hover { color: var(--ink); }
+.cm-cross { margin: 0 2px; font: italic 400 15px/1 var(--serif); color: var(--ink-soft); user-select: none; }
+.cm-swap { color: var(--ink-soft); }
+.cm-swap:hover { color: var(--ink); }
+.cm-swap:disabled { opacity: 0.25; cursor: default; background: none; }
 .cm-pal { padding-left: 8px; }
 .cm-renew span { letter-spacing: 0.02em; }
 .cm-renew:hover svg { transform: rotate(-140deg); }
@@ -163,6 +180,11 @@ body.cm-dark .cm-ui {
 .cm-opt.current { background: var(--ink-faint); box-shadow: inset 0 0 0 1px var(--ink-faint); }
 .cm-opt-any { grid-column: 1 / -1; color: var(--ink-soft); }
 .cm-pop-types .cm-opt-any { font: 12px/1 var(--sans); letter-spacing: 0.08em; justify-content: center; }
+.cm-pop-head {
+  grid-column: 1 / -1; padding: 6px 12px 8px;
+  font: 500 9px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-soft);
+  text-align: center;
+}
 .cm-pop-pals .cm-opt-any { justify-content: center; }
 
 /* ----- corner tools, help ---------------------------------------------------------------- */
@@ -249,7 +271,10 @@ body.cm-dark .cm-growing { --ink-soft: rgba(244, 242, 238, 0.5); --ink-faint: rg
   .cm-help { right: 50%; transform: translateX(50%); bottom: 124px; }
   .cm-help.open { transform: translateX(50%); }
   .cm-renew span { display: none; }
-  .cm-type { min-width: 76px; }
+  .cm-gene { min-width: 0; padding-left: 10px; }
+  .cm-gene-value { font-size: 14px; }
+  .cm-swap { display: none; }
+  .cm-pal span:not(.swatch) { display: none; }
   .cm-pop-types, .cm-pop-pals { width: min(92vw, 380px); }
   .cm-hint { display: none; }
 }

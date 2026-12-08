@@ -15,14 +15,15 @@ npm run dev
 
 ## Controls
 
-- **Dock** (bottom): type (‹ › or the menu), palette, new creature · **Space**: new creature · **← →**: type · **↑ ↓**: palette · **hover**: brush the coat · **click**: focus on a point and send a ripple through the coat · **H**: show or hide the interface. The icons bottom right save a still, open the advanced settings (lil-gui) and the help.
+- **Dock** (bottom): every creature crosses two archetypes, the **body** of one and the **coat** of the other (the same one twice: the pure archetype). Each has a menu and a lock: **New** (**Space**) draws again what is not locked; ⇄ (**X**) swaps body and coat. Then the palette. · **← →**: coat · **↑ ↓**: palette · **hover**: brush the coat · **click**: focus on a point and send a ripple through the coat · **H**: show or hide the interface. The icons bottom right save a still, open the advanced settings (lil-gui) and the help.
 - Each new seed reshapes its creature beyond its type's usual build (`Builder.trait`: proportions, counts, which parts it has, the sliders' values). Links without `v=1` and the film shots build with `variety` 0, exactly as before.
 - **P**: path-traced still of the current pose (WebGPU, not real time)
-- URL hash `#seed=7&type=anemone&palette=cobalt` reproduces a creature
+- URL hash `#seed=7&type=anemone&palette=cobalt` reproduces a creature (`&lock=body,coat`: the slots kept)
 - "Exporter PNG (x2)" saves a high-resolution image
 
 Types: `anemone`, `straws`, `helix`, `pompom`, `dendrite`, `medusa`, `urchin`, `chenille`, `arche`, `volants`, `ecailles`, `trompe`, `hybride` (a cross of two of the others: `#type=hybride&mix=helix,anemone`;
-with variety > 0, a quarter of the auto seeds are hybrids).
+with variety > 0, a quarter of the auto seeds are hybrids). The interface no longer draws `auto`: a new creature
+draws its body and coat itself (`newCreature` in `main.ts`, 12 % pure) and names them in the link.
 
 ## How it works
 

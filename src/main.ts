@@ -12,10 +12,11 @@ import { physicsSettings, touch } from './physics';
 import { applyPost, composer, dof, finish, gi, motes, resizePipeline, scenePass, smaa, subsurface } from './pipeline';
 import { installPointer, updateTouch } from './pointer';
 import { installLightGrip } from './lightGrip';
-import { randomSeed } from './rng';
+import { createRng, randomSeed } from './rng';
 import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
-import { buildUi } from './ui';
+import { buildUi, type Slot } from './ui';
+import { PARENTS, type Parent } from './creature/archetypes/hybride';
 import { waves } from './waves';
 
 /**
@@ -29,10 +30,12 @@ import { waves } from './waves';
 // Opens on the creature the owner settled on (space draws another seed).
 const params: CreatureParams = { ...DEFAULT_PARAMS };
 
-// Whether the type and the palette were asked for (in the interface or the link) and are kept
-// for the next creatures, or are only the opening creature's and new ones draw their own.
-let typeChosen = false;
+// Every creature is a cross: the body of one archetype, the coat of another (the same one twice:
+// the pure archetype). A locked slot keeps its archetype for the next creatures; the others are
+// drawn again. Whether the palette was asked for, likewise.
+const locks: Record<Slot, Parent | null> = { body: null, coat: null };
 let paletteChosen = false;
+const isParent = (a: unknown): a is Parent => (PARENTS as readonly unknown[]).includes(a);
 
 // Restore a creature from the URL hash (#seed=123&type=frill&palette=violet&v=1).
 {
@@ -40,10 +43,8 @@ let paletteChosen = false;
   const seed = Number(h.get('seed'));
   if (Number.isFinite(seed) && h.has('seed')) params.seed = seed;
   const type = h.get('type');
-  if (type && (ARCHETYPES as readonly string[]).includes(type)) {
-    params.archetype = type as CreatureParams['archetype'];
-    typeChosen = true;
-  } else if (h.has('seed')) params.archetype = 'auto';
+  if (type && (ARCHETYPES as readonly string[]).includes(type)) params.archetype = type as CreatureParams['archetype'];
+  else if (h.has('seed')) params.archetype = 'auto';
   const palette = h.get('palette');
   if (palette && PALETTE_NAMES.includes(palette)) {
     params.palette = palette;
@@ -54,6 +55,12 @@ let paletteChosen = false;
   // A hybrid's parents, when chosen (#type=hybride&mix=urchin,anemone): kept for new seeds.
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
+  // The slots kept (#lock=body,coat), on the archetypes the link names.
+  const genes = params.parents?.length === 2 ? params.parents : [params.archetype, params.archetype];
+  for (const slot of (h.get('lock') ?? '').split(',')) {
+    const gene = genes[slot === 'body' ? 0 : 1];
+    if ((slot === 'body' || slot === 'coat') && isParent(gene)) locks[slot] = gene;
+  }
 }
 
 if (shot) {
@@ -107,12 +114,27 @@ function regenerate() {
   });
   // (The figures are for the comparison mode; the interface names the creature, ui.ts.)
   hud.textContent = shot ? `seed ${params.seed} · ${creature.archetype} · ${creature.paletteName} · ${instances.toLocaleString('en-US')} instances · ${ms} ms` : '';
-  ui?.update({ seed: params.seed, archetype: creature.archetype, paletteName: creature.paletteName, askedType: params.archetype, askedPalette: params.palette, dark: creature.palette.dark, parents: creature.parents });
+  syncUi();
+}
+
+/** The body and the coat of the current creature. */
+function genes(): Record<Slot, Parent> {
+  const [body, coat] = (creature?.parents ?? [creature?.archetype, creature?.archetype]) as Parent[];
+  return { body, coat };
+}
+
+/** The interface and the link, after a new creature or a lock. */
+function syncUi() {
+  if (!creature) return;
+  const g = genes();
+  ui?.update({ ...g, seed: params.seed, locked: { body: !!locks.body, coat: !!locks.coat }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
   if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
   if (params.archetype === 'hybride' && params.parents?.length === 2) hash.set('mix', params.parents.join(','));
+  const locked = (['body', 'coat'] as const).filter((s) => locks[s]);
+  if (locked.length) hash.set('lock', locked.join(','));
   // In comparison mode the URL keeps naming the shot, so a reload brings the same comparison back.
   if (!shot) history.replaceState(null, '', `#${hash}`);
 }
@@ -139,10 +161,37 @@ async function rebuild() {
   gui.controllersRecursive().forEach((c) => c.updateDisplay());
 }
 
-/** A new seed, with the full variety of traits it brings (Builder.trait). */
+/** Builds the cross of these two archetypes (the same one twice: that archetype, pure). */
+function setCross(body: Parent, coat: Parent) {
+  params.archetype = body === coat ? body : 'hybride';
+  params.parents = body === coat ? null : [body, coat];
+}
+
+/** Body and coat trade places, locks with them (same seed). */
+function swapGenes() {
+  const g = genes();
+  if (g.body === g.coat) return;
+  [locks.body, locks.coat] = [locks.coat, locks.body];
+  setCross(g.coat, g.body);
+  void rebuild();
+}
+
+/** How often a slot drawn at random takes the other's archetype: a pure creature. */
+const PURE = 0.12;
+
+/**
+ * A new seed, with the full variety of traits it brings (Builder.trait), and a new cross: the
+ * locked slots kept, the others drawn (from the seed, so the link names the same creature).
+ */
 function newCreature() {
   params.seed = randomSeed();
-  if (!typeChosen) params.archetype = 'auto';
+  const r = createRng(params.seed ^ 0x2545f491);
+  const other = (a: Parent) => (r.chance(PURE) ? a : r.pick(PARENTS.filter((p) => p !== a)));
+  let body = locks.body, coat = locks.coat;
+  if (!body && !coat) body = r.pick(PARENTS);
+  if (body && !coat) coat = other(body);
+  if (coat && !body) body = other(coat);
+  setCross(body!, coat!);
   if (!paletteChosen) params.palette = 'auto';
   params.variety = 1;
   void rebuild();
@@ -276,12 +325,16 @@ const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPN
 const ui = shot
   ? null
   : buildUi({
-      setType(type) {
-        // A type asked for comes with a creature of its own, not the same seed rebuilt.
-        params.archetype = type;
-        typeChosen = type !== 'auto';
+      setGene(slot, value) {
+        // An archetype asked for comes with a creature of its own, not the same seed rebuilt.
+        locks[slot] = value === 'auto' ? null : value;
         newCreature();
       },
+      toggleLock(slot) {
+        locks[slot] = locks[slot] ? null : genes()[slot];
+        syncUi();
+      },
+      swap: swapGenes,
       setPalette(name) {
         params.palette = name;
         paletteChosen = name !== 'auto';
@@ -302,7 +355,8 @@ window.addEventListener('keydown', (e) => {
     gui.show(on);
     hud.style.display = on ? '' : 'none';
   }
-  if (ui && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) ui.stepType(e.code === 'ArrowLeft' ? -1 : 1);
+  if (ui && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) ui.stepCoat(e.code === 'ArrowLeft' ? -1 : 1);
+  if (ui && e.code === 'KeyX' && !e.repeat) swapGenes();
   if (ui && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault();
     ui.stepPalette(e.code === 'ArrowUp' ? -1 : 1);

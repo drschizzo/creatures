@@ -90,19 +90,12 @@ export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 
   let kind: GaitKind = 'auto';
   // (A ribbon has its own gait, its folds running along it: flesh.ts, setRibbon.)
   if (asked !== 'body') kind = asked;
-  else if (!ribbon) {
-    if (body === 'star' || body === 'trunk') kind = 'jet';
-    else if (body === 'spiral') kind = 'screw';
-    // (A cluster floats round its middle, its fingers all about it: they row it.)
-    else if (body === 'cluster' || body === 'lobed' || body === 'globes' || body === 'pebble') kind = 'cilia';
-    else if (body === 'sheet') kind = 'fin';
-    else if (body === 'chain') kind = 'rings';
-    else if (body === 'club') kind = 'tadpole';
-    else if (body === 'coral') kind = 'jet';
-    // (An arch with a trunk's bell on it keeps to undulating: one bell to a creature.)
-    else if (body === 'arch' && !creature.bell) kind = 'clap';
-  }
+  else if (!ribbon) kind = bodyGait(body, !!creature.bell);
   const plan = planFor(kind, creature, body);
+  // A hollow trunk was set at the rear of the way the body swims (mix/forms.ts, swimHeading),
+  // its mouth backwards: it keeps that heading (the trunk's own geometry would tilt the body's
+  // long axis), so that it jets the right way and turns about its own axis.
+  if (asked === 'body' && !ribbon && creature.bell?.swim) plan.heading = creature.bell.swim.clone();
   // What it carries helps (only on a composed creature: the film's specimens keep their own gait).
   const c = creature.composition;
   if (c && asked === 'body' && !ribbon) {
@@ -117,6 +110,50 @@ export function planGait(creature: Creature, ribbon: boolean, asked: GaitKind | 
     }
   }
   return plan;
+}
+
+/** The gait a body calls for by itself (`bell`: it carries a trunk's bell). */
+function bodyGait(body: BodyKind | undefined, bell: boolean): GaitKind {
+  if (body === 'star' || body === 'trunk') return 'jet';
+  if (body === 'spiral') return 'screw';
+  // (A cluster floats round its middle, its fingers all about it: they row it.)
+  if (body === 'cluster' || body === 'lobed' || body === 'globes' || body === 'pebble') return 'cilia';
+  if (body === 'sheet') return 'fin';
+  if (body === 'chain') return 'rings';
+  if (body === 'club') return 'tadpole';
+  if (body === 'coral') return 'jet';
+  // (An arch with a trunk's bell on it keeps to undulating: one bell to a creature.)
+  if (body === 'arch' && !bell) return 'clap';
+  return 'auto';
+}
+
+/**
+ * The way a body will swim (creature space), worked out while it is being built, before a hollow
+ * trunk is grown on it (mix/forms.ts sets the trunk at its rear): its gait's heading, or its long
+ * axis for the gaits that take the body's own; `spins` when it turns about that heading as it goes.
+ */
+export function swimHeading(body: BodyKind, skeleton: Creature['skeleton'], geo: THREE.BufferGeometry, anchor: THREE.Vector3): { heading: THREE.Vector3; spins: boolean } {
+  const proto = { skeleton, body: { geometry: geo }, anchor, composition: null, archetype: 'hybride', bell: null } as unknown as Creature;
+  const plan = planFor(bodyGait(body, true), proto, body);
+  return { heading: plan.heading?.clone() ?? longest(geo.getAttribute('position') as THREE.BufferAttribute), spins: plan.spin !== 0 };
+}
+
+/** Longest axis of a cloud of points, towards +x (or up) by convention, as motion.ts takes it. */
+function longest(pos: THREE.BufferAttribute): THREE.Vector3 {
+  const step = Math.max(1, Math.floor(pos.count / 4000));
+  const c = new THREE.Vector3();
+  let n = 0;
+  for (let i = 0; i < pos.count; i += step, n++) c.set(c.x + pos.getX(i), c.y + pos.getY(i), c.z + pos.getZ(i));
+  c.divideScalar(Math.max(1, n));
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+  for (let i = 0; i < pos.count; i += step) {
+    const x = pos.getX(i) - c.x, y = pos.getY(i) - c.y, z = pos.getZ(i) - c.z;
+    xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z;
+  }
+  const d = new THREE.Vector3(1, 0.3, 0.2).normalize();
+  for (let k = 0; k < 40; k++) d.set(xx * d.x + xy * d.y + xz * d.z, xy * d.x + yy * d.y + yz * d.z, xz * d.x + yz * d.y + zz * d.z).normalize();
+  if (d.x < -0.3 || (Math.abs(d.x) <= 0.3 && d.y < 0)) d.negate();
+  return d;
 }
 
 function planFor(kind: GaitKind, creature: Creature, body: BodyKind | undefined): GaitPlan {

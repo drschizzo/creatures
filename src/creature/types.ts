@@ -73,7 +73,7 @@ export interface Creature {
   /** The skeleton the contraction wave runs along (spine.ts) and its source, in creature space (motion.ts reads its gait from it). */
   skeleton: { source: THREE.Vector3; branches: THREE.Vector3[][] };
   /** A trunk's bell (Builder.bell), creature space. */
-  bell: { origin: THREE.Vector3; axis: THREE.Vector3; from: number; to: number; radius: number; own: boolean } | null;
+  bell: { origin: THREE.Vector3; axis: THREE.Vector3; from: number; to: number; radius: number; own: boolean; swim?: THREE.Vector3 } | null;
   reach: number;
   size: number;
   /** Milliseconds spent in each stage of the generation (profiling). */

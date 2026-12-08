@@ -258,7 +258,16 @@ export class Locomotion {
       else if (plan.kind === 'tadpole') this.amp.set(2.6, 1.0, 0.5);
       else if (plan.kind === 'flex') this.amp.set(2.2, 0.8, 0.3);
       else if (plan.kind === 'clap') this.amp.set(0.3, 0.3, 0.3);
-      else this.amp.set(-Math.sign(plan.spin || 1) * 1.6, 1.6, 0.15);
+      else if (plan.kind === 'screw') this.amp.set(-Math.sign(plan.spin || 1) * 1.6, 1.6, 0.15);
+      // (The gaits that take the body's long axis, given a heading by a hollow trunk: as they
+      // would along their own, a long body undulating, a compact one squeezing; a rowed one
+      // hardly moving.)
+      else {
+        const elongated = half / (ext.reach || 1) > 1.35;
+        if (elongated) this.amp.set(3.0, 1.2, 0.6);
+        else this.amp.set(1.3, 1.1, 2.2);
+        if (plan.kind === 'cilia') this.amp.multiplyScalar(0.35);
+      }
       const lengths = plan.kind === 'screw' ? 1.1 : plan.kind === 'fin' ? 1.3 : plan.kind === 'tadpole' ? 1.15 : plan.kind === 'flex' ? 0.5 : 0.8;
       wave.copy(this.heading).multiplyScalar((Math.PI * lengths) / half);
       env.set(this.heading.x / half, this.heading.y / half, this.heading.z / half, plan.kind === 'flex' ? 1 : 0);

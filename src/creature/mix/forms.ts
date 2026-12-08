@@ -5,6 +5,8 @@ import { buildLobes, buildRevolve, buildTube, type Lobe } from '../../geometry';
 import { jitterDir, lerpColor, UP, type Builder } from '../builder';
 import { growLobes, openness } from '../archetypes/lobes';
 import { BODIES, trunkFits, type BodyKind } from './catalog';
+import { fallbackSpine } from '../spine';
+import { swimHeading } from '../../gaits';
 
 /**
  * Bodies for the hybrids (archetypes/hybride.ts): the shapes of the archetypes, built apart from
@@ -479,7 +481,7 @@ function sheet(b: Builder): Form {
  * A trunk grown on any body (trompe's): a neck rising from its highest outer point, curving over
  * and flaring into a bell. The neck is one more part of the body, the far end of it.
  */
-function trunkSite(base: Form, prefer?: THREE.Vector3) {
+function trunkSite(base: Form) {
   const pos = base.geo.getAttribute('position'), nor = base.geo.getAttribute('normal');
   const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute), mid = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()).length() / Math.sqrt(3);
@@ -490,9 +492,7 @@ function trunkSite(base: Form, prefer?: THREE.Vector3) {
     v.fromBufferAttribute(pos, i);
     nv.fromBufferAttribute(nor, i);
     if (nv.y < 0.35 || base.buried(v)) continue;
-    // (And where the skin already faces the way the trunk will go: rising across a slope, one side
-    // of its foot stood out of the body.)
-    const s = v.y - mid.y + 0.6 * Math.hypot(v.x - mid.x, v.z - mid.z) + 0.3 * nv.y + (prefer ? 1.2 * size * 0.25 * nv.dot(prefer) : 0);
+    const s = v.y - mid.y + 0.6 * Math.hypot(v.x - mid.x, v.z - mid.z) + 0.3 * nv.y;
     if (s > best) (best = s), at.copy(v), atN.copy(nv);
   }
   const out = new THREE.Vector3(at.x - mid.x, 0, at.z - mid.z);
@@ -500,6 +500,30 @@ function trunkSite(base: Form, prefer?: THREE.Vector3) {
   if (out.lengthSq() < 1e-4) out.set(1, 0, 0);
   out.normalize();
   return { at, atN, out, size };
+}
+
+/**
+ * Where a hollow trunk stands: the rear of the body along `back`, on its axis (the core's, not an
+ * arm's tip or a flank), on open skin facing back.
+ */
+function rearSite(base: Form, back: THREE.Vector3) {
+  const pos = base.geo.getAttribute('position'), nor = base.geo.getAttribute('normal');
+  const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute), mid = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()).length() / Math.sqrt(3);
+  const v = new THREE.Vector3(), nv = new THREE.Vector3(), d = new THREE.Vector3(), at = new THREE.Vector3(), atN = new THREE.Vector3();
+  let best = -Infinity;
+  for (let pass = 0; pass < 2 && best === -Infinity; pass++)
+    for (let i = 0; i < pos.count; i += 5) {
+      v.fromBufferAttribute(pos, i);
+      nv.fromBufferAttribute(nor, i);
+      const facing = nv.dot(back);
+      if (facing < (pass ? 0 : 0.45) || base.buried(v)) continue;
+      d.subVectors(v, mid);
+      const a = d.dot(back), off = Math.sqrt(Math.max(0, d.lengthSq() - a * a));
+      const s = a - 1.3 * off + 0.25 * size * facing;
+      if (s > best) (best = s), at.copy(v), atN.copy(nv);
+    }
+  return { at, atN, size };
 }
 
 function withTrunk(b: Builder, base: Form): Form {
@@ -557,21 +581,28 @@ function withTrunk(b: Builder, base: Form): Form {
 }
 
 /**
- * The trompe's trunk on any body: a ribbed neck rising from the body's highest outer point, straight,
- * flaring into a bell that opens up and towards the eye, hollow down into the neck (a deep well,
- * ripples inside, shaded as it sinks). It is bare, like the trompe's: no element grows on it, and
- * the body's own keep clear of it (it is not in the form's geometry; the physics holds the
- * flexible ones off it with spheres down its axis).
+ * The trompe's trunk on any body: a ribbed neck flaring into a bell, hollow down into the neck (a
+ * deep well, ripples inside, shaded as it sinks). It is the body's jet (gaits.ts, assist): it
+ * stands at the rear of the way the body swims, on that axis, its mouth backwards (a little
+ * raised when the body does not turn as it goes), so that its stroke drives the body on and a
+ * body that rolls or screws along turns it about its own axis. It is bare, like the trompe's: no
+ * element grows on it, and the body's own keep clear of it (it is not in the form's geometry;
+ * the physics holds the flexible ones off it with spheres down its axis).
  */
-function withHollowTrunk(b: Builder, base: Form): Form {
+function withHollowTrunk(b: Builder, base: Form, body: BodyKind): Form {
   const { rng, pal } = b;
-  // (Its mouth turned towards the eye, as the trompe's: rising straight up, only the outside of
-  // the cup showed. It rises from where the skin already faces that way, nearly along the skin's
-  // normal: across a slope, one side of its foot stood out of the body.)
-  const toEye = new THREE.Vector3(-4.23, 0, -10.6).normalize();
-  const D = toEye.clone().multiplyScalar(0.95).addScaledVector(UP, 0.45).normalize();
-  const { at, atN, size } = trunkSite(base, D);
-  const A = atN.clone().multiplyScalar(0.75).addScaledVector(D, 0.6).normalize();
+  // (It was set high and out, its mouth turned towards the eye; once the body swam, rolled or
+  // screwed along, it stood off an arm's tip, sideways or upside down.)
+  const skeleton = b.spine.length
+    ? { source: (b.spineSource ?? b.spine[0].points[0]).clone(), branches: b.spine.map((s) => s.points) }
+    : (({ source, branches }) => ({ source, branches: branches.map((s) => s.points) }))(fallbackSpine(base.geo));
+  const { heading, spins } = swimHeading(body, skeleton, base.geo, b.anchor);
+  const back = heading.clone().negate();
+  const { at, atN, size } = rearSite(base, back);
+  // (The body's up as it swims: motion.ts's frame, which its elevation only tips.)
+  const side = new THREE.Vector3().crossVectors(heading, Math.abs(heading.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
+  const up = new THREE.Vector3().crossVectors(side, heading);
+  const A = back.clone().addScaledVector(atN, 0.2).addScaledVector(up, spins ? 0 : 0.3).normalize();
   const L = size * rng.range(0.42, 0.52), rNeck = THREE.MathUtils.clamp(size * 0.085, 0.18, 0.32), rRim = rNeck * rng.range(2.0, 2.4), wall = rNeck * 0.14;
   // (Its foot goes down into the body, closed like a bulb, never deeper than the body is thick
   // there: through a thin sheet it came out the other side.)
@@ -581,7 +612,7 @@ function withHollowTrunk(b: Builder, base: Form): Form {
   const x0 = -Math.max(rNeck * 0.3, deep * 0.75), xNeck = L * 0.45, xRim = L;
   const xFloor = Math.max(rNeck * 0.6, xNeck * 0.4), depth = Math.min(rNeck * 0.6, xFloor * 0.8);
   const flare = (x: number) => rNeck + (rRim - rNeck) * Math.pow(THREE.MathUtils.clamp((x - xNeck) / (xRim - xNeck), 0, 1), 2.1);
-  b.bell = { origin: at.clone(), axis: A.clone(), from: xNeck, to: xRim, radius: rRim, own: false };
+  b.bell = { origin: at.clone(), axis: A.clone(), from: xNeck, to: xRim, radius: rRim, own: false, swim: heading.clone() };
   // (Its foot flares into the body, as the trompe's grows out of its heap: a plain cylinder met
   // the skin at a sharp edge.)
   const outer = (x: number) => (flare(x) + rNeck * 0.9 * Math.pow(1 - THREE.MathUtils.smoothstep(x, x0 * 0.3, xNeck * 0.75), 2)) * Math.sqrt(THREE.MathUtils.smoothstep(x, x0, x0 * 0.4));
@@ -684,7 +715,7 @@ export function buildForm(b: Builder, body: BodyKind, color: THREE.Color, o: Bod
   if (!o.trunk || !trunkFits(body)) return form;
   // (Framed a little wider: the trunk reaches out of the body's frame.)
   b.fit = 0.88;
-  return o.trunk === 'hollow' ? withHollowTrunk(b, form) : withTrunk(b, form);
+  return o.trunk === 'hollow' ? withHollowTrunk(b, form, body) : withTrunk(b, form);
 }
 
 function bodyOf(b: Builder, body: BodyKind, color: THREE.Color): Form {

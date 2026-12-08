@@ -337,7 +337,8 @@ export class Locomotion {
       else B.w = this.bellOwn ? -Math.min(1, pulseOn) : Math.min(1, pulseOn) * pulseAt(this.pulseClock - 0.1);
     }
     // Each contraction pushes the creature on, as a jet would (squeezed most near the source).
-    const squeeze = pulseOn * (pulseAt(this.pulseClock - 0.1) - 0.3);
+    // (Less its mean over a cycle, 0.375.)
+    const squeeze = pulseOn * (pulseAt(this.pulseClock - 0.1) - 0.375);
     // Effort: a few strong strokes, then it coasts (burst and coast, like most small swimmers).
     // (A jet's strokes are its bursts already.)
     // (Gentle: strong swings of effort read as jerks; the owner found it fast and jerky, 2026-12-08.)
@@ -408,7 +409,8 @@ export class Locomotion {
     if (plan && plan.assist.jet > 0) f += plan.assist.jet * Math.min(6, jetAt(0)) * bornS * Math.min(1, pulseOn);
     if (plan && plan.assist.beat > 0) f += plan.assist.beat * bornS * (0.75 + 0.25 * effort) ** 2;
     // Muscles and water do not kick: the thrust swells and ebbs (a jet's stroke stays crisper).
-    this.fSmooth += (f - this.fSmooth) * (1 - Math.exp(-dt / (kind === 'jet' ? 0.25 : 0.6)));
+    // (0.25 s for a jet before 2026-12-08: each stroke jolted the body forwards.)
+    this.fSmooth += (f - this.fSmooth) * (1 - Math.exp(-dt / (kind === 'jet' ? 0.4 : 0.6)));
     f = this.fSmooth;
     this.thrust = f;
     this.spinAngle += dt * spinRate;
@@ -486,10 +488,9 @@ export class Locomotion {
 
 /** The contraction wave at skeleton distance 0, a phase `x` in cycles (pulseAt in waves.ts). */
 function pulseAt(x: number): number {
-  const u = (x - Math.floor(x)) / 0.55;
+  const u = (x - Math.floor(x)) / 0.75;
   if (u >= 1) return 0;
-  const s = Math.sin(Math.PI * Math.pow(u, 0.6));
-  return s * s;
+  return u < 0.32 ? 0.5 - 0.5 * Math.cos((Math.PI * u) / 0.32) : 0.5 + 0.5 * Math.cos((Math.PI * (u - 0.32)) / 0.68);
 }
 
 /** Half-extent of a cloud of points along a direction through `centre`, and its farthest reach across it. */

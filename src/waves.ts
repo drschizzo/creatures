@@ -308,13 +308,15 @@ float ribbonOpen( vec3 p ) {
 }
 
 // The contraction wave where the skeleton distance is sigma: 0 at rest; each point draws in
-// (quickly) and lets go (slowly) once per cycle, the tips after the source; and it rests between
-// two (0.45 of the cycle). Mirrored in motion.ts (pulseAt).
+// (the quicker part, 0.32 of the stroke) and lets go (slowly) once per cycle, the tips after the
+// source; and it rests between two (0.25 of the cycle). Mirrored in motion.ts (pulseAt).
+// (Two half cosines, smooth everywhere. It was sin²(π u^0.6) over 0.55 of the cycle: every
+// stroke started with a kick, its acceleration two hundred times this one's; the owner found the
+// animation abrupt, lacking grace, 2026-12-08.)
 float pulseAt( float sigma ) {
-  float u = fract( uPulse.x - sigma * uPulse.y ) / 0.55;
+  float u = fract( uPulse.x - sigma * uPulse.y ) / 0.75;
   if ( u >= 1.0 ) return 0.0;
-  float s = sin( 3.14159265 * pow( u, 0.6 ) );
-  return s * s;
+  return u < 0.32 ? 0.5 - 0.5 * cos( 3.14159265 * u / 0.32 ) : 0.5 + 0.5 * cos( 3.14159265 * ( u - 0.32 ) / 0.68 );
 }
 
 // Rowing (uFlap): how far the point at p, where the contraction wave stands at w, is swept back.

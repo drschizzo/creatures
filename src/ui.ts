@@ -1,15 +1,17 @@
 import type { Archetype } from './creature';
-import { PARENTS, type Parent } from './creature/archetypes/hybride';
+import { BODIES, BODY_KINDS, ELEMENT_KINDS, ELEMENTS, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
+import type { CoatKind } from './creature/mix/coats';
 import { PALETTE_NAMES, paletteSwatch } from './palettes';
 import './ui.css';
 
 /**
- * The interface: the specimen's name top left, a small dock at the bottom and three icons bottom
- * right (still, advanced settings, help). Every creature is a cross of two archetypes: one gives
- * the body, the other the coat (the same one twice gives the pure archetype). The dock shows both
- * with a lock each: a new creature draws again what is not locked. Everything fades out when the
- * pointer rests, and comes back when it moves. The lil-gui panel (gui.ts) stays for the advanced
- * settings, hidden until asked for.
+ * The interface: the creature's name top left, a small dock at the bottom and four icons bottom
+ * right (specimens from the film, still, advanced settings, help). A creature is composed: a body
+ * that sets its overall shape, and the kinds of element grown on it (mix/catalog.ts). The dock
+ * shows both, each with a lock: a new creature draws again what is not locked. The film's own
+ * specimens are apart, in their own list; while one is shown the dock names it instead. Everything
+ * fades out when the pointer rests, and comes back when it moves. The lil-gui panel (gui.ts) stays
+ * for the advanced settings, hidden until asked for.
  */
 
 export const TYPE_NAMES: Record<Archetype, string> = {
@@ -40,17 +42,21 @@ const PALETTE_LABELS: Record<string, string> = {
 };
 export const paletteLabel = (name: string) => PALETTE_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
-/** The two genes of a creature: the archetype whose body it grows, and the one whose coat it wears. */
-export type Slot = 'body' | 'coat';
-export const SLOTS: readonly Slot[] = ['body', 'coat'];
+/** The parts of a composition that can be locked. */
+export type Slot = 'body' | 'elements';
+
+/** The film's specimens, in the list apart. */
+export const SPECIMENS = (Object.keys(TYPE_NAMES) as Archetype[]).filter((a) => a !== 'hybride');
 
 export interface UiHooks {
-  /** An archetype asked for a slot (locks it), or 'auto' (unlocks it); brings a new creature. */
-  setGene(slot: Slot, value: Parent | 'auto'): void;
-  /** Locks the slot on its current archetype, or unlocks it. */
+  /** A body asked for (locks it), or 'auto' (unlocks it). */
+  setBody(value: BodyKind | 'auto'): void;
+  /** The elements asked for, first the leading one (locks them). */
+  setElements(list: CoatKind[]): void;
+  /** Locks a part on what it is now, or unlocks it. */
   toggleLock(slot: Slot): void;
-  /** Body and coat trade places (same seed). */
-  swap(): void;
+  /** Shows a specimen of the film (a new seed of it), or goes back to composing (null). */
+  setSpecimen(a: Archetype | null): void;
   /** The palette asked for ('auto' = the creature's own). */
   setPalette(name: string): void;
   newCreature(): void;
@@ -60,9 +66,11 @@ export interface UiHooks {
 
 export interface UiState {
   seed: number;
-  body: Parent;
-  coat: Parent;
-  /** The slots kept for the next creatures. */
+  /** The film's specimen shown, or null for a composed creature. */
+  specimen: Archetype | null;
+  body: BodyKind | null;
+  elements: CoatKind[];
+  /** The parts kept for the next creatures. */
   locked: Record<Slot, boolean>;
   paletteName: string;
   /** What was asked for, as opposed to what the seed gave. */
@@ -70,19 +78,21 @@ export interface UiState {
   dark: boolean;
 }
 
+/** "Cluster of Tubes & Frills". */
+export function compositionName(body: BodyKind, elements: CoatKind[]) {
+  return `${BODIES[body].label} of ${elements.map((e) => ELEMENTS[e].label).join(' & ')}`;
+}
+
 const ICONS = {
   locked: '<svg viewBox="0 0 16 16"><rect x="3.5" y="7.5" width="9" height="6" rx="1.5"/><path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/></svg>',
   unlocked: '<svg viewBox="0 0 16 16"><rect x="3.5" y="7.5" width="9" height="6" rx="1.5"/><path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 4.9-.7"/></svg>',
-  swap: '<svg viewBox="0 0 16 16"><path d="M3 5.5h9.5M10.5 3.2l2.2 2.3-2.2 2.3"/><path d="M13 10.5H3.5M5.5 8.2l-2.2 2.3 2.2 2.3"/></svg>',
+  add: '<svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>',
+  remove: '<svg viewBox="0 0 16 16"><path d="M5 5l6 6M11 5l-6 6"/></svg>',
+  specimens: '<svg viewBox="0 0 16 16"><path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M10.5 2.5V5H13"/><circle cx="8" cy="9" r="2.2"/></svg>',
   renew: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M11.8 1.8v2.8H9"/></svg>',
   still: '<svg viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5"/><circle cx="8" cy="8.5" r="2.3"/><path d="M5.5 4 6.5 2.5h3L10.5 4"/></svg>',
   settings: '<svg viewBox="0 0 16 16"><path d="M2.5 4.5h5M10.5 4.5h3M2.5 11.5h2M7.5 11.5h6"/><circle cx="9" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></svg>',
   help: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" class="dot"/></svg>',
-};
-
-const SLOT_TEXT: Record<Slot, { label: string; pick: string }> = {
-  body: { label: 'Body', pick: 'The body it grows' },
-  coat: { label: 'Coat', pick: 'The coat it wears' },
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = '') => {
@@ -118,47 +128,65 @@ export function buildUi(h: UiHooks) {
   const dock = el('nav', 'cm-dock');
   dock.setAttribute('aria-label', 'Creature');
   const sep = () => el('span', 'cm-sep');
+  const lockBtn = (slot: Slot) => {
+    const b = el('button', 'cm-btn cm-icon cm-lock');
+    b.onclick = () => h.toggleLock(slot);
+    return b;
+  };
 
-  // A slot: its archetype (opens the list) and its lock.
-  const slots = {} as Record<Slot, { wrap: HTMLElement; pick: HTMLButtonElement; value: HTMLElement; lock: HTMLButtonElement; pop: HTMLElement }>;
-  for (const slot of SLOTS) {
-    const wrap = el('div', 'cm-slot');
-    const pick = el('button', 'cm-btn cm-gene');
-    pick.title = slot === 'body' ? 'Choose the body' : 'Choose the coat (← →)';
-    const value = el('span', 'cm-gene-value');
-    pick.append(el('span', 'cm-gene-label', SLOT_TEXT[slot].label), value);
-    const lock = el('button', 'cm-btn cm-icon cm-lock');
-    const pop = el('div', 'cm-pop cm-pop-types');
-    pop.append(el('div', 'cm-pop-head', SLOT_TEXT[slot].pick));
-    const any = el('button', 'cm-opt cm-opt-any', 'Random');
-    any.dataset.value = 'auto';
-    pop.append(any);
-    for (const t of PARENTS) {
-      const b = el('button', 'cm-opt', TYPE_NAMES[t]);
-      b.dataset.value = t;
-      pop.append(b);
-    }
-    wrap.append(pick, lock);
-    slots[slot] = { wrap, pick, value, lock, pop };
-    pick.onclick = () => setOpen(pop);
-    lock.onclick = () => h.toggleLock(slot);
-    pop.onclick = (e) => {
-      const v = (e.target as HTMLElement).closest<HTMLElement>('.cm-opt')?.dataset.value;
-      if (!v) return;
-      setOpen(null);
-      h.setGene(slot, v as Parent | 'auto');
-    };
-  }
-  const cross = el('span', 'cm-cross', '×');
-  const swap = el('button', 'cm-btn cm-icon cm-swap', ICONS.swap);
-  swap.title = 'Swap body and coat (X)';
+  // The body: its name (opens the catalog) and its lock.
+  const bodySlot = el('div', 'cm-slot');
+  const bodyPick = el('button', 'cm-btn cm-gene');
+  bodyPick.title = 'Choose the body (← →)';
+  const bodyValue = el('span', 'cm-gene-value');
+  bodyPick.append(el('span', 'cm-gene-label', 'Body'), bodyValue);
+  const bodyLock = lockBtn('body');
+  bodySlot.append(bodyPick, bodyLock);
+
+  // The elements: one chip each (click: replace it, ×: take it off), + to add one, and a lock.
+  const elSlot = el('div', 'cm-slot cm-elements');
+  const elHead = el('span', 'cm-gene-label cm-el-label', 'Elements');
+  const chips = el('div', 'cm-chips');
+  const addBtn = el('button', 'cm-btn cm-icon cm-add', ICONS.add);
+  addBtn.title = 'Add an element';
+  const elLock = lockBtn('elements');
+  elSlot.append(elHead, chips, addBtn, elLock);
+
+  // While a specimen of the film is shown: its name, and the way back to composing.
+  const specSlot = el('div', 'cm-slot cm-spec');
+  const specPick = el('button', 'cm-btn cm-gene');
+  specPick.title = 'Specimens from the film';
+  const specValue = el('span', 'cm-gene-value');
+  specPick.append(el('span', 'cm-gene-label', 'Film specimen'), specValue);
+  const specBack = el('button', 'cm-btn cm-back', 'Compose');
+  specBack.title = 'Back to composing a creature';
+  specSlot.append(specPick, specBack);
+
   const palBtn = el('button', 'cm-btn cm-pal');
   palBtn.title = 'Choose the palette (↑ ↓)';
   const renew = el('button', 'cm-btn cm-renew', `${ICONS.renew}<span>New</span>`);
   renew.title = 'New creature (space)';
-  dock.append(slots.body.wrap, cross, slots.coat.wrap, swap, sep(), palBtn, sep(), renew);
+  dock.append(bodySlot, elSlot, specSlot, sep(), palBtn, sep(), renew);
 
-  // Palette popover, above the dock.
+  // Popovers, above the dock.
+  const bodyPop = el('div', 'cm-pop cm-pop-types cm-pop-bodies');
+  bodyPop.append(el('div', 'cm-pop-head', 'The body: its overall shape'));
+  const anyBody = el('button', 'cm-opt cm-opt-any', 'Random');
+  anyBody.dataset.value = 'auto';
+  bodyPop.append(anyBody);
+  for (const k of BODY_KINDS) {
+    const b = el('button', 'cm-opt cm-opt-body', `<span class="cm-opt-name">${BODIES[k].label}</span><span class="cm-opt-hint">${BODIES[k].hint}</span>`);
+    b.dataset.value = k;
+    bodyPop.append(b);
+  }
+  const elPop = el('div', 'cm-pop cm-pop-types cm-pop-elements');
+  const elPopHead = el('div', 'cm-pop-head');
+  elPop.append(elPopHead);
+  for (const k of ELEMENT_KINDS) {
+    const b = el('button', 'cm-opt', ELEMENTS[k].label);
+    b.dataset.value = k;
+    elPop.append(b);
+  }
   const palPop = el('div', 'cm-pop cm-pop-pals');
   const anyPal = el('button', 'cm-opt cm-opt-any', '<span class="swatch swatch-auto"></span><span>Matched</span>');
   anyPal.dataset.value = 'auto';
@@ -170,32 +198,43 @@ export function buildUi(h: UiHooks) {
     b.append(swatch(p), el('span', '', paletteLabel(p)));
     palPop.append(b);
   }
-  dock.append(slots.body.pop, slots.coat.pop, palPop);
+  dock.append(bodyPop, elPop, palPop);
 
   // ----- corner tools ---------------------------------------------------------------------
   const tools = el('div', 'cm-tools');
+  const specimens = el('button', 'cm-btn cm-icon', ICONS.specimens);
+  specimens.title = 'Specimens from the film';
   const still = el('button', 'cm-btn cm-icon', ICONS.still);
   still.title = 'Save an image';
   const settings = el('button', 'cm-btn cm-icon', ICONS.settings);
   settings.title = 'Advanced settings';
   const help = el('button', 'cm-btn cm-icon', ICONS.help);
   help.title = 'Help';
-  tools.append(still, settings, help);
+  tools.append(specimens, still, settings, help);
+
+  const specCard = el('div', 'cm-help cm-specimens');
+  specCard.append(el('h2', '', 'Specimens from the film'), el('p', '', 'The creatures the machine was first built after, each grown whole. Composed creatures borrow their bodies and elements.'));
+  const specList = el('div', 'cm-spec-list');
+  for (const a of SPECIMENS) {
+    const b = el('button', 'cm-opt', TYPE_NAMES[a]);
+    b.dataset.value = a;
+    specList.append(b);
+  }
+  specCard.append(specList);
 
   const helpCard = el(
     'div',
     'cm-help',
     `<h2>Creature Machine</h2>
-     <p>Imaginary specimens, generated and animated in real time. Each one crosses two archetypes:
-        the body of one, the coat of the other. Lock either to keep it while you draw new ones.</p>
+     <p>Imaginary creatures, generated and animated in real time. Pick a body for the overall shape,
+        then the elements that grow on it; lock either to keep it while you draw new ones.</p>
      <dl>
        <dt>Hover</dt><dd>stroke the coat</dd>
        <dt>Click</dt><dd>focus and ripple</dd>
        <dt>Drag · wheel</dt><dd>orbit · zoom</dd>
        <dt>Shift + drag · wheel</dt><dd>move the light · its distance</dd>
        <dt>Space</dt><dd>new creature</dd>
-       <dt>← →</dt><dd>coat</dd>
-       <dt>X</dt><dd>swap body and coat</dd>
+       <dt>← →</dt><dd>body</dd>
        <dt>↑ ↓</dt><dd>palette</dd>
        <dt>H</dt><dd>hide the interface</dd>
      </dl>`,
@@ -211,33 +250,82 @@ export function buildUi(h: UiHooks) {
   growing.setAttribute('role', 'status');
   growing.append(el('div', 'cm-thread'), el('div', 'cm-growing-label', 'Growing the specimen…'));
   veil.append(growing);
-  root.append(title, dock, tools, helpCard, hint);
+  root.append(title, dock, tools, specCard, helpCard, hint);
   document.body.append(veil, root);
 
   // ----- behaviour ------------------------------------------------------------------------
   let state: UiState | null = null;
   let open: HTMLElement | null = null;
+  /** In the elements' popover: the chip being replaced, or -1 to add one. */
+  let replacing = -1;
   function setOpen(pop: HTMLElement | null) {
     // (After an idle spell, a closed popover lets the interface fade again.)
     if (!pop) setTimeout(() => wake());
     open?.classList.remove('open');
     open = pop === open ? null : pop;
     open?.classList.add('open');
-    for (const slot of SLOTS) slots[slot].pick.classList.toggle('active', open === slots[slot].pop);
+    bodyPick.classList.toggle('active', open === bodyPop);
+    addBtn.classList.toggle('active', open === elPop && replacing < 0);
+    chips.querySelectorAll<HTMLElement>('.cm-chip').forEach((c, i) => c.classList.toggle('active', open === elPop && replacing === i));
     palBtn.classList.toggle('active', open === palPop);
+    specPick.classList.toggle('active', open === specCard);
+    specimens.classList.toggle('active', open === specCard);
     helpCard.classList.toggle('open', open === helpCard);
+    specCard.classList.toggle('open', open === specCard);
     help.classList.toggle('active', open === helpCard);
   }
   const step = <T,>(list: readonly T[], current: T, d: number) => list[(list.indexOf(current) + d + list.length) % list.length];
+  const pickOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.cm-opt')?.dataset.value;
 
+  /** Opens the elements' popover to replace chip i, or to add one (-1). */
+  const openElements = (i: number) => {
+    if (open === elPop && replacing === i) return setOpen(null);
+    replacing = i;
+    const els = state?.elements ?? [];
+    elPopHead.textContent = i < 0 ? 'Add an element' : `Replace ${ELEMENTS[els[i]].label}`;
+    for (const o of elPop.querySelectorAll<HTMLElement>('.cm-opt')) {
+      const k = o.dataset.value as CoatKind, at = els.indexOf(k);
+      o.classList.toggle('current', at >= 0);
+      (o as HTMLButtonElement).disabled = at >= 0 && at !== i;
+    }
+    // (Already open for another chip: closed and opened again, for the marks.)
+    if (open === elPop) setOpen(null);
+    setOpen(elPop);
+  };
+
+  bodyPick.onclick = () => setOpen(bodyPop);
+  addBtn.onclick = () => openElements(-1);
+  specPick.onclick = () => setOpen(specCard);
+  specimens.onclick = () => setOpen(specCard);
+  specBack.onclick = () => h.setSpecimen(null);
   palBtn.onclick = () => setOpen(palPop);
   help.onclick = () => setOpen(helpCard);
-  swap.onclick = () => h.swap();
   renew.onclick = () => h.newCreature();
   still.onclick = () => h.exportPNG();
   settings.onclick = () => settings.classList.toggle('active', h.toggleSettings());
+  bodyPop.onclick = (e) => {
+    const v = pickOf(e);
+    if (!v) return;
+    setOpen(null);
+    h.setBody(v as BodyKind | 'auto');
+  };
+  elPop.onclick = (e) => {
+    const v = pickOf(e) as CoatKind | undefined;
+    if (!v || !state) return;
+    setOpen(null);
+    const list = [...state.elements];
+    if (replacing < 0) list.push(v);
+    else list[replacing] = v;
+    h.setElements(list);
+  };
+  specList.onclick = (e) => {
+    const v = pickOf(e);
+    if (!v) return;
+    setOpen(null);
+    h.setSpecimen(v as Archetype);
+  };
   palPop.onclick = (e) => {
-    const v = (e.target as HTMLElement).closest<HTMLElement>('.cm-opt')?.dataset.value;
+    const v = pickOf(e);
     if (!v) return;
     setOpen(null);
     h.setPalette(v);
@@ -270,6 +358,13 @@ export function buildUi(h: UiHooks) {
   setTimeout(dropHint, 9000);
   window.addEventListener('pointerdown', dropHint, { once: true });
 
+  const setLock = (b: HTMLButtonElement, slot: HTMLElement, locked: boolean, what: string) => {
+    slot.classList.toggle('locked', locked);
+    b.innerHTML = locked ? ICONS.locked : ICONS.unlocked;
+    b.title = locked ? `${what} kept: unlock` : `Keep the ${what.toLowerCase()} for the next creatures`;
+    b.setAttribute('aria-pressed', String(locked));
+  };
+
   return {
     /** Shows the interface for the first time (once the loading screen lifts). */
     reveal() {
@@ -277,29 +372,46 @@ export function buildUi(h: UiHooks) {
       wake();
     },
     update(s: UiState) {
-      const changed = !state || state.seed !== s.seed || state.body !== s.body || state.coat !== s.coat;
+      const key = (x: UiState) => `${x.seed}|${x.specimen}|${x.body}|${x.elements.join()}`;
+      const changed = !state || key(state) !== key(s);
       state = s;
       document.body.classList.toggle('cm-dark', s.dark);
-      const pure = s.body === s.coat;
-      name.textContent = pure ? TYPE_NAMES[s.body] : `${TYPE_NAMES[s.body]} × ${TYPE_NAMES[s.coat]}`;
-      meta.textContent = `Specimen no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
+      const composed = !s.specimen && s.body;
+      name.textContent = s.specimen ? TYPE_NAMES[s.specimen] : composed ? compositionName(s.body!, s.elements) : '';
+      meta.textContent = `${s.specimen ? 'From the film' : 'Specimen'} no. ${s.seed.toLocaleString('en-US')}  ·  ${paletteLabel(s.paletteName)}`;
       if (changed) {
         // The name comes in again for a new creature.
         title.classList.remove('fresh');
         void title.offsetWidth;
         title.classList.add('fresh');
       }
-      for (const slot of SLOTS) {
-        const { wrap, value, lock, pop } = slots[slot];
-        const gene = s[slot], locked = s.locked[slot];
-        value.textContent = TYPE_NAMES[gene];
-        wrap.classList.toggle('locked', locked);
-        lock.innerHTML = locked ? ICONS.locked : ICONS.unlocked;
-        lock.title = locked ? `${SLOT_TEXT[slot].label} kept: unlock` : `Keep this ${SLOT_TEXT[slot].label.toLowerCase()} for the next creatures`;
-        lock.setAttribute('aria-pressed', String(locked));
-        for (const o of pop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', locked ? o.dataset.value === gene : o.dataset.value === 'auto');
+      bodySlot.hidden = elSlot.hidden = !composed;
+      specSlot.hidden = !s.specimen;
+      specValue.textContent = s.specimen ? TYPE_NAMES[s.specimen] : '';
+      for (const o of specList.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.specimen);
+      if (composed) {
+        bodyValue.textContent = BODIES[s.body!].label;
+        setLock(bodyLock, bodySlot, s.locked.body, 'Body');
+        for (const o of bodyPop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', s.locked.body ? o.dataset.value === s.body : o.dataset.value === 'auto');
+        chips.replaceChildren(
+          ...s.elements.map((k, i) => {
+            const chip = el('span', 'cm-chip');
+            const label = el('button', 'cm-chip-label', ELEMENTS[k].label);
+            label.title = `Replace ${ELEMENTS[k].label}`;
+            label.onclick = () => openElements(i);
+            chip.append(label);
+            if (s.elements.length > 1) {
+              const x = el('button', 'cm-chip-x', ICONS.remove);
+              x.title = `Take ${ELEMENTS[k].label} off`;
+              x.onclick = () => h.setElements(s.elements.filter((_, j) => j !== i));
+              chip.append(x);
+            }
+            return chip;
+          }),
+        );
+        addBtn.hidden = s.elements.length >= MAX_ELEMENTS;
+        setLock(elLock, elSlot, s.locked.elements, 'Elements');
       }
-      swap.disabled = pure;
       palBtn.replaceChildren(swatch(s.paletteName), el('span', '', s.askedPalette === 'auto' ? 'Matched' : paletteLabel(s.paletteName)));
       for (const o of palPop.querySelectorAll<HTMLElement>('.cm-opt')) o.classList.toggle('current', o.dataset.value === s.askedPalette);
     },
@@ -309,9 +421,9 @@ export function buildUi(h: UiHooks) {
       const list = ['auto', ...PALETTE_NAMES];
       h.setPalette(step(list, state.askedPalette, d));
     },
-    /** Steps the coat through the archetypes (keyboard), and keeps it. */
-    stepCoat(d: number) {
-      if (state) h.setGene('coat', step(PARENTS, state.coat, d));
+    /** Steps the body through the catalog (keyboard), and keeps it. */
+    stepBody(d: number) {
+      if (state?.body) h.setBody(step(BODY_KINDS, state.body, d));
     },
     /** Covers the frame, runs `work` once the cover is up, and uncovers it. */
     async veiled(work: () => void) {

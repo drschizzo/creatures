@@ -103,6 +103,17 @@ band only, checked by eye, not measured; medusa crosses all read alike at sheet 
 small coats); pompom crosses show its fur as a lone tuft when the fur zone is one small bud.
 Element density was checked and left: u ≈ 0.054–0.1 against 0.04–0.068 in the archetypes.
 
+**Composer (2026-12-08; owner: "choisir parmi une sélection de corps… puis ajouter plusieurs types
+d'éléments").** Archetype names are gone from the composer: `mix/catalog.ts` names 12 bodies by
+their shape and 12 elements by what they are, each with the specimen it comes from (`source`,
+for the favourite palettes). `hybride` builds `params.body` + `params.elements` (1–2,
+`MAX_ELEMENTS`; one element covers the whole body); `composition()` turns the old `mix=a,b`
+links into the same body + elements, so they still open as they did. The film's specimens are a
+list apart (dock shows "Film specimen" while one is up). Editing a part keeps the seed and
+freezes the palette. Next steps agreed with the owner: up to 3 elements and a layout choice
+(crowns / patches / ends cut in 2 zones only today), then new bodies (sheet, a trunk as an option
+on any body) and per-body settings (arms, segments, buds).
+
 **Écailles rebuilt from scratch (2026-12-08; owner: "écaille qui est vraiment très pauvre").**
 The pins-with-discs head on a beaded stalk is gone (`tack` kind and primitive removed, old
 `scalecheck` replaced). `archetypes/ecailles.ts` now builds one or more *shoots* (tubes round a

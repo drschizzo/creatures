@@ -76,7 +76,8 @@ export class Builder {
   spine: SpineBranch[] = [];
   spineSource: THREE.Vector3 | null = null;
   /** For a hybrid: the archetypes it crosses (archetypes/hybride.ts). */
-  parents: [Archetype, Archetype] | null = null;
+  /** For a composed creature: its body and elements (archetypes/hybride.ts). */
+  composition: { body: string; elements: string[] } | null = null;
   /** More balls for the physics to keep the flexible elements off (what is neither flexible nor rigid: the hybrids' scales). */
   statics: StaticSphere[] = [];
   /** Set once the flexible elements have been pruned (the understory does it before sowing). */

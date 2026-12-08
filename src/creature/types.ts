@@ -24,7 +24,10 @@ export interface CreatureParams {
    * it was before traits existed (the film shots, the owner's opening creature, old links).
    */
   variety: number;
-  /** For a hybrid: the two archetypes it crosses, body first (null or absent: drawn from the seed). */
+  /** For a composed creature (archetype 'hybride'): its body and kinds of element (mix/catalog.ts). */
+  body?: string | null;
+  elements?: string[] | null;
+  /** For the first crosses' links: the two archetypes crossed, body first (null or absent: drawn from the seed). */
   parents?: string[] | null;
 }
 
@@ -44,8 +47,8 @@ export interface Creature {
   group: THREE.Group;
   physics: CoatPhysics;
   archetype: Archetype;
-  /** For a hybrid: the archetypes it crosses, body first. */
-  parents: [Archetype, Archetype] | null;
+  /** For a composed creature: its body and kinds of element. */
+  composition: { body: string; elements: string[] } | null;
   paletteName: string;
   palette: Palette;
   /** The body mesh alone, cheap to raycast for autofocus. */

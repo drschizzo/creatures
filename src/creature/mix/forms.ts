@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildLobes, buildTube, type Lobe } from '../../geometry';
 import { jitterDir, UP, type Builder } from '../builder';
 import { growLobes, openness } from '../archetypes/lobes';
+import type { BodyKind } from './catalog';
 
 /**
  * Bodies for the hybrids (archetypes/hybride.ts): the shapes of the archetypes, built apart from
@@ -339,35 +340,34 @@ function stalk(b: Builder): Form {
   return { ...form, probe: (p, n) => { const q = form.probe(p, n); return { ...q, part: q.along > t1 ? 1 : 0 }; } };
 }
 
-/** The body of an archetype, for a hybrid it is the mother of. */
-export function buildForm(b: Builder, mother: BodyOf, color: THREE.Color): Form {
+/** A body of the catalog (mix/catalog.ts), each as the specimen it comes from grows it. */
+export function buildForm(b: Builder, body: BodyKind, color: THREE.Color): Form {
   flesh = color;
-  switch (mother) {
-    case 'anemone':
-    case 'pompom':
-    case 'urchin':
-      return buds(b, mother);
-    case 'straws':
+  switch (body) {
+    case 'cluster':
+      return buds(b, 'anemone');
+    case 'lobed':
+      return buds(b, 'pompom');
+    case 'globes':
+      return buds(b, 'urchin');
+    case 'pebble':
       return buds(b, 'blob');
-    case 'chenille':
+    case 'chain':
       return string(b);
-    case 'helix':
+    case 'spiral':
       return coil(b, 'conch');
-    case 'volants':
+    case 'serpent':
       return coil(b, 'snake');
-    case 'arche':
+    case 'arch':
       return coil(b, 'arch');
-    case 'medusa':
+    case 'star':
       return star(b, false);
-    case 'dendrite':
+    case 'coral':
       return star(b, true);
-    case 'ecailles':
+    case 'club':
       return stalk(b);
-    case 'trompe':
+    case 'trunk':
       return trunk(b);
   }
 }
-
-/** The archetypes that hand down a body (all but the hybrid). */
-export type BodyOf = 'anemone' | 'straws' | 'helix' | 'pompom' | 'dendrite' | 'medusa' | 'urchin' | 'chenille' | 'arche' | 'volants' | 'ecailles' | 'trompe';
 

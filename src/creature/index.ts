@@ -23,7 +23,8 @@ import { buildArche } from './archetypes/arche';
 import { buildVolants } from './archetypes/volants';
 import { buildEcailles } from './archetypes/ecailles';
 import { buildTrompe } from './archetypes/trompe';
-import { buildHybride, hybridParents } from './archetypes/hybride';
+import { buildHybride, composition } from './archetypes/hybride';
+import { BODIES, ELEMENTS } from './mix/catalog';
 
 export { understorySettings } from './builder';
 export { pruneDebug } from './fit';
@@ -42,7 +43,7 @@ const PREFERRED_PALETTES: Record<Archetype, string[]> = {
   volants: ['corolle', 'corolle', 'peche', 'lavande'],
   ecailles: ['nacre', 'nacre', 'peche', 'cobalt', 'calice', 'jade'],
   trompe: ['calice', 'calice', 'peche', 'corolle'],
-  // (Its parents' palettes: see resolveArchetype.)
+  // (The palettes of the specimens its body and elements come from: see resolveArchetype.)
   hybride: [],
 };
 
@@ -106,6 +107,12 @@ function curvatureRadius(geo: THREE.BufferGeometry): Float32Array {
   return k;
 }
 
+/** The specimens a composed creature's body and elements come from. */
+function sourcesOf(p: CreatureParams): string[] {
+  const c = composition(p);
+  return [BODIES[c.body].source, ...c.elements.map((e) => ELEMENTS[e].source)];
+}
+
 export function resolveArchetype(p: CreatureParams): { archetype: Archetype; paletteName: string } {
   const rng = createRng(p.seed ^ 0x5bd1e995);
   // (Drawn among the archetypes that existed before the hybrids, so old links keep their
@@ -113,7 +120,7 @@ export function resolveArchetype(p: CreatureParams): { archetype: Archetype; pal
   let archetype: Archetype = p.archetype === 'auto' ? rng.pick(ARCHETYPES.filter((a) => a !== 'hybride')) : p.archetype;
   if (p.archetype === 'auto' && p.variety > 0 && createRng(p.seed ^ 0x3c6ef372)() < 0.25) archetype = 'hybride';
   // (A hybrid takes after either parent.)
-  const preferred = archetype === 'hybride' ? hybridParents(p.seed, p.parents).flatMap((a) => PREFERRED_PALETTES[a]) : PREFERRED_PALETTES[archetype];
+  const preferred = archetype === 'hybride' ? sourcesOf(p).flatMap((a) => PREFERRED_PALETTES[a as Archetype] ?? []) : PREFERRED_PALETTES[archetype];
   let paletteName = p.palette === 'auto' || !PALETTE_NAMES.includes(p.palette) ? rng.pick(preferred) : p.palette;
   // With variety, an automatic palette strays from the type's own now and then (any palette suits
   // any type: their roles are generic). Drawn after the others, so they keep their values.
@@ -394,7 +401,7 @@ export function generateCreature(params: CreatureParams): Creature {
     group,
     physics,
     archetype,
-    parents: b.parents,
+    composition: b.composition,
     paletteName,
     palette: pal,
     counts,

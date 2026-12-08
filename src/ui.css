@@ -124,10 +124,35 @@ body.cm-dark .cm-ui {
 .cm-slot:hover .cm-lock { opacity: 1; }
 .cm-slot.locked .cm-lock { color: var(--ink); opacity: 1; }
 .cm-lock:hover { color: var(--ink); }
-.cm-cross { margin: 0 2px; font: italic 400 15px/1 var(--serif); color: var(--ink-soft); user-select: none; }
-.cm-swap { color: var(--ink-soft); }
-.cm-swap:hover { color: var(--ink); }
-.cm-swap:disabled { opacity: 0.25; cursor: default; background: none; }
+.cm-ui [hidden] { display: none !important; }
+
+/* The elements: a small label, one chip per kind (its name, and × to take it off), + to add. */
+.cm-elements { margin-left: 4px; padding-left: 12px; gap: 4px; }
+.cm-el-label { align-self: center; margin-right: 4px; }
+.cm-chips { display: inline-flex; gap: 4px; }
+.cm-chip {
+  pointer-events: auto;
+  display: inline-flex; align-items: center;
+  height: 28px; border-radius: 14px;
+  background: var(--ink-faint);
+  transition: background 0.2s ease;
+}
+.cm-chip.active, .cm-chip:hover { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.cm-chip button {
+  appearance: none; border: 0; margin: 0; background: none; color: inherit; cursor: pointer;
+  height: 28px; display: inline-flex; align-items: center;
+}
+.cm-chip-label { padding: 0 6px 0 12px; font: italic 400 15px/1 var(--serif); letter-spacing: 0.01em; white-space: nowrap; }
+.cm-chip-label:only-child { padding-right: 12px; }
+.cm-chip-x { width: 22px; padding: 0 6px 0 2px; color: var(--ink-soft); }
+.cm-chip-x:hover { color: var(--ink); }
+.cm-chip-x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.cm-add { width: 28px; height: 28px; color: var(--ink-soft); }
+.cm-add:hover, .cm-add.active { color: var(--ink); }
+
+/* A film specimen in the dock, and the way back to composing. */
+.cm-back { height: 28px; margin-right: 3px; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-soft); }
+.cm-back:hover { color: var(--ink); }
 .cm-pal { padding-left: 8px; }
 .cm-renew span { letter-spacing: 0.02em; }
 .cm-renew:hover svg { transform: rotate(-140deg); }
@@ -166,6 +191,12 @@ body.cm-dark .cm-ui {
 }
 .cm-pop.open { opacity: 1; transform: none; pointer-events: auto; }
 .cm-pop-types { grid-template-columns: repeat(3, 1fr); width: 380px; }
+.cm-pop-bodies { grid-template-columns: repeat(3, 1fr); width: 480px; }
+.cm-pop-bodies .cm-opt-body { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; height: 50px; }
+.cm-opt-hint { font: 11px/1.1 var(--sans); letter-spacing: 0.01em; color: var(--ink-soft); font-style: normal; }
+.cm-opt:disabled { opacity: 0.3; cursor: default; background: none; }
+.cm-specimens .cm-spec-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; }
+.cm-specimens .cm-opt { font: italic 400 16px/1 var(--serif); }
 .cm-pop-pals { grid-template-columns: repeat(3, 1fr); width: 400px; }
 .cm-opt {
   appearance: none; border: 0; margin: 0; background: none; color: inherit; cursor: pointer;
@@ -273,7 +304,8 @@ body.cm-dark .cm-growing { --ink-soft: rgba(244, 242, 238, 0.5); --ink-faint: rg
   .cm-renew span { display: none; }
   .cm-gene { min-width: 0; padding-left: 10px; }
   .cm-gene-value { font-size: 14px; }
-  .cm-swap { display: none; }
+  .cm-el-label { display: none; }
+  .cm-pop-bodies { width: min(94vw, 480px); }
   .cm-pal span:not(.swatch) { display: none; }
   .cm-pop-types, .cm-pop-pals { width: min(92vw, 380px); }
   .cm-hint { display: none; }

@@ -16,7 +16,9 @@ import { createRng, randomSeed } from './rng';
 import { render } from './settings';
 import { applyLighting, setShadowSubject, DARK_STUDIO, back, BASE_RATIO, camera, controls, keyCentre, keys, paintBackdrop, renderer, scene } from './stage';
 import { buildUi, type Slot } from './ui';
-import { PARENTS, type Parent } from './creature/archetypes/hybride';
+import { GENES, type Composition, type Parent } from './creature/archetypes/hybride';
+import { BODY_KINDS, ELEMENT_KINDS, isBody, isElement, MAX_ELEMENTS, type BodyKind } from './creature/mix/catalog';
+import type { CoatKind } from './creature/mix/coats';
 import { waves } from './waves';
 
 /**
@@ -30,12 +32,11 @@ import { waves } from './waves';
 // Opens on the creature the owner settled on (space draws another seed).
 const params: CreatureParams = { ...DEFAULT_PARAMS };
 
-// Every creature is a cross: the body of one archetype, the coat of another (the same one twice:
-// the pure archetype). A locked slot keeps its archetype for the next creatures; the others are
-// drawn again. Whether the palette was asked for, likewise.
-const locks: Record<Slot, Parent | null> = { body: null, coat: null };
+// A creature is composed: a body and the kinds of element on it (mix/catalog.ts); or it is one of
+// the film's specimens, shown apart. A locked part keeps its value for the next creatures; the
+// others are drawn again. Whether the palette was asked for, likewise.
+const locks: { body: BodyKind | null; elements: CoatKind[] | null } = { body: null, elements: null };
 let paletteChosen = false;
-const isParent = (a: unknown): a is Parent => (PARENTS as readonly unknown[]).includes(a);
 
 // Restore a creature from the URL hash (#seed=123&type=frill&palette=violet&v=1).
 {
@@ -52,15 +53,15 @@ const isParent = (a: unknown): a is Parent => (PARENTS as readonly unknown[]).in
   } else if (h.has('seed')) params.palette = 'auto';
   // (Links from before traits existed have no v: their creatures are built as they were.)
   if (h.has('seed')) params.variety = Math.min(1, Math.max(0, Number(h.get('v')) || 0));
-  // A hybrid's parents, when chosen (#type=hybride&mix=urchin,anemone): kept for new seeds.
+  // A composed creature (#body=cluster&el=straws,frills), or one of the first crosses (#mix=a,b).
+  const body = h.get('body'), els = (h.get('el') ?? '').split(',').filter(isElement).slice(0, MAX_ELEMENTS);
+  if (isBody(body) && els.length) Object.assign(params, { archetype: 'hybride', body, elements: els });
   const mix = h.get('mix');
   params.parents = mix ? mix.split(',') : null;
-  // The slots kept (#lock=body,coat), on the archetypes the link names.
-  const genes = params.parents?.length === 2 ? params.parents : [params.archetype, params.archetype];
-  for (const slot of (h.get('lock') ?? '').split(',')) {
-    const gene = genes[slot === 'body' ? 0 : 1];
-    if ((slot === 'body' || slot === 'coat') && isParent(gene)) locks[slot] = gene;
-  }
+  // The parts kept (#lock=body,elements), on what the link names.
+  const lock = (h.get('lock') ?? '').split(',');
+  if (lock.includes('body') && isBody(body)) locks.body = body;
+  if (lock.includes('elements') && els.length) locks.elements = els;
 }
 
 if (shot) {
@@ -117,24 +118,33 @@ function regenerate() {
   syncUi();
 }
 
-/** The body and the coat of the current creature. */
-function genes(): Record<Slot, Parent> {
-  const [body, coat] = (creature?.parents ?? [creature?.archetype, creature?.archetype]) as Parent[];
-  return { body, coat };
+/**
+ * What the current creature is made of: its own composition, or for a film specimen the body and
+ * the element it hands down (the start of a composition when one is asked for from there).
+ */
+function current(): Composition {
+  if (creature?.composition) return creature.composition as Composition;
+  const g = GENES[(creature?.archetype ?? 'helix') as Parent];
+  return { body: g.body, elements: [g.coat] };
 }
 
 /** The interface and the link, after a new creature or a lock. */
 function syncUi() {
   if (!creature) return;
-  const g = genes();
-  ui?.update({ ...g, seed: params.seed, locked: { body: !!locks.body, coat: !!locks.coat }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
+  const specimen = creature.archetype === 'hybride' ? null : creature.archetype;
+  const c = creature.composition as Composition | null;
+  ui?.update({ seed: params.seed, specimen, body: c?.body ?? null, elements: c?.elements ?? [], locked: { body: !!locks.body, elements: !!locks.elements }, paletteName: creature.paletteName, askedPalette: params.palette, dark: creature.palette.dark });
   const hash = new URLSearchParams({ seed: String(params.seed) });
-  if (params.archetype !== 'auto') hash.set('type', params.archetype);
+  // (A creature asked for by name is named in the link; 'auto' stays so, or its palette would
+  // change on reload: the type is drawn before it.)
+  if (params.archetype === 'hybride' && c) {
+    hash.set('body', c.body);
+    hash.set('el', c.elements.join(','));
+  } else if (params.archetype !== 'auto') hash.set('type', params.archetype);
   if (params.palette !== 'auto') hash.set('palette', params.palette);
   if (params.variety > 0) hash.set('v', String(params.variety));
-  if (params.archetype === 'hybride' && params.parents?.length === 2) hash.set('mix', params.parents.join(','));
-  const locked = (['body', 'coat'] as const).filter((s) => locks[s]);
-  if (locked.length) hash.set('lock', locked.join(','));
+  const locked = (['body', 'elements'] as const).filter((s) => locks[s]);
+  if (locked.length && c) hash.set('lock', locked.join(','));
   // In comparison mode the URL keeps naming the shot, so a reload brings the same comparison back.
   if (!shot) history.replaceState(null, '', `#${hash}`);
 }
@@ -161,37 +171,35 @@ async function rebuild() {
   gui.controllersRecursive().forEach((c) => c.updateDisplay());
 }
 
-/** Builds the cross of these two archetypes (the same one twice: that archetype, pure). */
-function setCross(body: Parent, coat: Parent) {
-  params.archetype = body === coat ? body : 'hybride';
-  params.parents = body === coat ? null : [body, coat];
+/** Composes the creature of this body and these elements. */
+function compose(body: BodyKind, elements: CoatKind[]) {
+  Object.assign(params, { archetype: 'hybride', body, elements: [...elements], parents: null });
 }
 
-/** Body and coat trade places, locks with them (same seed). */
-function swapGenes() {
-  const g = genes();
-  if (g.body === g.coat) return;
-  [locks.body, locks.coat] = [locks.coat, locks.body];
-  setCross(g.coat, g.body);
+/** Changes a part of the creature: the same seed rebuilt, in the same colours, so the change is what shows. */
+function edit(body: BodyKind, elements: CoatKind[]) {
+  if (!paletteChosen && creature) params.palette = creature.paletteName;
+  compose(body, elements);
   void rebuild();
 }
 
-/** How often a slot drawn at random takes the other's archetype: a pure creature. */
-const PURE = 0.12;
+/** How often a composition drawn at random has one kind of element only. */
+const SINGLE = 0.15;
 
 /**
- * A new seed, with the full variety of traits it brings (Builder.trait), and a new cross: the
- * locked slots kept, the others drawn (from the seed, so the link names the same creature).
+ * A new seed, with the full variety of traits it brings (Builder.trait), and a new composition:
+ * the locked parts kept, the others drawn (from the seed, so the link names the same creature).
  */
 function newCreature() {
   params.seed = randomSeed();
   const r = createRng(params.seed ^ 0x2545f491);
-  const other = (a: Parent) => (r.chance(PURE) ? a : r.pick(PARENTS.filter((p) => p !== a)));
-  let body = locks.body, coat = locks.coat;
-  if (!body && !coat) body = r.pick(PARENTS);
-  if (body && !coat) coat = other(body);
-  if (coat && !body) body = other(coat);
-  setCross(body!, coat!);
+  const body = locks.body ?? r.pick(BODY_KINDS);
+  let elements = locks.elements;
+  if (!elements) {
+    const a = r.pick(ELEMENT_KINDS);
+    elements = r.chance(SINGLE) ? [a] : [a, r.pick(ELEMENT_KINDS.filter((e) => e !== a))];
+  }
+  compose(body, elements);
   if (!paletteChosen) params.palette = 'auto';
   params.variety = 1;
   void rebuild();
@@ -325,16 +333,30 @@ const gui = buildGui({ params, shot: !!shot, pacer, regenerate, resize, exportPN
 const ui = shot
   ? null
   : buildUi({
-      setGene(slot, value) {
-        // An archetype asked for comes with a creature of its own, not the same seed rebuilt.
-        locks[slot] = value === 'auto' ? null : value;
-        newCreature();
+      setBody(value) {
+        if (value === 'auto') {
+          locks.body = null;
+          return newCreature();
+        }
+        locks.body = value;
+        edit(value, locks.elements ?? current().elements);
+      },
+      setElements(list) {
+        locks.elements = list;
+        edit(locks.body ?? current().body, list);
       },
       toggleLock(slot) {
-        locks[slot] = locks[slot] ? null : genes()[slot];
+        const c = current();
+        if (slot === 'body') locks.body = locks.body ? null : c.body;
+        else locks.elements = locks.elements ? null : [...c.elements];
         syncUi();
       },
-      swap: swapGenes,
+      setSpecimen(a) {
+        if (!a) return newCreature();
+        Object.assign(params, { archetype: a, body: null, elements: null, parents: null, seed: randomSeed(), variety: 1 });
+        if (!paletteChosen) params.palette = 'auto';
+        void rebuild();
+      },
       setPalette(name) {
         params.palette = name;
         paletteChosen = name !== 'auto';
@@ -355,8 +377,7 @@ window.addEventListener('keydown', (e) => {
     gui.show(on);
     hud.style.display = on ? '' : 'none';
   }
-  if (ui && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) ui.stepCoat(e.code === 'ArrowLeft' ? -1 : 1);
-  if (ui && e.code === 'KeyX' && !e.repeat) swapGenes();
+  if (ui && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) ui.stepBody(e.code === 'ArrowLeft' ? -1 : 1);
   if (ui && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault();
     ui.stepPalette(e.code === 'ArrowUp' ? -1 : 1);

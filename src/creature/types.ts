@@ -21,7 +21,7 @@ export interface CreatureParams {
   /**
    * 0 .. 1, how far the seed reshapes the creature beyond its type's usual build (proportions,
    * counts, which parts it has, the sliders above): see Builder.trait. 0 builds a seed exactly as
-   * it was before traits existed (the film shots, the owner's opening creature, old links).
+   * it was before traits existed (the film shots, old links).
    */
   variety: number;
   /** For a composed creature (archetype 'hybride'): its body and kinds of element (mix/catalog.ts). */
@@ -44,15 +44,17 @@ export interface CreatureParams {
 }
 
 export const DEFAULT_PARAMS: CreatureParams = {
-  // The owner's choice (2026-12-06).
-  seed: 838877425,
-  archetype: 'helix',
-  palette: 'orange',
+  // The owner's choice (2026-12-08, taken from the page as they had it): a composed spiral, furred,
+  // with drums and straws. (Before, 2026-12-06: the film's helix, seed 838877425, orange, variety 0.)
+  seed: 972549910,
+  archetype: 'hybride',
+  body: 'spiral',
+  elements: ['fur', 'drums', 'straws'],
+  palette: 'corail',
   density: 1.45,
   elementSize: 1.5,
   lumpiness: 1.75,
-  // (Its look was settled before traits existed: a new seed turns them on.)
-  variety: 0,
+  variety: 1,
 };
 
 export interface Creature {

@@ -114,7 +114,8 @@ function formatSizes(sizes: Sizes | null | undefined): string {
 }
 
 if (shot) {
-  Object.assign(params, shot.params);
+  // (The film's shots are built as before traits existed, whatever the opening creature's variety.)
+  Object.assign(params, { variety: 0, body: null, elements: null }, shot.params);
   if (shot.render) Object.assign(render, shot.render);
   render.autoRotate = false;
   // The shot is a fixed frame to compare: the body keeps its gait but stays put.

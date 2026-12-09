@@ -688,6 +688,9 @@ requestAnimationFrame(() =>
 Object.assign(window as unknown as Record<string, unknown>, {
   creatureDebug: {
     params, regenerate, render, scene, scenePass, key: keys[0], keys, subsurface, back, gi, dof, smaa, composer, waves, sss, shadows: SHADOW, keyShadow, backShadow, physicsSettings, touch, motion, locomotion, compare, darkStudio: DARK_STUDIO,
-    detail: detailMode, physicsMs: () => physicsMs, pacing: pacer.state, pacer, creature: () => creature, focusPoint, surfaceAt, camera, controls, capture, film, coverage, understory: understorySettings, pruneDebug,
+    detail: detailMode,
+    /** Repaints the backdrop (tools/film.js): sRGB hex centre and edge, bright spot across the frame. */
+    backdrop: (centre: string, edge: string, x = render.backdropX) => paintBackdrop(new THREE.Color(centre), new THREE.Color(edge), x),
+    physicsMs: () => physicsMs, pacing: pacer.state, pacer, creature: () => creature, focusPoint, surfaceAt, camera, controls, capture, film, coverage, understory: understorySettings, pruneDebug,
   },
 });

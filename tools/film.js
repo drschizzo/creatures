@@ -8,6 +8,12 @@
 // `cam.target`: r = distance, az / el = azimuth / elevation in degrees, eased). Frames land in
 // captures/film/<name>/00000.png …; tools/film.sh assembles them. Steps are fixed, so a clip is
 // the same whatever the machine's speed; the page may even be hidden.
+//
+// Lighting per clip: `render`, `sss` and `studio` (the dark studio's gains, stage.ts DARK_STUDIO)
+// override the settings for the clip; `light: { yaw }` turns the studio to face the camera (its
+// middle azimuth) plus `yaw` degrees, so that a key and back light placed in the studio's frame
+// (camera on +Z: keyZ < 0 is behind the subject) light every clip alike, e.g. against the light;
+// `backdrop: [centre, edge, x?]` repaints the backdrop (sRGB hex) after the creature is built.
 
 const d = () => window.creatureDebug;
 
@@ -28,19 +34,24 @@ async function post(canvas, name, n) {
 /** Records one clip. Returns { name, frames, penetration }. */
 async function clip(spec) {
   const c = d();
-  const { name, params = {}, seconds = 3, fps = 24, size = [1920, 1080], warm = 4, render = {}, motion = {}, sss = {} } = spec;
+  const { name, params = {}, seconds = 3, fps = 24, size = [1920, 1080], warm = 4, motion = {}, sss = {}, studio = {}, light = null, backdrop = null } = spec;
+  const render = { ...spec.render };
   const cam = { target: [0, 0, 0], from: { r: 9, az: 20, el: 12 }, fov: 20, ...spec.cam };
   cam.to ??= cam.from;
   const saved = { render: { ...c.render }, motion: { ...c.motion }, params: { ...c.params } };
   const savedSss = Object.fromEntries(Object.keys(sss).map((k) => [k, c.sss[k].value]));
+  const savedStudio = { ...c.darkStudio };
+  if (light) render.studioYaw = ((lerp(cam.from.az, cam.to.az, 0.5) + (light.yaw ?? 0)) * Math.PI) / 180;
   try {
     c.film.active = true;
     c.film.size(size[0], size[1]);
     Object.assign(c.render, render);
     Object.assign(c.motion, motion);
     for (const [k, v] of Object.entries(sss)) c.sss[k].value = v;
+    Object.assign(c.darkStudio, studio);
     Object.assign(c.params, params);
     c.regenerate();
+    if (backdrop) c.backdrop(...backdrop);
     // cam.relative: distances are in units of the creature's size (its bounding extent).
     const unit = cam.relative ? c.creature().size : 1;
     c.camera.fov = cam.fov;
@@ -71,6 +82,7 @@ async function clip(spec) {
     Object.assign(c.render, saved.render);
     Object.assign(c.motion, saved.motion);
     for (const [k, v] of Object.entries(savedSss)) c.sss[k].value = v;
+    Object.assign(c.darkStudio, savedStudio);
     Object.assign(c.params, saved.params);
     c.film.active = false;
     window.dispatchEvent(new Event('resize'));

@@ -194,13 +194,15 @@ float ssMultiChannel( float u, float row, float at ) {
   float v = row * ${((SS_ROWS - 1) / SS_ROWS).toFixed(5)} + ${(0.5 / SS_ROWS).toFixed(5)};
   vec4 k0 = texture2D( uSsLut, vec2( u, v * 0.5 ) );
   vec4 k1 = texture2D( uSsLut, vec2( u, 0.5 + v * 0.5 ) );
-  float k[ 8 ] = float[ 8 ]( k0.x, k0.y, k0.z, k0.w, k1.x, k1.y, k1.z, k1.w );
-  const float T[ 8 ] = float[ 8 ]( ${SS_ALPHA_T.map((t) => t.toFixed(3)).join(', ')} );
-  if ( at >= T[ 0 ] ) return k[ 0 ];
-  for ( int i = 1; i < 8; i++ ) {
-    if ( at >= T[ i ] ) return mix( k[ i ], k[ i - 1 ], ( at - T[ i ] ) / ( T[ i - 1 ] - T[ i ] ) );
-  }
-  return k[ 7 ];
+  // Unrolled: no array constructor (some mobile drivers reject float[8](…) with "no default
+  // precision defined for variable 'float[8]'" and the whole material fails to compile).
+  if ( at >= ${SS_ALPHA_T[0].toFixed(3)} ) return k0.x;
+${SS_ALPHA_T.slice(1).map((t, j) => {
+    const K = ['k0.x', 'k0.y', 'k0.z', 'k0.w', 'k1.x', 'k1.y', 'k1.z', 'k1.w'];
+    const tp = SS_ALPHA_T[j];
+    return `  if ( at >= ${t.toFixed(3)} ) return mix( ${K[j + 1]}, ${K[j]}, ( at - ${t.toFixed(3)} ) / ${(+tp.toFixed(3) - +t.toFixed(3)).toFixed(3)} );`;
+  }).join('\n')}
+  return k1.w;
 }
 // Multiple scattering per unit of irradiance at normal incidence, times π (radiance = E · this / π).
 vec3 sssMulti( float cosT ) {

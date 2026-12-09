@@ -257,7 +257,7 @@ body.cm-dark .cm-apply-slot { color: rgba(20, 20, 24, 0.92); }
 
 /* ----- corner tools, help ---------------------------------------------------------------- */
 .cm-tools {
-  position: absolute; right: 24px; bottom: 26px;
+  position: absolute; right: 24px; top: 22px;
   display: flex; gap: 2px; padding: 4px;
   border-radius: 21px;
   color: var(--ink-soft);
@@ -265,7 +265,7 @@ body.cm-dark .cm-apply-slot { color: rgba(20, 20, 24, 0.92); }
 .cm-tools .cm-btn:hover, .cm-tools .cm-btn.active { color: var(--ink); }
 
 .cm-help {
-  position: absolute; right: 24px; bottom: 76px;
+  position: absolute; right: 24px; top: 72px;
   width: 290px;
   padding: 22px 22px 18px;
   border-radius: 16px;
@@ -274,7 +274,7 @@ body.cm-dark .cm-apply-slot { color: rgba(20, 20, 24, 0.92); }
   box-shadow: var(--shadow);
   backdrop-filter: blur(22px) saturate(1.2);
   -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  opacity: 0; transform: translateY(6px);
+  opacity: 0; transform: translateY(-6px);
   pointer-events: none;
   transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -328,15 +328,12 @@ body.cm-dark .cm-growing { --ink-soft: rgba(244, 242, 238, 0.5); --ink-faint: rg
 @keyframes cm-thread { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* The advanced panel (lil-gui), moved out of the way of the title. */
-.lil-gui.lil-root.lil-auto-place { top: 16px; right: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
+.lil-gui.lil-root.lil-auto-place { top: 64px; right: 16px; max-height: calc(100vh - 100px); overflow-y: auto; }
 .lil-gui.lil-root.cm-hidden { display: none; }
 
-/* The dock grows with the elements: on narrower windows the corner icons go up out of its way. */
+/* The dock grows with the elements: on narrower windows its labels go. */
 @media (max-width: 1180px) {
-  .cm-tools { top: 22px; bottom: auto; }
-  .cm-help { top: 72px; bottom: auto; }
   .cm-el-label { display: none; }
-  .lil-gui.lil-root.lil-auto-place { top: 64px; }
 }
 
 @media (max-width: 640px) {

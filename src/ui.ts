@@ -5,8 +5,9 @@ import { PALETTE_NAMES, paletteSwatch } from './palettes';
 import './ui.css';
 
 /**
- * The interface: the creature's name top left, a small dock at the bottom and four icons bottom
- * right (specimens from the film — hidden for now, SHOW_SPECIMENS —, still, advanced settings, help). A creature is composed: a body
+ * The interface: the creature's name top left, a small dock at the bottom and four icons top
+ * right (specimens from the film — hidden for now, SHOW_SPECIMENS —, still, advanced settings —
+ * only with ?advanced in the URL, SHOW_SETTINGS —, help). A creature is composed: a body
  * that sets its overall shape, and the kinds of element grown on it (mix/catalog.ts). The dock
  * shows both, each with a lock: a new creature draws again what is not locked. The film's own
  * specimens are apart, in their own list; while one is shown the dock names it instead. Everything
@@ -50,6 +51,9 @@ export type Slot = 'body' | 'elements';
  * request, 2026-12-08; links naming one, #type=…, still show it, the dock naming it).
  */
 const SHOW_SPECIMENS = false;
+// The advanced settings button shows only when the page is opened with ?advanced (a query, not
+// the hash: the hash is rewritten with every creature).
+const SHOW_SETTINGS = new URLSearchParams(location.search).has('advanced');
 
 /** The film's specimens, in the list apart. */
 export const SPECIMENS = (Object.keys(TYPE_NAMES) as Archetype[]).filter((a) => a !== 'hybride');
@@ -319,7 +323,7 @@ export function buildUi(h: UiHooks) {
   settings.title = 'Advanced settings';
   const help = el('button', 'cm-btn cm-icon', ICONS.help);
   help.title = 'Help';
-  tools.append(...(SHOW_SPECIMENS ? [specimens] : []), still, settings, help);
+  tools.append(...(SHOW_SPECIMENS ? [specimens] : []), still, ...(SHOW_SETTINGS ? [settings] : []), help);
 
   const specCard = el('div', 'cm-help cm-specimens');
   specCard.append(el('h2', '', 'Specimens from the film'), el('p', '', 'The creatures the machine was first built after, each grown whole. Composed creatures borrow their bodies and elements.'));
